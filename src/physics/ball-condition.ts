@@ -44,9 +44,9 @@ export function contrast(c: BallCondition): number { return clamp01(c.rough * c.
 
 /** Multiplier on conventional swing. */
 export function conventionalStrength(c: BallCondition): number {
-  if (c.kind === 'white') return lerp(1.08, 0.26, smooth(2, 12, c.overs));
-  if (c.kind === 'pink') return lerp(1.16, 0.45, smooth(8, 42, c.overs));
-  return lerp(1.02, 0.3, smooth(8, 34, c.overs));
+  if (c.kind === 'white') return lerp(0.78, 0.26, smooth(2, 12, c.overs));
+  if (c.kind === 'pink') return lerp(1.1, 0.55, smooth(8, 52, c.overs));
+  return lerp(0.97, 0.5, smooth(8, 52, c.overs));
 }
 
 /** Share of the side force that goes in reverse for a ball released at `kmh`: nothing below 25 overs or 132 km/h. */

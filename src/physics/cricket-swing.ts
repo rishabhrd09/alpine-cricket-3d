@@ -8,7 +8,7 @@
 // through, and a bad misjudgement finds the edge, the splice, or nothing.
 import { DEG, clamp, clamp01, lerp, smooth } from '../core/math.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
-import { BALL, BAT } from './cricket-ball.ts';
+import { BALL, BAT, offTheMiddle } from './cricket-ball.ts';
 import type { Pose } from './cricket-ball.ts';
 import { offSign } from './cricket-rules.ts';
 import type { Hand } from './cricket-rules.ts';
@@ -63,9 +63,9 @@ export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> 
   sweep: S('Sweep', 'cross', 'front', 1.85, 1.6, -98, -140, -58, 6, 18, { back: -1.8, through: 2.1, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
   reversesweep: S('Reverse sweep', 'cross', 'front', 1.8, 1.55, 106, 72, 150, 6, 17, { back: -1.6, through: 1.9, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
   scoop: S('Scoop', 'under', 'front', 1.35, 1.15, -172, -215, -130, 4, 8, { r: 0.8, back: -0.8, through: 1.1, soft: 0.95, e0: 40, e1: 54, zMin: 0.2, zMax: 1.3, crouch: 0.7 }),
-  loft: S('Lofted drive', 'vertical', 'front', 1.75, 1.2, 0, -45, 45, 11, 28, { e0: 24, e1: 40, through: 2.6, crouch: 0.18 }),
-  slogsweep: S('Slog sweep', 'cross', 'front', 1.9, 1.6, -62, -92, -36, 11, 25, { e0: 22, e1: 40, back: -2.0, through: 2.6, zMin: 0.2, zMax: 1.2, crouch: 0.86 }),
-  insideout: S('Inside-out drive', 'vertical', 'front', 1.72, 1.2, 52, 28, 76, 10.5, 26, { e0: 20, e1: 38, through: 2.5, crouch: 0.22 }),
+  loft: S('Lofted drive', 'vertical', 'front', 1.75, 1.2, 0, -45, 45, 15.2, 30, { e0: 24, e1: 40, through: 2.6, crouch: 0.18 }),
+  slogsweep: S('Slog sweep', 'cross', 'front', 1.9, 1.6, -62, -92, -36, 14.7, 27, { e0: 22, e1: 40, back: -2.0, through: 2.6, zMin: 0.2, zMax: 1.2, crouch: 0.86 }),
+  insideout: S('Inside-out drive', 'vertical', 'front', 1.72, 1.2, 52, 28, 76, 14.7, 28, { e0: 20, e1: 38, through: 2.5, crouch: 0.22 }),
 };
 
 export const strokeLabel = (k: StrokeKind): string => (k === 'leave' ? 'Leave' : k === 'duck' ? 'Duck' : STROKES[k].label);
@@ -167,28 +167,22 @@ export interface Swing {
 function norm(v: Vec3): Vec3 { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; }
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-/** Exit velocity of a ball met in the middle of a bat moving at `speed` along its own face normal n. */
-function exitOff(v: ArrayLike<number>, n: ArrayLike<number>, speed: number, e: number, out: Vec3): Vec3 {
-  const r = BALL.mass / 0.94, rx = v[0] - n[0] * speed, ry = v[1] - n[1] * speed, rz = v[2] - n[2] * speed;
-  const un = rx * n[0] + ry * n[1] + rz * n[2], jn = (-(1 + e) * un) / (1 + r);
-  const tx = rx - un * n[0], ty = ry - un * n[1], tz = rz - un * n[2], tl = Math.hypot(tx, ty, tz);
-  const jt = tl > 1e-6 ? Math.min(0.32 * jn, tl / 3.5 / (1 + r)) / tl : 0;
-  out[0] = v[0] + jn * n[0] - jt * tx; out[1] = v[1] + jn * n[1] - jt * ty; out[2] = v[2] + jn * n[2] - jt * tz;
-  return out;
-}
-
 const _o: Vec3 = [0, 0, 0];
+/** Overspin a ball usually has once it has pitched, as a share of a full roll: a quick one skids on, a slow one bites. */
+const overspin = (pace: number): number => clamp(1.05 - 0.027 * pace, 0.15, 0.7);
 /** Face normal that sends a ball of velocity v in the unit direction d. */
-function faceFor(v: ArrayLike<number>, d: ArrayLike<number>, speed: number, e: number, out: Vec3): Vec3 {
+function faceFor(v: ArrayLike<number>, d: ArrayLike<number>, speed: number, soft: number, roll: number, out: Vec3): Vec3 {
   const s = Math.hypot(v[0], v[1], v[2]) || 1, ux = -v[0] / s, uy = -v[1] / s, uz = -v[2] / s;
   // start from the mirror half way between where it came from and where it is going
   out[0] = ux + d[0]; out[1] = uy + d[1]; out[2] = uz + d[2];
   if (Math.hypot(out[0], out[1], out[2]) < 0.05) { out[0] = ux; out[1] = uy; out[2] = uz + 0.6; }
   norm(out);
   for (let i = 0; i < 24; i++) {
-    exitOff(v, out, speed, e, _o);
+    offTheMiddle(v, out, speed, soft, _o, roll);
+    // off a dead bat the ball leaves slowly, and a degree on the face swings it several: turn the face by less, or it never settles
+    const k = 0.45 * Math.min(1, (2 * Math.hypot(_o[0], _o[1], _o[2])) / s);
     norm(_o);
-    out[0] += (d[0] - _o[0]) * 0.45; out[1] += (d[1] - _o[1]) * 0.45; out[2] += (d[2] - _o[2]) * 0.45;
+    out[0] += (d[0] - _o[0]) * k; out[1] += (d[1] - _o[1]) * k; out[2] += (d[2] - _o[2]) * k;
     norm(out);
     // the face must look at the ball: no batter hits it with the back of the bat on purpose
     const c = out[0] * ux + out[1] * uy + out[2] * uz, min = 0.22;
@@ -232,7 +226,7 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   const ce = Math.cos(elev * DEG);
   _d[0] = Math.cos(aim * DEG) * ce; _d[1] = os * Math.sin(aim * DEG) * ce; _d[2] = Math.sin(elev * DEG);
   path.velocityAt(tMeet, _v);
-  const tv = faceFor(_v, _d, speed, 0.5 * spec.soft, [0, 0, 0]);
+  const tv = faceFor(_v, _d, speed, spec.soft, path.bounceT < tMeet ? overspin(Math.hypot(_v[0], _v[1])) : 0, [0, 0, 0]);
 
   // the bat's axis at contact
   let rv: Vec3, choke = 0;

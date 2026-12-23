@@ -7,6 +7,7 @@ import { clamp, clamp01, hash2, lerp, noise2, smooth } from '../core/math.ts';
 import { PITCH } from './cricket-ball.ts';
 import type { SurfaceEnv, SurfaceSample } from './cricket-ball.ts';
 import type { Conditions } from './conditions.ts';
+import { ValleyWind } from './wind.ts';
 
 export type PitchType = 'green' | 'true' | 'dry' | 'worn' | 'damp';
 
@@ -28,7 +29,7 @@ export const PITCHES: Record<PitchType, PitchCharacter> = {
   true: { label: 'True', note: 'Rolled hard and even: pace, carry and value for shots.', look: { grass: 0.3, dry: 0.35, cracks: 0.05, damp: 0, wear: 0.05 }, bounce: 1.04, grip: 1.05, seam: 0.85, uneven: 0.02 },
   dry: { label: 'Dry', note: 'Baked and bare. It will take spin from the first session.', look: { grass: 0.08, dry: 0.85, cracks: 0.4, damp: 0, wear: 0.2 }, bounce: 0.96, grip: 1.55, seam: 0.75, uneven: 0.1 },
   worn: { label: 'Worn', note: 'A fifth-day pitch: cracks, footmarks and the odd one that keeps low.', look: { grass: 0.03, dry: 0.8, cracks: 0.9, damp: 0, wear: 0.75 }, bounce: 0.9, grip: 1.75, seam: 0.95, uneven: 0.3 },
-  damp: { label: 'Damp', note: 'Moisture under the surface: it stops on you and nips about until it dries.', look: { grass: 0.45, dry: 0, cracks: 0, damp: 0.85, wear: 0 }, bounce: 0.92, grip: 1.15, seam: 1.45, uneven: 0.16 },
+  damp: { label: 'Damp', note: 'Moisture under the surface: it stops on you and nips about until it dries.', look: { grass: 0.45, dry: 0, cracks: 0, damp: 0.85, wear: 0 }, bounce: 0.92, grip: 1.25, seam: 1.45, uneven: 0.16 },
 };
 
 const NX = 128, NY = 24;
@@ -37,8 +38,8 @@ const X0 = -1.6, X1 = PITCH.length + 1.6, Y0 = -PITCH.halfWidth, Y1 = PITCH.half
 export class PitchSurface implements SurfaceEnv {
   readonly type: PitchType;
   readonly seed: number;
-  /** 0 bowling from the north, 1 from the south: the frame of the coordinates passed to `sample` and `footmarks` */
-  end: 0 | 1 = 0;
+  /** the breeze over the ground, in the current pitch frame: give it to the ball as `env.wind` */
+  wind: ValleyWind;
   bounceScale = 1;
   gripScale = 1;
   seamScale = 1;
@@ -52,18 +53,24 @@ export class PitchSurface implements SurfaceEnv {
   private conditions: Conditions;
   private uneven = 0;
   private overs = 0;
+  private side: 0 | 1 = 0;
 
   constructor(type: PitchType, conditions: Conditions, seed = 1) {
     this.type = type;
     this.seed = seed;
     this.base = PITCHES[type];
     this.conditions = conditions;
+    this.wind = new ValleyWind(conditions.wind, seed);
     this.look = { ...this.base.look };
     if (this.look.wear > 0.3) this.preWear(this.look.wear);
     this.refresh();
   }
 
-  setConditions(c: Conditions): void { this.conditions = c; this.refresh(); }
+  /** 0 bowling from the north, 1 from the south: the frame of the coordinates passed to `sample` and `footmarks`, and of the wind */
+  get end(): 0 | 1 { return this.side; }
+  set end(e: 0 | 1) { this.side = e; this.wind.end = e; }
+
+  setConditions(c: Conditions): void { this.conditions = c; this.wind = new ValleyWind(c.wind, this.seed); this.wind.end = this.side; this.refresh(); }
 
   /** Moves the match on: grass dries, damp burns off, cracks open, the footmarks spread. */
   advance(overs: number): void {
@@ -90,7 +97,7 @@ export class PitchSurface implements SurfaceEnv {
 
   /** Local behaviour of the spot at (x, y) in the current pitch frame. */
   sample(x: number, y: number, out: SurfaceSample): void {
-    if (this.end) { x = PITCH.length - x; y = -y; }
+    if (this.side) { x = PITCH.length - x; y = -y; }
     const w = this.wearAt(x, y), s = this.seed;
     // spot-to-spot variation, skewed low: a worn pitch has more shooters than leapers
     const n = noise2(x * 6.1 + 11, y * 6.1 - 7, s) * 0.6 + noise2(x * 17 - 3, y * 17 + 5, s + 3) * 0.4 - 0.52;
@@ -108,10 +115,15 @@ export class PitchSurface implements SurfaceEnv {
       }
     }
     kick += (noise2(x * 13, y * 13, s + 41) - 0.5) * 1.1 * w * w;
+    // boots and landing balls break the surface up; dry, it goes up in a puff, damp, it holds together
+    const l = this.look;
+    out.firm = (out.firm ?? 0) - 0.3 * w;
+    out.dust = Math.max(out.dust ?? 0, clamp01(l.dry * (1 - 0.8 * l.grass) * (1 - l.damp) * (0.35 + 0.65 * Math.max(w, l.cracks * 0.6)) * 1.3));
+    out.damp = Math.max(out.damp ?? 0, l.damp);
     out.e *= clamp(e, 0.55, 1.35);
     out.mu *= mu;
     out.seam *= 1 + 0.25 * w;
-    out.kick += this.end ? -kick : kick;
+    out.kick += this.side ? -kick : kick;
   }
 
   /** Wear at a ground-frame point, 0..1. */

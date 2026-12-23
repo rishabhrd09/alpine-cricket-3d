@@ -3,7 +3,7 @@
 import { DEG, clamp, clamp01, gauss, lerp, smooth } from '../core/math.ts';
 import type { Rng, Vec3 } from '../core/math.ts';
 import { KMH, PITCH, STEP, copyBall, createBall, launchBall, solveRelease, stepBall } from './cricket-ball.ts';
-import type { BallState, Release, SurfaceEnv } from './cricket-ball.ts';
+import type { BallState, Release, SurfaceEnv, Wind } from './cricket-ball.ts';
 import { conventionalStrength, hardness, reverseStrength, seamStrength } from './ball-condition.ts';
 import type { BallCondition } from './ball-condition.ts';
 import type { Conditions } from './conditions.ts';
@@ -12,7 +12,7 @@ import type { Hand } from './cricket-rules.ts';
 import type { BallPath } from './cricket-swing.ts';
 
 export type DeliveryKind =
-  | 'outswinger' | 'inswinger' | 'seam' | 'reverse' | 'offcutter' | 'legcutter' | 'bouncer' | 'yorker' | 'slower'
+  | 'outswinger' | 'inswinger' | 'seam' | 'reverse' | 'offcutter' | 'legcutter' | 'bouncer' | 'yorker' | 'slower' | 'wobble' | 'knuckle'
   | 'offbreak' | 'armball' | 'doosra' | 'carrom' | 'legbreak' | 'googly' | 'topspinner' | 'slider' | 'flipper';
 
 export type BowlingStyle = 'pace' | 'finger' | 'wrist';
@@ -29,30 +29,34 @@ interface DeliverySpec {
   /** top-spin (+) or back-spin (-), share of the revolutions */ top: number;
   /** revolutions per second at full skill */ revs: number;
   /** lateral movement off the seam, m/s, and whether its direction is chosen or left to the pitch */ seam: number; seamDir: number;
+  /** how far from upright the seam comes down, degrees, one standard deviation: small lands on the seam, large on the leather as often as not */ cant: number;
+  /** rocking of the seam in flight: how far, rad, and how often, turns a second */ rock: number; rockRate: number;
   /** suggested length, metres from the stumps, for the reticle */ length: number;
   /** extra scatter: harder balls to land */ risk: number;
 }
-const D = (label: string, note: string, styles: readonly BowlingStyle[], o: Partial<DeliverySpec>): DeliverySpec => ({ label, note, styles, pace: 1, swing: 0, turn: 0, top: 0, revs: 0, seam: 0.12, seamDir: 0, length: 6.4, risk: 1, ...o });
+const D = (label: string, note: string, styles: readonly BowlingStyle[], o: Partial<DeliverySpec>): DeliverySpec => ({ label, note, styles, pace: 1, swing: 0, turn: 0, top: 0, revs: 0, seam: 0.12, seamDir: 0, cant: 8, rock: 0, rockRate: 0, length: 6.4, risk: 1, ...o });
 const PACE = ['pace'] as const, FINGER = ['finger'] as const, WRIST = ['wrist'] as const, SPIN = ['finger', 'wrist'] as const;
 
 export const DELIVERIES: Record<DeliveryKind, DeliverySpec> = {
   outswinger: D('Outswinger', 'Seam towards slip: leaves the batter in the air', PACE, { swing: 1, top: -1, revs: 20, length: 5.6 }),
   inswinger: D('Inswinger', 'Seam towards fine leg: ducks in at the stumps', PACE, { swing: -1, top: -1, revs: 20, length: 5.4 }),
-  seam: D('Seam-up', 'Upright seam: hits the deck and moves either way', PACE, { top: -1, revs: 24, seam: 0.85, length: 6.8 }),
+  seam: D('Seam-up', 'Upright seam: hits the deck and moves either way', PACE, { top: -1, revs: 24, seam: 0.95, cant: 5.5, length: 6.8 }),
   reverse: D('Reverse swing', 'Old ball, high pace: late, towards the shiny side', PACE, { swing: -1, top: -1, revs: 20, pace: 1.02, length: 3.6, risk: 1.1 }),
-  offcutter: D('Off-cutter', 'Fingers down the off side of the ball: cuts in', PACE, { pace: 0.94, turn: 0.8, top: 0.1, revs: 17, seam: 0.75, seamDir: 1, length: 6.6 }),
-  legcutter: D('Leg-cutter', 'Fingers across the seam: cuts away', PACE, { pace: 0.94, turn: -0.8, top: 0.1, revs: 17, seam: 0.75, seamDir: -1, length: 6.6 }),
-  bouncer: D('Bouncer', 'Banged in short to climb at the ribs or the head', PACE, { pace: 1.02, top: -1, revs: 20, seam: 0.3, length: 10.3, risk: 1.15 }),
+  offcutter: D('Off-cutter', 'Fingers down the off side of the ball: cuts in', PACE, { pace: 0.94, turn: 0.8, top: 0.1, revs: 17, seam: 0.75, seamDir: 1, cant: 14, length: 6.6 }),
+  legcutter: D('Leg-cutter', 'Fingers across the seam: cuts away', PACE, { pace: 0.94, turn: -0.8, top: 0.1, revs: 17, seam: 0.75, seamDir: -1, cant: 14, length: 6.6 }),
+  bouncer: D('Bouncer', 'Banged in short to climb at the ribs or the head', PACE, { pace: 1.02, top: -1, revs: 20, seam: 0.35, cant: 12, length: 10.3, risk: 1.15 }),
   yorker: D('Yorker', 'Right in the blockhole', PACE, { pace: 1.01, top: -1, revs: 18, swing: 0, length: 1.35, risk: 1.35 }),
-  slower: D('Slower ball', 'Same arm, a fifth less pace: it dips and stops', PACE, { pace: 0.77, turn: 0.35, top: 0.7, revs: 24, length: 5.4, risk: 1.15 }),
-  offbreak: D('Off-break', 'Turns in to the right-hander', FINGER, { turn: 1, top: 0.35, revs: 33, length: 4.2 }),
+  slower: D('Slower ball', 'Same arm, a fifth less pace: it dips and stops', PACE, { pace: 0.77, turn: 0.35, top: 0.7, revs: 24, cant: 35, length: 5.4, risk: 1.15 }),
+  wobble: D('Wobble seam', 'Seam rocking either side of upright: nobody knows which way it goes off the pitch, the bowler included', PACE, { pace: 0.99, top: -1, revs: 16, seam: 1.3, cant: 10, rock: 0.16, rockRate: 11, length: 6.6, risk: 1.05 }),
+  knuckle: D('Knuckle ball', 'Pushed out with no spin: dips, and drifts one way and then the other', PACE, { pace: 0.79, top: -1, revs: 0.9, cant: 60, rock: 0.3, rockRate: 1.5, length: 5.0, risk: 1.4 }),
+  offbreak: D('Off-break', 'Turns in to the right-hander', FINGER, { turn: 1, top: 0.35, revs: 33, length: 4.2, cant: 20 }),
   armball: D('Arm ball', 'Goes straight on with the arm, a touch quicker', FINGER, { pace: 1.08, swing: 1, top: -0.6, revs: 18, length: 4.0 }),
-  doosra: D('Doosra', 'From the off-break action, turns the other way', FINGER, { pace: 0.98, turn: -0.75, top: 0.45, revs: 30, length: 4.2, risk: 1.3 }),
-  carrom: D('Carrom ball', 'Flicked off the middle finger: skids away', FINGER, { pace: 1.03, turn: -0.85, top: -0.1, revs: 27, length: 4.3, risk: 1.35 }),
-  legbreak: D('Leg-break', 'Drifts in, turns away', WRIST, { turn: -1, top: 0.45, revs: 40, length: 4.0, risk: 1.15 }),
-  googly: D('Googly', 'Out of the back of the hand: turns in', WRIST, { pace: 0.98, turn: 0.85, top: 0.55, revs: 37, length: 4.0, risk: 1.35 }),
-  topspinner: D('Top-spinner', 'Dips late and kicks', SPIN, { pace: 0.98, turn: -0.12, top: 1, revs: 38, length: 4.3, risk: 1.15 }),
-  slider: D('Slider', 'Looks like it will turn and does not', SPIN, { pace: 1.05, turn: -0.15, top: -0.35, revs: 24, length: 3.9, risk: 1.1 }),
+  doosra: D('Doosra', 'From the off-break action, turns the other way', FINGER, { pace: 0.98, turn: -0.75, top: 0.45, revs: 30, length: 4.2, risk: 1.3, cant: 20 }),
+  carrom: D('Carrom ball', 'Flicked off the middle finger: skids away', FINGER, { pace: 1.03, turn: -0.85, top: -0.1, revs: 27, length: 4.3, risk: 1.35, cant: 20 }),
+  legbreak: D('Leg-break', 'Drifts in, turns away', WRIST, { turn: -1, top: 0.45, revs: 40, length: 4.0, risk: 1.15, cant: 20 }),
+  googly: D('Googly', 'Out of the back of the hand: turns in', WRIST, { pace: 0.98, turn: 0.85, top: 0.55, revs: 37, length: 4.0, risk: 1.35, cant: 20 }),
+  topspinner: D('Top-spinner', 'Dips late and kicks', SPIN, { pace: 0.98, turn: -0.12, top: 1, revs: 38, length: 4.3, risk: 1.15, cant: 20 }),
+  slider: D('Slider', 'Looks like it will turn and does not', SPIN, { pace: 1.05, turn: -0.15, top: -0.35, revs: 24, length: 3.9, risk: 1.1, cant: 60 }),
   flipper: D('Flipper', 'Squeezed out with back-spin: quick, flat and low', WRIST, { pace: 1.16, turn: 0, top: -1, revs: 34, length: 4.7, risk: 1.4 }),
 };
 
@@ -66,7 +70,7 @@ export interface BowlerProfile {
 }
 
 export const REPERTOIRE: Record<BowlingStyle, readonly DeliveryKind[]> = {
-  pace: ['outswinger', 'inswinger', 'seam', 'offcutter', 'legcutter', 'slower', 'bouncer', 'yorker', 'reverse'],
+  pace: ['outswinger', 'inswinger', 'seam', 'offcutter', 'legcutter', 'slower', 'bouncer', 'yorker', 'reverse', 'wobble', 'knuckle'],
   finger: ['offbreak', 'armball', 'doosra', 'topspinner', 'carrom', 'slider'],
   wrist: ['legbreak', 'googly', 'topspinner', 'slider', 'flipper'],
 };
@@ -181,6 +185,7 @@ export interface Delivery {
   release: Release;
   velocity: Vec3;
   seamDev: number;
+  /** 1 lands on the seam, 0 on the leather */ seamHit: number;
   /** where it was meant to pitch, and where it will */ aimX: number; aimY: number; x: number; y: number;
   kmh: number;
   noBall: boolean;
@@ -195,10 +200,19 @@ export interface BowlingContext {
   fatigue?: Fatigue;
   rng: Rng;
   /** 1 real scatter, 0 lands exactly where it is aimed */ scatter?: number;
+  /** the breeze in the frame of the pitch: he aims off for it */ wind?: Wind;
 }
 
-/** Seam angle in radians for full swing. */
-const SEAM_ANGLE = 0.34;
+/** Seam angle in radians for full swing: Mehta's 20 degrees. */
+const SEAM_ANGLE = 0.35;
+
+/**
+ * The seam stands about a millimetre proud and is 20 mm wide, so it is under the ball when it lands only if it is within
+ * about 16 degrees of upright. Dead upright it bites and goes straight on; a little to one side, the ball lands on the
+ * slope of the ridge and is thrown the other way. Greatest at 8 degrees, nothing once the leather gets there first.
+ */
+export function seamRidge(cantDeg: number): number { const u = cantDeg / 8; return u * Math.exp(0.5 * (1 - u * u)); }
+export const seamContact = (cantDeg: number): number => 1 - smooth(12, 21, Math.abs(cantDeg));
 
 export function buildDelivery(b: BowlerProfile, plan: DeliveryPlan, rhythm: Rhythm, c: BowlingContext, run = planRunUp(b, plan.side, plan.wide ?? 0)): Delivery {
   const spec = DELIVERIES[plan.kind], rng = c.rng, spin = b.style !== 'pace';
@@ -221,30 +235,37 @@ export function buildDelivery(b: BowlerProfile, plan: DeliveryPlan, rhythm: Rhyt
   let seam = spec.swing * away * SEAM_ANGLE * skill * clean + plan.seam * 0.22;
   seam = clamp(seam, -0.5, 0.5);
   const rad = spec.revs * 2 * Math.PI * skill * (0.75 + 0.25 * clean), turn = spec.turn * arm, top = spec.top, l = Math.hypot(turn, top) || 1;
-  const w: Vec3 = [(-turn / Math.max(1, l)) * rad, (-top / Math.max(1, l)) * rad, (turn / Math.max(1, l)) * rad * 0.32];
+  // spin about the line of flight, about the axis across it, and a little about the vertical from the tilt of the wrist
+  const roll = (turn / Math.max(1, l)) * rad, over = (top / Math.max(1, l)) * rad, line = Math.hypot(x - run.release[0], y - run.release[1]), ux = (run.release[0] - x) / line, uy = (run.release[1] - y) / line;
+  const w: Vec3 = [-roll * ux + over * uy, -over * ux - roll * uy, roll * 0.24];
 
   const rev = spec.swing && !spin ? reverseStrength(c.ball, kmh) : 0;
   const wantsReverse = plan.kind === 'reverse';
   // conventional balls are held with the shine opposite the seam; for reverse the bowler turns the shine to the side he wants
   let shiny = seam > 0 ? -1 : 1;
   if (wantsReverse) { shiny = spec.swing * away; seam = -shiny * SEAM_ANGLE * 0.85 * skill * clean; }
-  const conv = c.conditions.swing * conventionalStrength(c.ball) * (spin ? 1.5 : 1) * (wantsReverse && rev === 0 ? 0.35 : 1);
+  // a seam that wobbles as it goes loses part of the push: holding it steady is most of what makes a swing bowler
+  const steady = (0.36 + 0.5 * b.movement) * (0.7 + 0.3 * clean);
+  const conv = c.conditions.swing * conventionalStrength(c.ball) * (spin ? 0.6 : steady) * (wantsReverse && rev === 0 ? 0.35 : 1);
 
   const p: Vec3 = [run.release[0], run.release[1] + gauss(rng) * 0.02, run.release[2] + gauss(rng) * 0.015];
-  const release: Release = { p, speed: kmh / KMH, spin: w, seam, conv, rev: wantsReverse ? rev : rev * 0.5, shiny, late: wantsReverse ? 0.8 : 0.35 * b.movement, rho: c.conditions.rho };
+  const release: Release = { p, speed: kmh / KMH, spin: w, seam, conv, rev: wantsReverse ? rev : rev * 0.15, shiny, late: wantsReverse ? 0.8 : 0.35 * b.movement, rho: c.conditions.rho,
+    rough: c.ball.rough, wobble: spec.rock, wobbleRate: spec.rockRate * 2 * Math.PI, wobblePhase: spec.rock ? rng() * 2 * Math.PI : 0, wind: c.wind };
   const velocity: Vec3 = [0, 0, 0];
   if (!Number.isFinite(solveRelease(release, x, y, velocity))) solveRelease(release, 6, 0, velocity);
 
-  const dir = spec.seamDir ? spec.seamDir * arm : gauss(rng) > 0 ? 1 : -1;
-  const mag = spec.seamDir ? 0.7 + 0.5 * rng() : Math.min(1.9, Math.abs(gauss(rng)));
-  const seamDev = dir * mag * spec.seam * seamStrength(c.ball) * clean * (0.6 + 0.6 * b.movement);
-  return { kind: plan.kind, side: plan.side, label: spec.label, release, velocity, seamDev, aimX: plan.x, aimY: plan.y, x, y, kmh, noBall: grade === 'noball', grade, spin };
+  // how the seam stands as it comes down decides the rest: a cutter knows which way, the others find out
+  const cant = gauss(rng) * spec.cant * (1.5 - 0.6 * b.movement) / clean, bite = spec.seamDir ? spec.seamDir * arm * (0.7 + 0.5 * rng()) : seamRidge(cant);
+  const seamDev = bite * spec.seam * seamStrength(c.ball) * clean * (0.6 + 0.6 * b.movement);
+  return { kind: plan.kind, side: plan.side, label: spec.label, release, velocity, seamDev, seamHit: seamContact(cant), aimX: plan.x, aimY: plan.y, x, y, kmh, noBall: grade === 'noball', grade, spin };
 }
 
 /** Lets go of the ball. */
 export function launchDelivery(s: BallState, d: Delivery): BallState {
   launchBall(s, d.release.p, d.velocity, d.release.spin, d.release.seam);
-  s.seamDev = d.seamDev; s.conv = d.release.conv; s.rev = d.release.rev; s.shiny = d.release.shiny; s.late = d.release.late;
+  const r = d.release;
+  s.seamDev = d.seamDev; s.seamHit = d.seamHit; s.conv = r.conv; s.rev = r.rev; s.shiny = r.shiny; s.late = r.late;
+  s.rough = r.rough ?? 0; s.wobble = r.wobble ?? 0; s.wobbleRate = r.wobbleRate ?? 0; s.wobblePhase = r.wobblePhase ?? 0;
   return s;
 }
 

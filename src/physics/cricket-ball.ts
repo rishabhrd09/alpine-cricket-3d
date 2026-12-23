@@ -1,55 +1,42 @@
-// Ball flight, pitch contact, and the collisions of the ball with bat, pads, body and stumps. Pure maths: no DOM, no
-// renderer, so whole matches can be simulated in Node.
+// Ball flight, and the collisions of the ball with bat, pads, body and stumps. Pure maths: no DOM, no renderer, so whole
+// matches can be simulated in Node. The air is in aero.ts and wind.ts, the ground in ground-contact.ts, the bat's inner life in
+// bat-impact.ts; this file joins them and hands on their names.
 //
 // Frame ("pitch frame", metres): origin on the turf at the striker's middle stump, +x down the pitch towards the bowler,
 // +y across, +z up. A right-hander's off side is -y. Everything runs on a fixed 960 Hz step and allocates nothing per
 // step. A 160 km/h ball moves 4.6 cm in a step, and every contact is resolved by an exact time-of-impact test on the
 // swept segment, so nothing tunnels at any speed or step.
 //
-// Forces: gravity; quadratic drag; Magnus lift from spin; swing as a side force across the line of flight, set by the
-// seam angle, the speed, the age of the ball and which side has been polished. The pitch adds normal restitution and
-// Coulomb friction on the slip of the contact point (a solid sphere), which is what turns side-spin into turn, top-spinners
-// into dip-and-kick and back-spin into a check, plus seam movement and the character of the spot it lands on.
+// Forces: gravity; drag; Magnus lift from spin; swing as a side force across the line of flight, set by the seam angle, the
+// speed, the age of the ball and which side has been polished. All but gravity act on the speed through the air, wind included.
 import { smooth, sign } from '../core/math.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
+import { K_AIR, dragCoefficient, liftSlope, reverseCoefficient, swingCoefficient } from './aero.ts';
+import type { Wind } from './aero.ts';
+import { BODY, ballRestitution, batEffectiveMass, batFeel, bladeRestitution, compression, contactTime, peakForce } from './bat-impact.ts';
+import type { Feel } from './bat-impact.ts';
+import { AIR, BALL, G, INERTIA, PITCH, STEP } from './constants.ts';
+import { createGroundHit, groundContact, onStrip, rollBall } from './ground-contact.ts';
+import type { GroundHit } from './ground-contact.ts';
 
-export const BALL = { mass: 0.163, radius: 0.036, area: Math.PI * 0.036 * 0.036 } as const;
-export const AIR = { rho: 1.12, cd: 0.4 } as const;
-export const G = 9.81;
-export const STEP = 1 / 960;
-export const KMH = 3.6;
+export { AIR, BALL, G, KMH, PITCH, STEP } from './constants.ts';
+export { SURFACE, onStrip } from './ground-contact.ts';
+export type { GroundHit } from './ground-contact.ts';
+export { reverseCoefficient, swingCoefficient } from './aero.ts';
+export { batEffectiveMass, bladeRestitution, peakForce } from './bat-impact.ts';
+export type { Wind } from './aero.ts';
 
 const R = BALL.radius;
-const K_DRAG = (0.5 * AIR.cd * BALL.area) / BALL.mass;      // a = K_DRAG rho |v| v
-const K_MAG = (0.25 * BALL.area * R) / BALL.mass;           // a = K_MAG rho (w x v)
-const K_SIDE = (0.5 * BALL.area) / BALL.mass;               // a = K_SIDE rho Cs v^2
-const I_RATIO = 0.4;                                        // I / (m r^2), solid sphere
+const GRIP = 1 / (1 + 1 / INERTIA);
 
-/** Pitch geometry (Laws of Cricket). */
-export const PITCH = {
-  length: 20.12, stumpH: 0.711, stumpR: 0.0175, stumpGap: 0.1143 - 0.0175, bailZ: 0.724,
-  popping: 1.22, bowlingCrease: 2.64, returnCrease: 1.32, halfWidth: 1.525,
-  /** half width of the wicket to the outside of the outer stumps */
-  halfWicket: 0.1143,
-} as const;
-
-/** Restitution, friction, and the rolling resistance once a ball runs along the ground. */
-export const SURFACE = {
-  pitch: { e: 0.55, mu: 0.26 },
-  outfield: { e: 0.36, mu: 0.46 },
-  /** m/s^2 of grass resistance on a rolling ball, on top of drag */
-  rollDecel: 2.4,
-  /** the strip is hardest back of a length (metres from the striker's stumps), so the short ball climbs to the chest */
-  hardBand: [7, 12.5],
-  hardBonus: 0.08,
-} as const;
-
-/** What a landing spot does to the ball. Filled in place by `SurfaceEnv.sample`. */
+/** What a landing spot does to the ball. Filled in place by `SurfaceEnv.sample`; the last three start at 0 and may be left alone. */
 export interface SurfaceSample {
   /** multiplier on restitution */ e: number;
   /** multiplier on friction */ mu: number;
   /** multiplier on movement off the seam */ seam: number;
   /** lateral velocity added by a crack or a footmark, m/s */ kick: number;
+  /** firmer (+) or looser (-) than the rest of the strip */ firm?: number;
+  /** loose dry soil and standing moisture there, 0..1: for what flies up */ dust?: number; damp?: number;
 }
 
 /** The playing surface and the air as the ball meets them. Every field has a neutral default. */
@@ -60,6 +47,12 @@ export interface SurfaceEnv {
   /** multiplier on rolling resistance: above 1 is a slow outfield */
   outfieldScale?: number;
   rho?: number;
+  /** firmness of the strip, 0..1; judged from bounceScale when absent */
+  firm?: number;
+  /** water on the outfield, 0..1: skids the first bounce, holds the roll up; judged from outfieldScale when absent */
+  dew?: number;
+  /** moving air in the caller's frame */
+  wind?: Wind;
   sample?(x: number, y: number, out: SurfaceSample): void;
   /** ground height away from the level field (the grass bank) */
   ground?(x: number, y: number): number;
@@ -71,7 +64,12 @@ export interface Contact {
   nx: number; ny: number; nz: number;
   /** distance down the bat from the grip, and across the face, metres */ along: number; across: number;
   /** 1 face, -1 back, 2 edge, 3 handle/glove */ face: number;
-  e: number; batSpeed: number; inSpeed: number; outSpeed: number;
+  /** restitution of the spot struck, as it would be at a standard 30 m/s: 0.5 is the middle of the bat */ e: number;
+  batSpeed: number; inSpeed: number; outSpeed: number;
+  /** speed of ball onto bat along the face normal, m/s */ closing: number;
+  /** time on the bat, s; how far the ball was squashed, m; greatest force, N */ duration: number; squash: number; force: number;
+  /** 0 out of the middle to 1 numbing; energy left ringing in the bat, J; twist of the blade in the grip, rad/s */ sting: number; vibration: number; twist: number;
+  /** spin the ball left with, rad/s */ spin: number;
 }
 
 export interface BallState {
@@ -84,52 +82,40 @@ export interface BallState {
   /** share of the side force that is reverse swing, 0..1 */ rev: number;
   /** side of the ball that is polished: +1 faces +y, -1 faces -y */ shiny: number;
   /** 0 swings from the hand, 1 swings only at the end */ late: number;
+  /** wear of the leather, 0 new and lacquered to 1 ragged */ rough: number;
+  /** how far the seam rocks about its line, rad, how fast, rad/s, and where it was in the swing of it at release */ wobble: number; wobbleRate: number; wobblePhase: number;
+  /** what meets the turf when it pitches: 0 plain leather to 1 the seam. Only felt with a seamDev: a batter expects neither */ seamHit: number;
   bounces: number; rolling: boolean; hitBat: boolean; hitPad: boolean;
+  /** has touched the ground since it was bowled (unlike `bounces`, never set back) */ pitched: boolean;
   /** time since release, s */ t: number;
   bounceX: number; bounceY: number; bounceT: number;
   contact: Contact;
-}
-
-export function onStrip(x: number, y: number): boolean {
-  return x > -2.6 && x < PITCH.length + 2.6 && y < PITCH.halfWidth && y > -PITCH.halfWidth;
-}
-
-/** Conventional swing side-force coefficient for a seam angle (rad) at speed v (m/s); signed like the seam. */
-export function swingCoefficient(seam: number, v: number): number {
-  const a = Math.abs(seam);
-  if (a < 1e-4) return 0;
-  // grows with seam angle to about 20 degrees, then the boundary layer trips on both sides
-  const angle = Math.sin(Math.min(a, 0.6) * 2.4) * Math.min(1, a / 0.35);
-  return sign(seam) * 0.19 * angle * smooth(14, 26, v) * (1 - smooth(37, 43, v));
-}
-
-/** Reverse swing side-force coefficient towards the polished side. The rough ball holds it even as it slows. */
-export function reverseCoefficient(seam: number, v: number, shiny: number): number {
-  const a = Math.abs(seam);
-  if (a < 1e-4) return 0;
-  const angle = Math.sin(Math.min(a, 0.6) * 2.4) * Math.min(1, a / 0.3);
-  return sign(shiny) * 0.24 * angle * smooth(27, 33, v);
+  /** the last meeting with the ground */ ground: GroundHit;
 }
 
 export function createContact(): Contact {
-  return { kind: 0, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, along: 0, across: 0, face: 0, e: 0, batSpeed: 0, inSpeed: 0, outSpeed: 0 };
+  return {
+    kind: 0, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, along: 0, across: 0, face: 0, e: 0, batSpeed: 0, inSpeed: 0, outSpeed: 0,
+    closing: 0, duration: 0, squash: 0, force: 0, sting: 0, vibration: 0, twist: 0, spin: 0,
+  };
 }
 
 export function createBall(): BallState {
   return {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0,
-    seam: 0, seamDev: 0, conv: 1, rev: 0, shiny: 1, late: 0,
-    bounces: 0, rolling: false, hitBat: false, hitPad: false, t: 0,
+    seam: 0, seamDev: 0, conv: 1, rev: 0, shiny: 1, late: 0, rough: 0, wobble: 0, wobbleRate: 0, wobblePhase: 0, seamHit: 0.5,
+    bounces: 0, rolling: false, hitBat: false, hitPad: false, pitched: false, t: 0,
     bounceX: NaN, bounceY: NaN, bounceT: NaN,
-    contact: createContact(),
+    contact: createContact(), ground: createGroundHit(),
   };
 }
 
-/** Copies everything but the contact record. */
+/** Copies everything but the records of what it last struck. */
 export function copyBall(d: BallState, s: BallState): BallState {
   d.x = s.x; d.y = s.y; d.z = s.z; d.vx = s.vx; d.vy = s.vy; d.vz = s.vz; d.wx = s.wx; d.wy = s.wy; d.wz = s.wz;
-  d.seam = s.seam; d.seamDev = s.seamDev; d.conv = s.conv; d.rev = s.rev; d.shiny = s.shiny; d.late = s.late;
-  d.bounces = s.bounces; d.rolling = s.rolling; d.hitBat = s.hitBat; d.hitPad = s.hitPad; d.t = s.t;
+  d.seam = s.seam; d.seamDev = s.seamDev; d.conv = s.conv; d.rev = s.rev; d.shiny = s.shiny; d.late = s.late; d.rough = s.rough;
+  d.wobble = s.wobble; d.wobbleRate = s.wobbleRate; d.wobblePhase = s.wobblePhase; d.seamHit = s.seamHit;
+  d.bounces = s.bounces; d.rolling = s.rolling; d.hitBat = s.hitBat; d.hitPad = s.hitPad; d.pitched = s.pitched; d.t = s.t;
   d.bounceX = s.bounceX; d.bounceY = s.bounceY; d.bounceT = s.bounceT;
   return d;
 }
@@ -137,8 +123,9 @@ export function copyBall(d: BallState, s: BallState): BallState {
 /** Puts a ball at the hand with a velocity and spin, everything else reset to a fresh delivery. */
 export function launchBall(s: BallState, p: ArrayLike<number>, v: ArrayLike<number>, w: ArrayLike<number> = ZERO, seam = 0): BallState {
   s.x = p[0]; s.y = p[1]; s.z = p[2]; s.vx = v[0]; s.vy = v[1]; s.vz = v[2]; s.wx = w[0]; s.wy = w[1]; s.wz = w[2];
-  s.seam = seam; s.seamDev = 0; s.conv = 1; s.rev = 0; s.shiny = seam > 0 ? -1 : 1; s.late = 0;
-  s.bounces = 0; s.rolling = false; s.hitBat = false; s.hitPad = false; s.t = 0;
+  s.seam = seam; s.seamDev = 0; s.conv = 1; s.rev = 0; s.shiny = seam > 0 ? -1 : 1; s.late = 0; s.rough = 0;
+  s.wobble = 0; s.wobbleRate = 0; s.wobblePhase = 0; s.seamHit = 0.5;
+  s.bounces = 0; s.rolling = false; s.hitBat = false; s.hitPad = false; s.pitched = false; s.t = 0;
   s.bounceX = NaN; s.bounceY = NaN; s.bounceT = NaN;
   s.contact.kind = 0; s.contact.face = 0;
   return s;
@@ -147,97 +134,55 @@ const ZERO = [0, 0, 0] as const;
 
 export function speedOf(s: { vx: number; vy: number; vz: number }): number { return Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz); }
 
-const _a = new Float64Array(3);
-const _smp: SurfaceSample = { e: 1, mu: 1, seam: 1, kick: 0 };
+const _a = new Float64Array(3), _w = new Float64Array(3);
 
 /** Acceleration from gravity, drag, Magnus lift and swing at the current state, into _a. */
-function airAccel(s: BallState, rho: number): void {
-  const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz), kd = K_DRAG * rho * v, km = K_MAG * rho;
-  let ax = -kd * s.vx + km * (s.wy * s.vz - s.wz * s.vy);
-  let ay = -kd * s.vy + km * (s.wz * s.vx - s.wx * s.vz);
-  const az = -kd * s.vz - G + km * (s.wx * s.vy - s.wy * s.vx);
-  if (s.bounces === 0 && !s.hitBat && !s.hitPad && s.seam !== 0 && v > 1) {
-    const h = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
+function airAccel(s: BallState, rho: number, wind: Wind | undefined): void {
+  let ux = s.vx, uy = s.vy, uz = s.vz;
+  if (wind) { wind.at(s, _w); ux -= _w[0]; uy -= _w[1]; uz -= _w[2]; }
+  const v = Math.sqrt(ux * ux + uy * uy + uz * uz), kd = K_AIR * rho * dragCoefficient(v, s.rough) * v;
+  let ax = -kd * ux, ay = -kd * uy, az = -kd * uz - G;
+  const mx = s.wy * uz - s.wz * uy, my = s.wz * ux - s.wx * uz, mz = s.wx * uy - s.wy * ux, m = Math.sqrt(mx * mx + my * my + mz * mz);
+  if (m > 1e-3) { const k = K_AIR * rho * R * liftSlope((R * m) / (v * v + 1)); ax += k * mx; ay += k * my; az += k * mz; }
+  if (!s.pitched && !s.hitBat && !s.hitPad && (s.seam !== 0 || s.wobble !== 0) && v > 1) {
+    const h = Math.sqrt(ux * ux + uy * uy);
     if (h > 1e-3) {
-      let cs = swingCoefficient(s.seam, v) * s.conv * (1 - s.rev);
-      if (s.rev > 0) cs += reverseCoefficient(s.seam, v, s.shiny) * s.rev;
+      const seam = s.wobble !== 0 ? s.seam + s.wobble * Math.sin(s.wobbleRate * s.t + s.wobblePhase) : s.seam;
+      let cs = swingCoefficient(seam, v, s.rough) * s.conv * (1 - s.rev);
+      if (s.rev > 0) cs += reverseCoefficient(seam, v, s.shiny) * s.rev;
       if (s.late > 0) cs *= 1 - s.late + s.late * 3.6 * smooth(0.06, 0.4, s.t);
       // across the line of flight in the horizontal plane; positive is +y for a ball travelling towards the striker
-      const k = (K_SIDE * rho * cs * v * v) / h;
-      ax += k * s.vy;
-      ay -= k * s.vx;
+      const k = (K_AIR * rho * cs * v * v) / h;
+      ax += k * uy;
+      ay -= k * ux;
     }
   }
   _a[0] = ax; _a[1] = ay; _a[2] = az;
 }
 
-/** Contact with the ground, ball centre at R above it and moving down. */
-function groundContact(s: BallState, env: SurfaceEnv | null): void {
-  const strip = onStrip(s.x, s.y);
-  let e: number = strip ? SURFACE.pitch.e : SURFACE.outfield.e, mu: number = strip ? SURFACE.pitch.mu : SURFACE.outfield.mu, seam = 1, kick = 0;
-  if (env) {
-    e *= env.bounceScale ?? 1;
-    if (strip) {
-      mu *= env.gripScale ?? 1;
-      seam = env.seamScale ?? 1;
-      if (env.sample) {
-        _smp.e = 1; _smp.mu = 1; _smp.seam = 1; _smp.kick = 0;
-        env.sample(s.x, s.y, _smp);
-        e *= _smp.e; mu *= _smp.mu; seam *= _smp.seam; kick = _smp.kick;
-      }
-    }
-  }
-  if (strip && s.x > SURFACE.hardBand[0] && s.x < SURFACE.hardBand[1]) e += SURFACE.hardBonus;
-  const vn = -s.vz;
-  if (strip && vn > 7) e *= 1 - 0.022 * Math.min(6, vn - 7);      // the harder it is banged in, the less it gives back
-  const jn = (1 + e) * vn;      // normal impulse per unit mass
-  s.vz = e * vn;
-  // velocity of the contact point: v + w x r with r = (0, 0, -R)
-  const cx = s.vx - s.wy * R, cy = s.vy + s.wx * R, slip = Math.sqrt(cx * cx + cy * cy);
-  if (slip > 1e-6) {
-    // friction stops the slip or runs out of grip, whichever comes first
-    const jt = Math.min(mu * jn, slip / (1 + 1 / I_RATIO));
-    const ux = -cx / slip, uy = -cy / slip, k = jt / (I_RATIO * R);
-    s.vx += jt * ux; s.vy += jt * uy;
-    s.wx += k * uy; s.wy -= k * ux;
-  }
-  if (s.bounces === 0 && strip && !s.hitBat && !s.hitPad) s.vy += (s.seamDev * seam + kick) * Math.min(1, Math.abs(s.vx) / 30);
-  s.wx *= 0.82; s.wy *= 0.82; s.wz *= 0.7;  // turf bleeds off some of the spin
-  if (s.bounces === 0) { s.bounceX = s.x; s.bounceY = s.y; s.bounceT = s.t; }
-  s.bounces++;
-  if (s.vz < 0.55) { s.vz = 0; s.rolling = true; }
-}
-
 /** One fixed step of h seconds. Returns true if the ball struck the ground during it. */
 export function stepBall(s: BallState, h: number, env: SurfaceEnv | null = null): boolean {
-  const rho = env?.rho ?? AIR.rho;
-  if (s.rolling) {
-    const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
-    s.t += h;
-    if (v < 1e-3) { s.vx = 0; s.vy = 0; s.wx = 0; s.wy = 0; return false; }
-    const k = Math.max(0, v - (SURFACE.rollDecel * (env?.outfieldScale ?? 1) + K_DRAG * rho * v * v) * h) / v;
-    s.vx *= k; s.vy *= k; s.vz = 0;
-    s.x += s.vx * h; s.y += s.vy * h;
-    s.z = R + (env?.ground ? env.ground(s.x, s.y) : 0);
-    s.wx = -s.vy / R; s.wy = s.vx / R; s.wz *= 0.98;
-    return false;
-  }
+  const rho = env?.rho ?? AIR.rho, wind = env?.wind;
+  if (s.rolling) { rollBall(s, h, env, rho); return false; }
   // midpoint step: second order in the dominant terms
   const ox = s.vx, oy = s.vy, oz = s.vz;
-  airAccel(s, rho);
+  airAccel(s, rho, wind);
   s.vx = ox + _a[0] * h * 0.5; s.vy = oy + _a[1] * h * 0.5; s.vz = oz + _a[2] * h * 0.5;
-  airAccel(s, rho);
+  airAccel(s, rho, wind);
   s.vx = ox + _a[0] * h; s.vy = oy + _a[1] * h; s.vz = oz + _a[2] * h;
-  const z0 = s.z, nz = z0 + (oz + s.vz) * 0.5 * h;
-  const floor = R + (env?.ground ? env.ground(s.x, s.y) : 0);
-  if (nz <= floor && s.vz < 0) {
+  const z0 = s.z, nz = z0 + (oz + s.vz) * 0.5 * h, base = env?.ground ? env.ground(s.x, s.y) : 0, floor = R + base;
+  if (nz <= floor && (s.vz < 0 || base !== 0)) {
     // time of impact inside the step
     const f = z0 > floor ? Math.max(0, Math.min(1, (z0 - floor) / Math.max(1e-9, z0 - nz))) : 0;
     s.x += (ox + s.vx) * 0.5 * h * f; s.y += (oy + s.vy) * 0.5 * h * f; s.z = floor;
     s.t += h * f;
-    groundContact(s, env);
+    let gx = 0, gy = 0;
+    if (base !== 0 && env?.ground) { gx = (env.ground(s.x + 0.15, s.y) - env.ground(s.x - 0.15, s.y)) / 0.3; gy = (env.ground(s.x, s.y + 0.15) - env.ground(s.x, s.y - 0.15)) / 0.3; }
+    // skimming away from a bank it has just climbed: nothing to strike
+    if (base !== 0 && s.vz - gx * s.vx - gy * s.vy >= 0) { const rest = h * (1 - f); s.x += s.vx * rest; s.y += s.vy * rest; s.z = floor + Math.max(0, s.vz * rest); s.t += rest; return false; }
+    groundContact(s, env, gx, gy);
     const rest = h * (1 - f);
-    s.x += s.vx * rest; s.y += s.vy * rest; s.z = floor + s.vz * rest;
+    s.x += s.vx * rest; s.y += s.vy * rest; s.z = floor + Math.max(0, s.vz * rest);
     s.t += rest;
     return true;
   }
@@ -256,6 +201,8 @@ export interface Release {
   /** rad/s */ spin: ArrayLike<number>;
   seam: number; conv: number; rev: number; shiny: number; late: number;
   rho: number;
+  /** wear of the leather, and the rocking of the seam: as in BallState */ rough?: number; wobble?: number; wobbleRate?: number; wobblePhase?: number;
+  /** the bowler allows for the breeze he can feel */ wind?: Wind;
 }
 export function makeRelease(p: ArrayLike<number>, speed: number, spin: ArrayLike<number> = ZERO, seam = 0): Release {
   return { p, speed, spin, seam, conv: 1, rev: 0, shiny: seam > 0 ? -1 : 1, late: 0, rho: AIR.rho };
@@ -269,7 +216,8 @@ const _env: SurfaceEnv = {};
 export function flyToBounce(rel: Release, vel: ArrayLike<number>, out: Landing, maxT = 3, h = STEP): Landing {
   const s = launchBall(_sim, rel.p, vel, rel.spin, rel.seam);
   s.conv = rel.conv; s.rev = rel.rev; s.shiny = rel.shiny; s.late = rel.late;
-  _env.rho = rel.rho;
+  s.rough = rel.rough ?? 0; s.wobble = rel.wobble ?? 0; s.wobbleRate = rel.wobbleRate ?? 0; s.wobblePhase = rel.wobblePhase ?? 0;
+  _env.rho = rel.rho; _env.wind = rel.wind;
   out.hit = false;
   while (s.t < maxT) {
     if (stepBall(s, h, _env)) { out.hit = true; break; }
@@ -320,7 +268,7 @@ export const BAT = {
   length: 0.86, handleTop: -0.13, bladeTop: 0.17, toe: 0.73,
   halfWidth: 0.054, face: 0.016, back: -0.034, handleR: 0.017,
   /** grip to the middle of the sweet spot */ sweet: 0.56,
-  mass: 1.2,
+  mass: BODY.mass,
 } as const;
 
 /** Position of the grip and orientation of the bat (or of anything rigid) in the pitch frame. */
@@ -416,23 +364,24 @@ function sweepBar(hw: number, zb: number, zf: number, y0: number, y1: number): n
   return best;
 }
 
-/** Restitution of the blade: best at the sweet spot, falling off towards the toe, the shoulder and the edges. */
-export function bladeRestitution(along: number, across: number): number {
-  const k = Math.min(1, Math.abs(along - BAT.sweet) / (along > BAT.sweet ? 0.17 : 0.3));
-  const edge = Math.min(1, Math.max(0, (Math.abs(across) - 0.028) / 0.026));
-  return 0.5 - 0.27 * k * k - 0.16 * edge;
-}
+/** leather on willow */
+const BAT_MU = 0.35;
+const _pc = makePose(), _feel: Feel = { sting: 0, vibration: 0, twist: 0 };
 
 /**
- * What the ball feels of the bat at a point on its face, kg. In the middle the whole bat stands behind the blow; towards
- * the toe or the splice it recoils about its balance point, and off to the side it twists in the hands.
+ * Exit velocity of a ball of velocity v met in the middle of a bat moving at `speed` along its face normal n. `roll` is the
+ * overspin it brings off the pitch, as a share of a full roll: it climbs the face, which a batter allows for by closing it a little.
  */
-export function batEffectiveMass(along: number, across = 0): number {
-  const a = along - 0.44;
-  return 1 / (1 / 1.22 + (a * a) / 0.085 + (across * across) / 0.0021);
+export function offTheMiddle(v: ArrayLike<number>, n: ArrayLike<number>, speed: number, soft: number, out: Vec3, roll = 0): Vec3 {
+  const rx = v[0] - n[0] * speed, ry = v[1] - n[1] * speed, rz = v[2] - n[2] * speed, un = Math.min(-1e-6, rx * n[0] + ry * n[1] + rz * n[2]);
+  const r = BALL.mass / batEffectiveMass(BAT.sweet), jn = Math.max((-(1 + soft * ballRestitution(-un)) * un) / (1 + r), -1.02 * un);
+  // w = roll (-vy, vx, 0) / R, and the point of contact is at -R n
+  const wx = -roll * v[1], wy = roll * v[0];
+  const tx = rx - un * n[0] - wy * n[2], ty = ry - un * n[1] + wx * n[2], tz = rz - un * n[2] - wx * n[1] + wy * n[0], tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  const jt = tl > 1e-6 ? Math.min(BAT_MU * jn, (tl * GRIP) / (1 + r)) / tl : 0;
+  out[0] = v[0] + jn * n[0] - jt * tx; out[1] = v[1] + jn * n[1] - jt * ty; out[2] = v[2] + jn * n[2] - jt * tz;
+  return out;
 }
-
-const _pc = makePose();
 
 /**
  * Swept ball against bat over one step: the bat moves from pose a to pose b while the ball moved from (x0, y0, z0) to
@@ -469,27 +418,33 @@ export function collideBat(s: BallState, x0: number, y0: number, z0: number, a: 
     return false;
   }
   const along = Math.max(BAT.handleTop, Math.min(BAT.toe, ly));
-  const across = lx - _n[0] * R;
-  let e = part === 1 ? bladeRestitution(along, across) : 0.18;
-  if (face === -1) e *= 0.7;
-  e *= eScale;
-  const r = BALL.mass / (part === 1 ? batEffectiveMass(along, across) : 0.5);
-  // a bat held in two hands is never simply knocked aside: the ball always comes back off it
-  const jn = Math.max((-(1 + e) * un) / (1 + r), -1.05 * un);
+  // a ball caught on the rounded corner bears on the willow just inside the edge
+  const across = Math.max(-BAT.halfWidth, Math.min(BAT.halfWidth, lx - _n[0] * R)), closing = -un, back = face === -1 ? 0.7 : 1;
+  const soft = back * eScale, r = BALL.mass / (part === 1 ? batEffectiveMass(along, across) : 0.5);
+  const e = soft * (part === 1 ? bladeRestitution(along, across, closing, s.rough) : 0.18);
+  // a bat held in two hands is never simply knocked aside: the ball always stops on it
+  const jn = Math.max(((1 + e) * closing) / (1 + r), 1.02 * closing);
   let vx = s.vx + jn * nx, vy = s.vy + jn * ny, vz = s.vz + jn * nz;
-  // friction on the slip across the face: puts back-spin on a lofted drive, side-spin on a cut
-  const tx = rvx - un * nx, ty = rvy - un * ny, tz = rvz - un * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  // friction on the slip of the leather across the willow, the ball's own spin included: back-spin on a lofted drive, side-spin
+  // on a cut, and a top edge that goes up spinning like a coin
+  const px = -R * nx, py = -R * ny, pz = -R * nz;
+  let tx = rvx - un * nx + s.wy * pz - s.wz * py, ty = rvy - un * ny + s.wz * px - s.wx * pz, tz = rvz - un * nz + s.wx * py - s.wy * px;
+  const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
   if (tl > 1e-6) {
-    const jt = Math.min(0.32 * jn, tl / (1 + 1 / I_RATIO) / (1 + r)), k = jt / (I_RATIO * R * tl);
-    vx -= (jt * tx) / tl; vy -= (jt * ty) / tl; vz -= (jt * tz) / tl;
+    const jt = Math.min(BAT_MU * jn, (tl * GRIP) / (1 + r)), k = jt / (INERTIA * R);
+    tx /= tl; ty /= tl; tz /= tl;
+    vx -= jt * tx; vy -= jt * ty; vz -= jt * tz;
     s.wx += k * (ny * tz - nz * ty); s.wy += k * (nz * tx - nx * tz); s.wz += k * (nx * ty - ny * tx);
-  } else { s.wx *= 0.3; s.wy *= 0.3; s.wz *= 0.3; }
+  }
   s.vx = vx; s.vy = vy; s.vz = vz;
   s.x = cx + nx * 0.002; s.y = cy + ny * 0.002; s.z = Math.max(R, cz + nz * 0.002);
   s.hitBat = true; s.rolling = false;
   const c = s.contact;
   c.kind = part; c.t = s.t - h * (1 - t); c.x = cx; c.y = cy; c.z = cz; c.nx = nx; c.ny = ny; c.nz = nz;
-  c.along = along; c.across = lx; c.face = face; c.e = e;
+  c.along = along; c.across = lx; c.face = face; c.e = part === 1 ? soft * bladeRestitution(along, across) : e;
+  c.closing = closing; c.duration = contactTime(closing); c.squash = compression(closing); c.force = peakForce(BALL.mass * jn, c.duration);
+  if (part === 1) { batFeel(along, across, BALL.mass * jn, _feel); c.sting = _feel.sting; c.vibration = _feel.vibration; c.twist = _feel.twist; } else { c.sting = Math.min(1, closing / 25); c.vibration = 0; c.twist = 0; }
+  c.spin = Math.sqrt(s.wx * s.wx + s.wy * s.wy + s.wz * s.wz);
   c.batSpeed = Math.sqrt(bvx * bvx + bvy * bvy + bvz * bvz); c.inSpeed = inSpeed; c.outSpeed = Math.sqrt(vx * vx + vy * vy + vz * vz);
   return true;
 }
@@ -528,7 +483,10 @@ export function capsuleToi(px: number, py: number, pz: number, dx: number, dy: n
   return t >= 0 && t <= 1 ? t : -1;
 }
 
-/** Swept ball against a capsule. Soft things (pads, thighs, chest) kill most of the pace. Returns the entry fraction or -1. */
+/**
+ * Swept ball against a capsule. Soft things (pads, thighs, chest) kill most of the pace, and the harder they are hit the larger
+ * the share they keep. The ball leaves with the spin the canvas gives it. Returns the entry fraction or -1.
+ */
 export function collideCapsule(s: BallState, x0: number, y0: number, z0: number, c: Capsule, e = 0.22, mu = 0.35): number {
   const dx = s.x - x0, dy = s.y - y0, dz = s.z - z0;
   const t = capsuleToi(x0, y0, z0, dx, dy, dz, c, R);
@@ -543,10 +501,11 @@ export function collideCapsule(s: BallState, x0: number, y0: number, z0: number,
   const keep = c.r + R + 0.001;
   s.x = c.ax + bax * u + nx * keep; s.y = c.ay + bay * u + ny * keep; s.z = Math.max(R, c.az + baz * u + nz * keep);
   if (un >= 0) return -1;
-  const jn = -(1 + e) * un, tx = rvx - un * nx, ty = rvy - un * ny, tz = rvz - un * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
-  const jt = tl > 1e-6 ? Math.min(mu * jn, tl / (1 + 1 / I_RATIO)) / tl : 0;
+  const give = e * Math.max(0.7, Math.min(1.2, 1.32 + 0.0128 * un)), jn = -(1 + give) * un, qx = -R * nx, qy = -R * ny, qz = -R * nz;
+  const tx = rvx - un * nx + s.wy * qz - s.wz * qy, ty = rvy - un * ny + s.wz * qx - s.wx * qz, tz = rvz - un * nz + s.wx * qy - s.wy * qx, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  const jt = tl > 1e-6 ? Math.min(mu * jn, tl * GRIP) / tl : 0, k = jt / (INERTIA * R);
   s.vx += jn * nx - jt * tx; s.vy += jn * ny - jt * ty; s.vz += jn * nz - jt * tz;
-  s.wx *= 0.4; s.wy *= 0.4; s.wz *= 0.4;
+  s.wx = 0.8 * (s.wx + k * (ny * tz - nz * ty)); s.wy = 0.8 * (s.wy + k * (nz * tx - nx * tz)); s.wz = 0.8 * (s.wz + k * (nx * ty - ny * tx));
   s.rolling = false;
   return t;
 }
@@ -577,20 +536,28 @@ export function collideStumps(s: BallState, x0: number, y0: number, z0: number, 
   return bi;
 }
 
-/** Deflection of the ball off a stump it has just struck: it loses pace and glances around the cylinder. */
+/**
+ * Deflection of the ball off a stump it has just struck: it loses pace and glances around the cylinder. A stump hinged in the
+ * ground feels light at the top and like a post at the bottom, so a ball low on it is stopped or comes back and one near the
+ * bails carries on.
+ */
 export function deflectOffStump(s: BallState, stump: number, sx = 0): void {
   let nx = s.x - sx, ny = s.y - (stump - 1) * PITCH.stumpGap;
   const l = Math.sqrt(nx * nx + ny * ny) || 1;
   nx /= l; ny /= l;
   const un = s.vx * nx + s.vy * ny;
   if (un < 0) {
-    const j = -(1 + 0.25) * un * 0.62;            // the stump gives way
+    const z = Math.max(0.12, Math.min(PITCH.stumpH, s.z)), r = (BALL.mass * z * z) / STUMP_INERTIA, j = (-(1 + 0.3) * un) / (1 + r), slip = s.vy * nx - s.vx * ny - s.wz * R;
     s.vx += j * nx; s.vy += j * ny;
+    // rubs round the wood
+    const f = Math.max(-0.3 * j, Math.min(0.3 * j, slip * GRIP));
+    s.vx += f * ny; s.vy -= f * nx; s.wz += f / (INERTIA * R);
   }
-  s.vx *= 0.9; s.vy *= 0.9;
   s.vz += Math.abs(un) * 0.06;
   s.x += nx * 0.004; s.y += ny * 0.004;
 }
+/** kg m2 of a stump about its foot */
+const STUMP_INERTIA = (0.42 * PITCH.stumpH * PITCH.stumpH) / 3;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Ball tracking: the path the ball would have taken, for lbw and for the replay graphics.
