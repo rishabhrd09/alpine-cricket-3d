@@ -106,11 +106,11 @@ export class CameraRig {
     const set = (ex: number, ey: number, ez: number, ax: number, ay: number, az: number, fov: number): void => { w.eye[0] = ex; w.eye[1] = ey; w.eye[2] = ez; w.at[0] = ax; w.at[1] = ay; w.at[2] = az; w.fov = fov * portrait; };
     switch (this.shot) {
       case 'broadcast': {
-        const ex = L + 58, ey = 0.9, ez = 14.5;
-        if (!live) { set(ex, ey, ez, 8.6, 0, 0.6, 9.4); break; }
+        const ex = L + 64, ey = 0.9, ez = 10.4;
+        if (!live) { set(ex, ey, ez, 7.4, 0, 1.15, 8.4); break; }
         // once it is hit the operator finds the ball, opens the lens, then closes on wherever it comes down
         const d = Math.hypot(b[0] - ex, b[1] - ey, b[2] - ez), u = smooth(0.1, 0.9, hit), size = lerp(11.5, 21 + Math.min(16, b[2] * 1.1), u);
-        set(ex, ey, ez, lerp(8.6, b[0], u), lerp(0, b[1], u), lerp(0.6, Math.max(1.2, b[2] * 0.82), u), clamp((2 * Math.atan(size / (2 * d)) * 180) / Math.PI, 7, 34));
+        set(ex, ey, ez, lerp(7.4, b[0], u), lerp(0, b[1], u), lerp(1.15, Math.max(1.4, b[2] * 0.82), u), clamp((2 * Math.atan(size / (2 * d)) * 180) / Math.PI, 7, 34));
         w.head = lerp(0.3, 0.2, u);
         break;
       }
