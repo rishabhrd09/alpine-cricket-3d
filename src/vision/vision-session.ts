@@ -125,6 +125,8 @@ export async function findModel(size: ModelSize, online = true, base = document.
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** Seconds without a sign of life before a worker is given up: while it downloads, and while it builds the model, when it cannot speak. */
+const QUIET = 30, STARTING = 90;
 /** Seconds of stillness that make a ready stance. */
 const HOLD = 3;
 /** The camera's own delay when the browser does not know it, ms. */
@@ -391,15 +393,16 @@ export class VisionSession implements VisionCallbacks {
     this.worker = w;
     return new Promise<Delegate>((resolve, reject) => {
       // Loading may take long on a slow line, but it must keep moving.
-      let quiet = setTimeout(() => reject(new Error('no answer')), 30_000);
-      const again = (): void => { clearTimeout(quiet); quiet = setTimeout(() => reject(new Error('no answer')), 30_000); };
-      this.giveUp = () => { clearTimeout(quiet); reject(new Error('no longer wanted')); };
-      w.onerror = (e) => { clearTimeout(quiet); reject(new Error(e.message || 'the worker did not load')); };
+      // Counted in seconds that this page had to itself: while it is busy drawing, the worker's answers wait outside.
+      let left = QUIET;
+      const quiet = setInterval(() => { if (--left <= 0) { clearInterval(quiet); reject(new Error('no answer')); } }, 1000);
+      this.giveUp = () => { clearInterval(quiet); reject(new Error('no longer wanted')); };
+      w.onerror = (e) => { clearInterval(quiet); reject(new Error(e.message || 'the worker did not load')); };
       w.onmessage = (e: MessageEvent<FromWorker>) => {
         const m = e.data;
-        if (m.type === 'progress') { again(); if (this.worker === w && this.status.state === 'on') this.say({ progress: m.done }); }
-        else if (m.type === 'error') { clearTimeout(quiet); reject(new Error(m.message)); }
-        else if (m.type === 'ready') { clearTimeout(quiet); this.giveUp = null; w.onmessage = this.onWorker; w.onerror = () => this.fallBack('model-failed'); resolve(m.delegate); }
+        if (m.type === 'progress') { left = m.done < 0.75 ? QUIET : STARTING; if (this.worker === w && this.status.state === 'on') this.say({ progress: m.done }); }
+        else if (m.type === 'error') { clearInterval(quiet); reject(new Error(m.message)); }
+        else if (m.type === 'ready') { clearInterval(quiet); this.giveUp = null; w.onmessage = this.onWorker; w.onerror = () => this.fallBack('model-failed'); resolve(m.delegate); }
       };
       w.postMessage({ type: 'init', files, delegate } satisfies ToWorker);
     });

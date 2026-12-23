@@ -64,9 +64,14 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
+  # The round is shared between two machines, because one alone needs half an hour for it.
   visual:
-    name: Visual QA
+    name: Visual QA, half ${{ matrix.half }}
     needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -84,16 +89,18 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
       # Built again rather than handed over from the job above: that takes a second, and none of the account's storage.
+      # The files for body tracking, or the webcam scene would have to wait for them to come from elsewhere.
+      - run: npm run fetch:mediapipe
       - run: npm run build:web
-      # The runner has no graphics card: Chromium draws with SwiftShader, on the processor.
-      - run: npm run visual:qa
+      # The runner has no graphics card: Chromium draws with SwiftShader, on the processor. Hence the smaller pictures.
+      - run: npm run visual:qa -- --half=${{ matrix.half }} --size=1280x720
       # An account whose storage is full loses the pictures, not the result of the check.
       - name: Keep the pictures, above all when the check failed
         if: ${{ !cancelled() }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: visual-qa
+          name: visual-qa-${{ matrix.half }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 3

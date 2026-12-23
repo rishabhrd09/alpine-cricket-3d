@@ -1,7 +1,7 @@
 // Plays the built game in a real browser, takes the pictures people look at, and fails on anything wrong.
 //
 //   npm run build:web && npm run visual:qa
-//   node scripts/visual_qa.mjs [--quality=medium] [--size=1600x900] [--only=hero,helmet] [--url=http://localhost:5173] [--pages=1] [--scale=1]
+//   node scripts/visual_qa.mjs [--quality=medium] [--size=1600x900] [--only=hero,helmet] [--url=http://localhost:5173] [--pages=1] [--half=2] [--scale=1]
 //
 // It serves dist-web/ itself and writes artifacts/*.png and artifacts/report.json. It fails when the page logs an error
 // or a warning, when a shader does not compile, when a step of play does not happen, or when a picture comes out blank.
@@ -49,9 +49,10 @@ async function bat(pg, { aim, wanted, after, balls = 24 }) {
 
 /** Leaves everything alone until a leg-before decision can be sent upstairs. */
 async function review(pg) {
-  for (const seed of [12, 31, 5, 77]) {
+  // the first of these takes half a minute of play; the others are there for when the balance of the game has moved
+  for (const seed of [17, 16, 9, 11, 12]) {
     await start(pg, 'both', { seed, tod: 'golden' }, 'flight');
-    const kind = await pg.evaluate(() => { const g = alpine.game, t0 = performance.now(); g.drawing = false; while (performance.now() - t0 < 40000 && g.mode === 'match' && !(g.m.offer && g.m.appeal?.kind === 'lbw')) alpine.loop.advance(1 / 30, 1 / 30); if (g.m.offer) g.m.requestReview(); return g.m.review?.kind; });
+    const kind = await pg.evaluate(() => { const g = alpine.game; g.drawing = false; for (let i = 0; i < 9000 && g.mode === 'match' && !(g.m.offer && g.m.appeal?.kind === 'lbw'); i++) alpine.loop.advance(1 / 30, 1 / 30); if (g.m.offer) g.m.requestReview(); return g.m.review?.kind; });
     if (kind === 'lbw') return;
   }
   throw new Error('nobody was hit on the pads');
@@ -154,9 +155,9 @@ async function pictures(browser, page, scenes, again) {
   return null;
 }
 
-// two pages side by side want about 10 GB
+// two pages side by side want about 10 GB; --half=1 and --half=2 share the round between two machines
 const side = Number(arg.pages ?? (totalmem() > 12e9 ? 2 : 1));
-if (side > 1) await Promise.all([round(0), round(1)]); else { await round(0); await round(1); }
+if (arg.half) await round(Number(arg.half) - 1); else if (side > 1) await Promise.all([round(0), round(1)]); else { await round(0); await round(1); }
 server?.close();
 report.scenes.sort((a, b) => SCENES.findIndex((s) => s.id === a.id) - SCENES.findIndex((s) => s.id === b.id));
 await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));

@@ -69,9 +69,9 @@ async function init(files: PoseFiles, delegate: Delegate | 'auto'): Promise<void
   const tell = (done: number): void => scope.postMessage({ type: 'progress', done });
   const h = files.hashes, blobs: string[] = [];
   // A file from elsewhere is checked first and then run from memory, so what runs is what was checked.
-  const checked = async (url: string, sha: string | undefined, type: string): Promise<string> => {
+  const checked = async (url: string, sha: string | undefined, type: string, onBytes: (n: number, total: number) => void = () => undefined): Promise<string> => {
     if (!sha) return url;
-    const u = URL.createObjectURL(new Blob([await read(url, sha, () => undefined)], { type }));
+    const u = URL.createObjectURL(new Blob([await read(url, sha, onBytes)], { type }));
     blobs.push(u);
     return u;
   };
@@ -82,7 +82,8 @@ async function init(files: PoseFiles, delegate: Delegate | 'auto'): Promise<void
     const vision = (await import(/* @vite-ignore */ bundle)) as VisionModule;
     const glue = (await import(/* @vite-ignore */ loader)) as { default: unknown };
     tell(0.1);
-    const wasm = await checked(files.wasm, h.wasm, 'application/wasm');
+    // eleven megabytes, minutes on a slow line: every piece that arrives is a sign of life
+    const wasm = await checked(files.wasm, h.wasm, 'application/wasm', (n) => tell(0.1 + 0.2 * Math.min(1, n / 11.2e6)));
     tell(0.3);
     const model = await read(files.model, h.model, (n, total) => tell(0.3 + 0.4 * Math.min(1, n / (total || 9e6))));
     tell(0.75);
