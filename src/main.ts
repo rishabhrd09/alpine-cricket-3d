@@ -32,7 +32,7 @@ async function open(): Promise<void> {
   try {
     if (!document.createElement('canvas').getContext('webgl2')) { problem('No WebGL 2 here', 'This browser or its graphics driver cannot draw the ground. A current Chrome, Edge, Firefox or Safari with hardware acceleration switched on can.'); return; }
     const profile = await loadProfile(), wanted = q.get('q') ?? profile.settings.quality, tier = isQuality(wanted) ? wanted : autoQuality(), quality = { ...QUALITY[tier] };
-    const engine = new Engine(canvas, quality), asked = q.get('tod') ?? profile.setup.tod ?? 'golden', tod = (TIMES as readonly string[]).includes(asked) ? (asked as TimeOfDay) : 'golden';
+    const engine = new Engine(canvas, quality, q.has('qa')), asked = q.get('tod') ?? profile.setup.tod ?? 'golden', tod = (TIMES as readonly string[]).includes(asked) ? (asked as TimeOfDay) : 'golden';
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); problem('The graphics card stepped away', 'It was reset by the system. Starting again brings the game back.'); });
     addEventListener('resize', () => engine.resize());
     const world = new World(engine, tier === 'low' || q.has('draft')), audio = new AudioEngine({ quality: tier });

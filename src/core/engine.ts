@@ -58,10 +58,11 @@ export class Engine implements RendererBackend {
   private sinceChange = 0;
   private readonly before: ((dt: number) => void)[] = [];
 
-  constructor(canvas: HTMLCanvasElement, quality: QualityPreset) {
+  /** @param keep holds on to the last picture, so that a script can photograph it whenever it likes */
+  constructor(canvas: HTMLCanvasElement, quality: QualityPreset, keep = false) {
     this.canvas = canvas;
     this.quality = quality;
-    const r = new THREE.WebGLRenderer({ canvas, antialias: !quality.film, powerPreference: 'high-performance', stencil: false, alpha: false });
+    const r = new THREE.WebGLRenderer({ canvas, antialias: !quality.film, powerPreference: 'high-performance', stencil: false, alpha: false, preserveDrawingBuffer: keep });
     this.renderer = r;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true;

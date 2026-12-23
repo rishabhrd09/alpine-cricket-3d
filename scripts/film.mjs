@@ -63,12 +63,15 @@ const queue = [...wanted].sort((a, b) => count[b] - count[a]), total = queue.red
 await Promise.all(Array.from({ length: Math.min(pages, queue.length) }, async (_, k) => {
   const pg = k ? (await open()).pg : first.pg;
   for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
-    if (arg.keep && existsSync(name(i, count[i] - 1))) { drawn += count[i]; continue; }
+    const have = Array.from({ length: count[i] }, (_, n) => !!arg.keep && existsSync(name(i, n)));
+    if (have.every(Boolean)) { drawn += count[i]; continue; }
     // the first step only sets the shot up
     await pg.evaluate((i) => { const g = alpine.game; g.drawing = false; g.film.start(i); }, i);
     for (let n = 0; n < count[i]; n++) {
-      await pg.evaluate((dt) => { alpine.game.drawing = true; if (alpine.game.film.t + dt < alpine.game.film.shot.s - 1e-6) alpine.loop.advance(dt, dt); }, 1 / fps);
-      await pg.screenshot({ path: name(i, n), type: 'jpeg', quality: 96 });
+      // a picture is made of the few before it as well, so those are drawn even when they are there already
+      const draw = have.slice(n, n + 9).includes(false);
+      await pg.evaluate(([dt, draw]) => { alpine.game.drawing = draw; if (alpine.game.film.t + dt < alpine.game.film.shot.s - 1e-6) alpine.loop.advance(dt, dt); }, [1 / fps, draw]);
+      if (!have[n]) await pg.screenshot({ path: name(i, n), type: 'jpeg', quality: 96 });
       if (++drawn % 24 === 0) console.log(`${drawn} of ${total} pictures, ${((Date.now() - began) / 1000 / drawn).toFixed(2)} s each`);
     }
   }
