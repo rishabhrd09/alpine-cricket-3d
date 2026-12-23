@@ -1,0 +1,137 @@
+// One frame of a match as something that can be drawn: who stands where in what pose, the bats, the ball, the stumps.
+// The view draws a frame, the recorder keeps the last few hundred, and a replay hands old ones back to the same view.
+import { TAU, clamp, clamp01, lerp, wrapAngle } from '../core/math.ts';
+import type { Quat, Vec3 } from '../core/math.ts';
+import { makePose, qSlerp } from '../physics/cricket-ball.ts';
+import type { Pose } from '../physics/cricket-ball.ts';
+import { BONE_COUNT, makeRig } from '../characters/skeleton.ts';
+import type { Rig } from '../characters/skeleton.ts';
+import type { MatchController } from './match-controller.ts';
+import type { Person } from './people.ts';
+
+export const MAX_ACTORS = 17;
+// one picture: a head of single values, then every person (30 local rotations, the hips, x, y, heading, a bat), then the
+// stumps and bails of both ends
+const HEAD = 14, POSE = 7, RODS = 10, BONES = BONE_COUNT * 4, ACTOR = BONES + 7 + POSE, RODS_AT = HEAD + MAX_ACTORS * ACTOR, STRIDE = RODS_AT + RODS * POSE;
+
+export interface Actor { who: Person | null; rig: Rig; bat: Pose | null }
+export interface Stage {
+  actors: Actor[]; count: number;
+  end: 0 | 1;
+  ball: Vec3; ballOn: boolean; /** how the ball has turned, for the seam */ spin: Quat;
+  /** three stumps and two bails at each end */ rods: Pose[]; broken: [boolean, boolean];
+  /** time on the match clock, and since release */ now: number; clock: number;
+  live: boolean;
+}
+
+export function makeStage(): Stage {
+  return {
+    actors: Array.from({ length: MAX_ACTORS }, () => ({ who: null, rig: makeRig(1), bat: null })), count: 0, end: 0, ball: [0, 0, 0], ballOn: false, spin: [0, 0, 0, 1],
+    rods: Array.from({ length: RODS }, makePose), broken: [false, false], now: 0, clock: 0, live: false,
+  };
+}
+
+/** Turns the ball by its spin, w in rad/s in the pitch frame. */
+export function turnBall(q: Quat, wx: number, wy: number, wz: number, dt: number): void {
+  const w = Math.hypot(wx, wy, wz), a = (w * dt) % TAU;
+  if (a < 1e-6) return;
+  const s = Math.sin(a / 2) / w, x = wx * s, y = wy * s, z = wz * s, c = Math.cos(a / 2), [qx, qy, qz, qw] = q;
+  q[0] = c * qx + x * qw + y * qz - z * qy; q[1] = c * qy - x * qz + y * qw + z * qx; q[2] = c * qz + x * qy - y * qx + z * qw; q[3] = c * qw - x * qx - y * qy - z * qz;
+  const l = Math.hypot(q[0], q[1], q[2], q[3]); for (let i = 0; i < 4; i++) q[i] /= l;
+}
+/** Seam upright and square to the spin: how a ball leaves the hand. `tilt` lets a spinner's seam wobble so the turn can be seen. */
+export function holdSeam(q: Quat, wx: number, wy: number, wz: number, tilt: number): void {
+  // the seam's normal is local x; bring it onto the axis of spin, or across the pitch when there is none
+  const l = Math.hypot(wx, wy, wz), s = l > 1 && wy > 0 ? -1 : 1, a: Vec3 = l > 1 ? [(s * wx) / l, (s * wy) / l, (s * wz) / l] : [0, -1, 0];
+  a[2] += tilt; const n = Math.hypot(a[0], a[1], a[2]); a[0] /= n; a[1] /= n; a[2] /= n;
+  const w = 1 + a[0]; if (w < 1e-4) { q[0] = 0; q[1] = 0; q[2] = 1; q[3] = 0; return; }
+  q[0] = 0; q[1] = -a[2]; q[2] = a[1]; q[3] = w;
+  const k = Math.hypot(q[1], q[2], q[3]); q[1] /= k; q[2] /= k; q[3] /= k;
+}
+
+/** Reads the match as it stands. Call after `match.pose()`. */
+export function capture(m: MatchController, s: Stage): Stage {
+  let n = 0;
+  const batting = m.everyoneBatting();
+  const add = (p: Person, bat: boolean): void => { if (n >= MAX_ACTORS) return; const a = s.actors[n++]; a.who = p; a.rig = p.rig; if (bat) m.batOf(p, (a.bat ??= makePose())); else a.bat = null; };
+  for (const p of m.men) add(p, false);
+  for (const p of batting) add(p, true);
+  for (const p of m.umpires) add(p, false);
+  for (let i = n; i < MAX_ACTORS; i++) s.actors[i].who = null;
+  s.count = n; s.end = m.end; s.now = m.now; s.clock = m.clock; s.live = m.live;
+  s.ballOn = m.ballAt(s.ball);
+  m.wickets.forEach((w, e) => {
+    s.broken[e as 0 | 1] = w.broken;
+    [...w.stumps, ...w.bails].forEach((r, i) => { const o = s.rods[e * 5 + i]; for (let c = 0; c < 3; c++) o.p[c] = r.p[c]; for (let c = 0; c < 4; c++) o.q[c] = r.q[c]; });
+  });
+  return s;
+}
+
+/** The last few seconds of play, about sixty pictures a second, in one block of memory. Its clock is the match's own, so
+ *  a delivery that was slowed down for a player is replayed at the speed it was really bowled. */
+export class Recorder {
+  private readonly size: number;
+  private readonly data: Float32Array;
+  private readonly who: (Person | null)[][];
+  private head = 0; private filled = 0; private last = -Infinity;
+  private readonly rigs = Array.from({ length: MAX_ACTORS }, () => makeRig(1));
+
+  constructor(seconds = 14, fps = 60) {
+    this.size = Math.round(seconds * fps); this.data = new Float32Array(this.size * STRIDE);
+    this.who = Array.from({ length: this.size }, () => new Array<Person | null>(MAX_ACTORS).fill(null));
+  }
+  clear(): void { this.head = this.filled = 0; this.last = -Infinity; }
+
+  push(s: Stage): void {
+    if (s.now < this.last) this.clear();
+    if (s.now - this.last < 0.0135) return;
+    this.last = s.now;
+    const o = this.head * STRIDE, d = this.data, who = this.who[this.head];
+    this.head = (this.head + 1) % this.size; this.filled = Math.min(this.size, this.filled + 1);
+    d.set([s.now, s.clock, s.end, s.count, s.ballOn ? 1 : 0, s.broken[0] ? 1 : 0, s.broken[1] ? 1 : 0, ...s.ball, ...s.spin], o);
+    for (let i = 0; i < MAX_ACTORS; i++) {
+      const a = s.actors[i], k = o + HEAD + i * ACTOR;
+      who[i] = i < s.count ? a.who : null;
+      if (!who[i]) continue;
+      d.set(a.rig.lq, k); d[k + BONES] = a.rig.wp[0]; d[k + BONES + 1] = a.rig.wp[1]; d[k + BONES + 2] = a.rig.wp[2];
+      d[k + BONES + 3] = a.rig.x; d[k + BONES + 4] = a.rig.y; d[k + BONES + 5] = a.rig.yaw; d[k + BONES + 6] = a.bat ? 1 : 0;
+      if (a.bat) { d.set(a.bat.p, k + BONES + 7); d.set(a.bat.q, k + BONES + 10); }
+    }
+    s.rods.forEach((r, i) => { d.set(r.p, o + RODS_AT + i * POSE); d.set(r.q, o + RODS_AT + i * POSE + 3); });
+  }
+
+  private at(i: number): number { return (this.head - this.filled + i + this.size) % this.size; }
+  /** Match time of the oldest and the newest picture. */
+  get from(): number { return this.filled ? this.data[this.at(0) * STRIDE] : 0; }
+  get to(): number { return this.filled ? this.data[this.at(this.filled - 1) * STRIDE] : 0; }
+
+  /** Rebuilds the moment `t` in `s`, blending the two pictures either side of it. */
+  sample(t: number, s: Stage): boolean {
+    if (this.filled < 2) return false;
+    const d = this.data;
+    let lo = 0, hi = this.filled - 1;
+    t = clamp(t, this.from, this.to);
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d[this.at(m) * STRIDE] <= t) lo = m; else hi = m; }
+    const ia = this.at(lo), ib = this.at(hi), a = ia * STRIDE, b = ib * STRIDE, k = d[a + 2] !== d[b + 2] ? 0 : clamp01((t - d[a]) / Math.max(1e-6, d[b] - d[a]));
+    s.now = lerp(d[a], d[b], k); s.clock = lerp(d[a + 1], d[b + 1], k); s.end = d[a + 2] as 0 | 1; s.count = d[a + 3]; s.ballOn = d[a + 4] > 0; s.broken[0] = d[a + 5] > 0; s.broken[1] = d[a + 6] > 0; s.live = true;
+    for (let c = 0; c < 3; c++) s.ball[c] = lerp(d[a + 7 + c], d[b + 7 + c], k);
+    slerp(d, a + 10, b + 10, k, s.spin);
+    for (let i = 0; i < MAX_ACTORS; i++) {
+      const who = this.who[ia][i], p = a + HEAD + i * ACTOR, same = who !== null && this.who[ib][i] === who, q = same ? b + HEAD + i * ACTOR : p, act = s.actors[i], r = act.rig = this.rigs[i];
+      act.who = who;
+      if (!who) continue;
+      r.scale = who.rig.scale;
+      for (let j = 0; j < BONES; j += 4) { slerp(d, p + j, q + j, k, _q); r.lq.set(_q, j); }
+      for (let c = 0; c < 3; c++) r.wp[c] = lerp(d[p + BONES + c], d[q + BONES + c], k);
+      r.x = lerp(d[p + BONES + 3], d[q + BONES + 3], k); r.y = lerp(d[p + BONES + 4], d[q + BONES + 4], k); r.yaw = d[p + BONES + 5] + wrapAngle(d[q + BONES + 5] - d[p + BONES + 5]) * k;
+      if (!d[p + BONES + 6]) { act.bat = null; continue; }
+      const o = act.bat ??= makePose();
+      for (let c = 0; c < 3; c++) o.p[c] = lerp(d[p + BONES + 7 + c], d[q + BONES + 7 + c], k);
+      slerp(d, p + BONES + 10, q + BONES + 10, k, o.q);
+    }
+    s.rods.forEach((r, i) => { const p = a + RODS_AT + i * POSE, q = b + RODS_AT + i * POSE; for (let c = 0; c < 3; c++) r.p[c] = lerp(d[p + c], d[q + c], k); slerp(d, p + 3, q + 3, k, r.q); });
+    return true;
+  }
+}
+const _q: Quat = [0, 0, 0, 1], _a: Quat = [0, 0, 0, 1], _b: Quat = [0, 0, 0, 1];
+function slerp(d: Float32Array, i: number, j: number, k: number, out: Quat): void { for (let c = 0; c < 4; c++) { _a[c] = d[i + c]; _b[c] = d[j + c]; } qSlerp(_a, _b, k, out); }

@@ -203,8 +203,9 @@ export class MatchController implements PlayHost {
   get fielding(): 0 | 1 { return (1 - this.batting) as 0 | 1; }
   get humanBats(): boolean { return this.settings.humans[this.batting] && !this.autopilot; }
   get humanBowls(): boolean { return this.settings.humans[this.fielding] && !this.autopilot; }
-  get striker(): Person { return this.bats[innings(this.match).striker]; }
-  get nonStriker(): Person { return this.bats[innings(this.match).nonStriker]; }
+  /** (after a wicket the next batter is on the card before he is on the ground: until then it is still the last one) */
+  get striker(): Person { return this.bats[innings(this.match).striker] ?? this.bats[this.bats.length - 1]; }
+  get nonStriker(): Person { return this.bats[innings(this.match).nonStriker] ?? this.bats[this.bats.length - 1]; }
   get hand(): Hand { return this.striker.player?.hand ?? 'right'; }
   get profile(): BowlerProfile { return this.bowler.player?.bowl as BowlerProfile; }
   get clock(): number { return this.now - this.rel; }

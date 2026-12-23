@@ -1,0 +1,89 @@
+// What the game remembers between visits: settings, the last match set up, and a career. In a browser that is
+// localStorage; the desktop app keeps a second copy as a file in the system's own app-data folder.
+import type { QualityName } from './quality.ts';
+import { isQuality } from './quality.ts';
+import type { AssistLevel, MatchSettings } from '../gameplay/match-controller.ts';
+
+export interface Settings {
+  quality: QualityName | 'auto';
+  volume: { master: number; sfx: number; crowd: number; ambience: number; ui: number };
+  assist: AssistLevel; difficulty: number; autoRun: boolean;
+  batCamera: 'broadcast' | 'chase' | 'helmet' | 'stump'; bowlCamera: 'broadcast' | 'bowler' | 'stump';
+  /** cuts to the umpire, the huddle and slow motion when the ball is dead */ television: boolean; replays: boolean;
+  trail: boolean; hints: boolean;
+  /** size of the interface */ scale: number;
+}
+export interface Career {
+  matches: number; won: number; lost: number; tied: number;
+  runs: number; balls: number; outs: number; fours: number; sixes: number; best: number; fifties: number; hundreds: number;
+  overs: number; conceded: number; wickets: number; bestBowling: [number, number];
+  history: { at: string; format: string; us: string; them: string; result: string }[];
+}
+export interface Profile { version: 1; settings: Settings; setup: Partial<MatchSettings>; career: Career }
+
+export const DEFAULTS: Settings = {
+  quality: 'auto', volume: { master: 0.9, sfx: 1, crowd: 0.85, ambience: 0.8, ui: 0.7 }, assist: 'arcade', difficulty: 0.5, autoRun: true,
+  batCamera: 'chase', bowlCamera: 'bowler', television: true, replays: true, trail: true, hints: true, scale: 1,
+};
+const NO_CAREER: Career = { matches: 0, won: 0, lost: 0, tied: 0, runs: 0, balls: 0, outs: 0, fours: 0, sixes: 0, best: 0, fifties: 0, hundreds: 0, overs: 0, conceded: 0, wickets: 0, bestBowling: [0, 0], history: [] };
+const KEY = 'alpine-cricket/profile', NAME = 'career';
+
+type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+const desktop = (): Invoke | null => (globalThis as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke ?? null;
+export const onDesktop = (): boolean => desktop() !== null;
+
+const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
+const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
+
+/** Whatever was saved, by whichever version, as a profile that can be trusted. */
+export function readProfile(text: string | null): Profile {
+  let raw: Record<string, unknown> = {};
+  try { const v: unknown = text ? JSON.parse(text) : {}; if (v && typeof v === 'object' && !Array.isArray(v)) raw = v as Record<string, unknown>; } catch { /* start afresh */ }
+  const s = (raw.settings ?? {}) as Record<string, unknown>, vol = (s.volume ?? {}) as Record<string, unknown>, c = (raw.career ?? {}) as Record<string, unknown>, D = DEFAULTS;
+  const best = Array.isArray(c.bestBowling) ? c.bestBowling : [0, 0];
+  return {
+    version: 1,
+    settings: {
+      quality: isQuality(s.quality) ? s.quality : 'auto', volume: { master: num(vol.master, D.volume.master, 0, 1), sfx: num(vol.sfx, D.volume.sfx, 0, 1), crowd: num(vol.crowd, D.volume.crowd, 0, 1), ambience: num(vol.ambience, D.volume.ambience, 0, 1), ui: num(vol.ui, D.volume.ui, 0, 1) },
+      assist: one(s.assist, ['arcade', 'authentic', 'raw'], D.assist), difficulty: num(s.difficulty, D.difficulty, 0, 1), autoRun: bool(s.autoRun, D.autoRun),
+      batCamera: one(s.batCamera, ['broadcast', 'chase', 'helmet', 'stump'], D.batCamera), bowlCamera: one(s.bowlCamera, ['broadcast', 'bowler', 'stump'], D.bowlCamera),
+      television: bool(s.television, D.television), replays: bool(s.replays, D.replays), trail: bool(s.trail, D.trail), hints: bool(s.hints, D.hints), scale: num(s.scale, 1, 0.75, 1.4),
+    },
+    setup: raw.setup && typeof raw.setup === 'object' ? (raw.setup as Partial<MatchSettings>) : {},
+    career: {
+      ...Object.fromEntries(Object.entries(NO_CAREER).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, num(c[k], v as number, 0)])) as unknown as Career,
+      bestBowling: [num(best[0], 0, 0), num(best[1], 0, 0)], history: Array.isArray(c.history) ? (c.history as Career['history']).filter((x) => x && typeof x.result === 'string').slice(0, 30) : [],
+    },
+  };
+}
+
+export async function loadProfile(): Promise<Profile> {
+  let text: string | null = null;
+  const call = desktop();
+  if (call) { try { text = (await call('load_profile', { name: NAME })) as string | null; } catch { /* fall back to the web view's own storage */ } }
+  if (!text) { try { text = localStorage.getItem(KEY); } catch { /* private windows may refuse */ } }
+  return readProfile(text);
+}
+
+let waiting: ReturnType<typeof setTimeout> | undefined;
+/** Saves soon; many changes in a row are written once. */
+export function saveProfile(p: Profile): void {
+  clearTimeout(waiting);
+  waiting = setTimeout(() => {
+    const json = JSON.stringify(p);
+    try { localStorage.setItem(KEY, json); } catch { /* nothing more can be done */ }
+    desktop()?.('save_profile', { name: NAME, json }).catch(() => undefined);
+  }, 300);
+}
+
+/** Whole window or not: the desktop's own window, or the browser's fullscreen. */
+export async function toggleFullscreen(): Promise<void> {
+  const call = desktop();
+  if (call) { await call('toggle_fullscreen').catch(() => undefined); return; }
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+  else await document.documentElement.requestFullscreen?.().catch(() => undefined);
+}
+
+/** Two bowling figures: more wickets first, then fewer runs. */
+export const betterFigures = (a: [number, number], b: [number, number]): boolean => a[0] > b[0] || (a[0] === b[0] && a[0] > 0 && a[1] < b[1]);
