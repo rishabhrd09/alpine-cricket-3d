@@ -10,16 +10,13 @@ export interface QualityPreset {
   cascades: 1 | 2 | 3 | 4;
   shadowSize: 1024 | 2048;
   ao: 'off' | 'half' | 'full';
-  smaa: boolean;
-  bloom: boolean;
-  /** Depth of field, used by replays only. */
-  dof: boolean;
+  /** Through the film chain: smooth edges, focus, motion blur, glow, mist and reflections. Without it the scene is drawn straight to the screen. */
+  film: boolean;
   /** Spectators around the ground. */
   crowd: number;
   picnicProps: boolean;
   /** 0..1 density of meadow grass, wildflowers and pines. */
   vegetation: number;
-  treeline: boolean;
   water: 'simple' | 'gerstner' | 'full' | 'reflection';
   waterLife: boolean;
   /** Edge length of the baked mountain relief map. */
@@ -33,23 +30,23 @@ export interface QualityPreset {
 
 export const QUALITY: Record<QualityName, QualityPreset> = {
   low: {
-    name: 'low', label: 'Low', dprCap: 1, cascades: 1, shadowSize: 1024, ao: 'off', smaa: false, bloom: false, dof: false,
-    crowd: 80, picnicProps: false, vegetation: 0.25, treeline: false, water: 'simple', waterLife: false, reliefSize: 512,
+    name: 'low', label: 'Low', dprCap: 1, cascades: 1, shadowSize: 1024, ao: 'off', film: false,
+    crowd: 120, picnicProps: false, vegetation: 0.25, water: 'simple', waterLife: false, reliefSize: 512,
     anisotropy: 2, pose: 'lite', poseFps: 30, figureLod: 0.6,
   },
   medium: {
-    name: 'medium', label: 'Medium', dprCap: 1.25, cascades: 2, shadowSize: 1024, ao: 'off', smaa: true, bloom: false, dof: false,
-    crowd: 160, picnicProps: true, vegetation: 0.5, treeline: false, water: 'gerstner', waterLife: false, reliefSize: 1024,
+    name: 'medium', label: 'Medium', dprCap: 1.25, cascades: 2, shadowSize: 1024, ao: 'off', film: true,
+    crowd: 220, picnicProps: true, vegetation: 0.5, water: 'gerstner', waterLife: false, reliefSize: 1024,
     anisotropy: 4, pose: 'lite', poseFps: 30, figureLod: 0.8,
   },
   high: {
-    name: 'high', label: 'High', dprCap: 1.5, cascades: 3, shadowSize: 2048, ao: 'half', smaa: true, bloom: true, dof: false,
-    crowd: 260, picnicProps: true, vegetation: 0.8, treeline: true, water: 'full', waterLife: true, reliefSize: 1024,
+    name: 'high', label: 'High', dprCap: 1.5, cascades: 3, shadowSize: 2048, ao: 'half', film: true,
+    crowd: 320, picnicProps: true, vegetation: 0.8, water: 'full', waterLife: true, reliefSize: 1024,
     anisotropy: 8, pose: 'lite', poseFps: 60, figureLod: 1,
   },
   ultra: {
-    name: 'ultra', label: 'Ultra', dprCap: 2, cascades: 4, shadowSize: 2048, ao: 'full', smaa: true, bloom: true, dof: true,
-    crowd: 380, picnicProps: true, vegetation: 1, treeline: true, water: 'reflection', waterLife: true, reliefSize: 2048,
+    name: 'ultra', label: 'Ultra', dprCap: 2, cascades: 4, shadowSize: 2048, ao: 'full', film: true,
+    crowd: 440, picnicProps: true, vegetation: 1, water: 'reflection', waterLife: true, reliefSize: 2048,
     anisotropy: 16, pose: 'full', poseFps: 60, figureLod: 1.4,
   },
 };

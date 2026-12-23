@@ -15,13 +15,13 @@ import type { Seat } from './stadium-seats.ts';
 import type { Blocker, CrowdModule, WorldContext } from './types.ts';
 
 interface Budget {
-  people: number; /** how many may be drawn in full at once */ near: number;
+  /** how many may be drawn in full at once */ near: number;
   /** within how many metres, through a 45 degree lens; and up to where the light mesh is used before the lightest */ reach: number; middle: number;
   picture: 512 | 1024;
 }
 const BUDGET: Record<QualityName, Budget> = {
-  low: { people: 120, near: 3, reach: 6.5, middle: 17, picture: 512 }, medium: { people: 220, near: 6, reach: 9, middle: 24, picture: 512 },
-  high: { people: 320, near: 18, reach: 14, middle: 40, picture: 1024 }, ultra: { people: 440, near: 36, reach: 22, middle: 65, picture: 1024 },
+  low: { near: 3, reach: 6.5, middle: 17, picture: 512 }, medium: { near: 6, reach: 9, middle: 24, picture: 512 },
+  high: { near: 18, reach: 14, middle: 40, picture: 1024 }, ultra: { near: 36, reach: 22, middle: 65, picture: 1024 },
 };
 /** Spare places in the full lists, for the moment before the reach has settled. */
 const SPARE = 6;
@@ -34,7 +34,7 @@ export async function buildCrowd(ctx: WorldContext, stadium: CrowdGround, opts: 
   group.name = 'crowd'; group.matrixAutoUpdate = false;
   const { pack, pictures } = await loadCrowdPack(budget.picture, quality.anisotropy);
   const clips = await bakeClips(pack, () => new Promise((r) => setTimeout(r, 0)));
-  const people = gather(stadium.seats, stadium.blockers ?? [], opts.people ?? budget.people), N = people.length;
+  const people = gather(stadium.seats, stadium.blockers ?? [], opts.people ?? quality.crowd), N = people.length;
   group.userData.people = people;   // for the lab, which wants to walk up to somebody
   const wardrobe = new Wardrobe(people, pack, clips);
   wardrobe.dress(atmosphere.current);

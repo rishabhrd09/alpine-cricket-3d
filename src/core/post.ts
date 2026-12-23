@@ -34,7 +34,7 @@ export class PostChain {
     this.scene = scene;
     this.camera = camera;
     this.late.name = 'late';
-    this.film = q.smaa ? new Film(renderer, scene, this.late, camera, q) : null;
+    this.film = q.film ? new Film(renderer, scene, this.late, camera, q) : null;
     renderer.toneMapping = this.film ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   }
 
