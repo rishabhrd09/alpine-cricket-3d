@@ -7,8 +7,10 @@ import { DEG, clamp, lerp, smooth } from '../core/math.ts';
 import type { QualityName } from '../core/quality.ts';
 import { detailTexture } from './detail.ts';
 import { BANK_REACH, CUTTINGS, LAWN, TERRACES, bankHeight, bankPoint, pathOffset, ringNormal, terraceHeight, toPavilion, turfReach, type Terrace } from './stadium-bank.ts';
+import { growBlades } from './grass-blades.ts';
+import { dropLiveGround, liveGround } from './grass-map.ts';
 import { bakeTurfTiles } from './stadium-turf-tile.ts';
-import { TURF_LIGHT, TURF_MAIN, TURF_PARS } from './stadium-turf-shader.ts';
+import { TURF_MAIN, TURF_PARS, lightAsSward } from './stadium-turf-shader.ts';
 import { PitchWear, crackTexture } from './stadium-turf-wear.ts';
 import { FIELD, SITE } from './site-plan.ts';
 import { landHeight } from './terrain-height.ts';
@@ -109,7 +111,7 @@ function buildGeometry(step: number): THREE.BufferGeometry {
   const rows = [0, 0.7, 1.25, 1.8, 2.5, 3.4, 4.3, 5.2, 6.1, 6.8, 7.4, 8.0, 8.6, 9.2, 9.9, 10.7, 11.5, 12.2, 12.8, 13.3];
   const last = rows.length - 1;
   const inTerrace = (a: number, b: number): Terrace | null => TERRACES.find((t) => a >= t.a0 - 1e-9 && b <= t.a1 + 1e-9) ?? null;
-    const slopeColumn = (a: number, from: number): number[] => {
+  const slopeColumn = (a: number, from: number): number[] => {
     const reach = turfReach(a), grow = (reach - BANK_REACH) / BANK_REACH, out: number[] = [];
     for (let i = from; i <= last; i++) {
       const f = rows[i] * (1 + grow * smooth(0, 5, rows[i])), [x, z] = bankPoint(a, f);
@@ -170,7 +172,9 @@ const TILE: Record<QualityName, number> = { low: 512, medium: 1024, high: 1024, 
 export function createTurf(ctx: WorldContext): Turf {
   const q = ctx.quality, group = new THREE.Group();
   group.name = 'turf';
-  const tiles = bakeTurfTiles(ctx.engine.renderer, TILE[q.name], q.anisotropy);
+  // seen at a glancing angle nearly all the way, grass gains more from anisotropic filtering than anything else here
+  const tiles = bakeTurfTiles(ctx.engine.renderer, TILE[q.name], q.name === 'low' ? 4 : 16);
+  const live = liveGround(ctx.engine);
   const wear = new PitchWear(q.anisotropy), cracks = crackTexture(q.name === 'low' || q.name === 'medium' ? 1024 : 2048, q.anisotropy);
 
   // lamps are aimed a little short of the middle, so their pools overlap over the square and thin out at the rope
@@ -181,23 +185,15 @@ export function createTurf(ctx: WorldContext): Turf {
     uPitchA: { value: new THREE.Vector4() }, uPitchB: { value: new THREE.Vector4() },
     uMasts: { value: [new THREE.Vector4(aim[0][0], aim[0][1], aim[1][0], aim[1][1]), new THREE.Vector4(aim[2][0], aim[2][1], aim[3][0], aim[3][1])] },
   };
+  const uniforms = { ...u, uLive: { value: live.texture }, uPlan: { value: live.plan }, uBlades: { value: new THREE.Vector4(0, 0, 1, 0) } };
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 });
   material.name = 'turf';
-  material.defines = { ...material.defines, TURF_TIER: TIER[q.name] };
+  material.defines = { ...material.defines, TURF_TIER: TIER[q.name], ...(q.name === 'low' ? {} : { TURF_BLADES: '' }) };
   patchMaterial(material, 'turf', (sh) => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = inject(sh.vertexShader, '#include <common>', 'attribute vec4 aTurf;\nvarying vec3 vTW;\nvarying vec4 vTA;');
     sh.vertexShader = inject(sh.vertexShader, '#include <begin_vertex>', '  vTW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n  vTA = aTurf;');
-    let f = sh.fragmentShader;
-    f = inject(f, '#include <common>', TURF_PARS);
-    f = inject(f, '#include <lights_physical_pars_fragment>', TURF_LIGHT);
-    f = inject(f, '#include <color_fragment>', TURF_MAIN);
-    f = inject(f, '#include <roughnessmap_fragment>', '  roughnessFactor = gRough;');
-    f = inject(f, '#include <normal_fragment_maps>', '  normal = normalize( mat3( viewMatrix ) * gN );');
-    // leaves shade one another: little of the sky's mirror image gets back out of a sward
-    f = inject(f, '#include <lights_physical_fragment>', '  material.specularColor *= gSheen; material.specularColorBlended *= gSheen; material.specularF90 = gSheen * 0.6;');
-    f = inject(f, '#include <lights_fragment_maps>', '  iblIrradiance = mix( iblIrradiance, vec3( dot( iblIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.35 );');
-    sh.fragmentShader = f;
+    sh.fragmentShader = lightAsSward(sh.fragmentShader, TURF_PARS, TURF_MAIN);
   });
   const mesh = new THREE.Mesh(buildGeometry(q.name === 'low' ? 2.2 : q.name === 'medium' ? 1.5 : 1.05), material);
   mesh.name = 'turf';
@@ -205,15 +201,17 @@ export function createTurf(ctx: WorldContext): Turf {
   mesh.castShadow = true;          // only the faces turned from the light are drawn into the shadow map: the bank, never the outfield
   mesh.matrixAutoUpdate = false;
   group.add(mesh);
+  const blades = growBlades(ctx, mesh.geometry, uniforms);
+  if (blades) group.add(blades.group);
 
   const turf: Turf = {
     group, mesh,
-    setPattern(p) { u.uMow.value.x = PATTERN[p]; },
+    setPattern(p) { if (u.uMow.value.x === PATTERN[p]) return; u.uMow.value.x = PATTERN[p]; blades?.redraw(); },
     setPitch(l) { u.uPitchA.value.set(clamp(l.grass, 0, 1), clamp(l.dry, 0, 1), clamp(l.cracks, 0, 1), clamp(l.damp, 0, 1)); u.uPitchB.value.x = clamp(l.wear, 0, 1); wear.setLevel(l.wear); },
     addMark(x, z, radius, strength) { wear.ball(x, z, radius, strength); },
     addFootmark(x, z, yaw, strength) { wear.boot(x, z, yaw, strength); },
-    clearMarks() { wear.clear(); },
-    dispose() { mesh.geometry.dispose(); material.dispose(); tiles.dispose(); wear.dispose(); cracks.dispose(); group.removeFromParent(); },
+    clearMarks() { wear.clear(); live.clear(); },
+    dispose() { blades?.dispose(); dropLiveGround(ctx.engine); mesh.geometry.dispose(); material.dispose(); tiles.dispose(); wear.dispose(); cracks.dispose(); group.removeFromParent(); },
   };
   turf.setPitch(PITCH_LOOKS.true);
   return turf;

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { landHeight } from '../src/world/terrain-height.ts';
 import { LAKE } from '../src/world/site-plan.ts';
 import { buildStadium } from '../src/world/stadium.ts';
+import { createGroundFx, type GroundFx } from '../src/world/ground-fx.ts';
 import { PITCH_LOOKS, type MowPattern, type PitchKind } from '../src/world/turf.ts';
 import type { LabContext } from './lab.ts';
 
@@ -43,7 +44,7 @@ export default async function stadium({ engine, atmosphere, params, tod }: LabCo
   console.info(`stadium built in ${Math.round(performance.now() - t0)} ms`);
   engine.scene.add(ground.group);
   // for probing from the console or a script
-  Object.assign(window, { __ground: ground, __engine: engine, __looks: PITCH_LOOKS });
+  Object.assign(window, { __ground: ground, __engine: engine, __atmosphere: atmosphere, __looks: PITCH_LOOKS });
   if (!params.has('empty')) ground.scoreboard.set({
     home: 'Alpine XI', away: 'Lakeside XI', batting: 'home', runs: 187, wickets: 4, overs: '31.2', target: 243, lastWicket: 'R. Kereru 41', lastWicketRuns: 152,
     batters: [{ name: 'T. Ashworth', runs: 63, balls: 71, onStrike: true }, { name: 'S. Oakden', runs: 18, balls: 26 }], bowler: 'P. Lindqvist', figures: '2-31', headline: 'Need 56 from 52 balls',
@@ -77,6 +78,22 @@ export default async function stadium({ engine, atmosphere, params, tod }: LabCo
     for (const q of list) count[q.kind] = (count[q.kind] ?? 0) + 1;
     console.info(`seats ${list.length}: ${JSON.stringify(count)}; behind the arm: ${list.filter((q) => Math.abs(q.z) < 7).length}`);
   }
+  // ?fx=dust,ball,dive&fxat=x,z,vx,vz&fxt=0.35: the ground's answers, shown so many seconds after they began
+  let fx: GroundFx | null = null;
+  if (params.has('fx')) {
+    fx = createGroundFx(ctx);
+    engine.scene.add(fx.group);
+    const kinds = params.get('fx')!.split(','), [x, z, vx, vz] = (params.get('fxat') || '4,0,3,0').split(',').map(Number), T = Number(params.get('fxt') || 0.35), s = Number(params.get('fxs') || 1), h = 1 / 60;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.036, 32, 20), new THREE.MeshStandardMaterial({ color: '#8c1f1a', roughness: 0.35 }));
+    ball.castShadow = ball.receiveShadow = true;
+    for (let t = 0; t < T; t += h) {
+      if (t === 0 && kinds.includes('dust')) fx.dust(x, z, s);
+      if (kinds.includes('dive') && t < 0.3) fx.clippings(x + vx * t, z + vz * t, vx, vz, t === 0 ? s : 0.35 * s);
+      if (kinds.includes('ball')) { fx.spray(x + vx * t, z + vz * t, vx, vz, s); fx.trail(x + vx * t, z + vz * t); ball.position.set(x + vx * t, 0.036, z + vz * t); }
+      fx.update!(h, t, engine.camera);
+    }
+    if (kinds.includes('ball')) engine.scene.add(ball);
+  }
   void tod;
-  return (dt, t) => ground.update?.(dt, t, engine.camera);
+  return (dt, t) => { ground.update?.(dt, t, engine.camera); fx?.update!(params.has('still') ? 0 : dt, t, engine.camera); };
 }
