@@ -1,0 +1,267 @@
+/* The webcam panel and the small picture it folds into. Everything is scoped under .ac-vision. */
+
+.ac-vision {
+  --acv-gold: #e8b34b;
+  --acv-sky: #7fc4e8;
+  --acv-good: #86d8a0;
+  --acv-poor: #f08d7a;
+  --acv-ink: rgba(255, 255, 255, .94);
+  --acv-soft: rgba(255, 255, 255, .7);
+  --acv-line: rgba(255, 255, 255, .12);
+  --acv-panel: rgba(10, 16, 22, .78);
+  --acv-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+  --acv-gap: 16px;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  padding: var(--acv-gap);
+  pointer-events: none;
+  color: var(--acv-ink);
+  color-scheme: dark;
+  font: 400 15px/1.4 "Barlow", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+/* Hidden is hidden, whatever display a part has when it shows. */
+.ac-vision[hidden], .ac-vision [hidden] { display: none !important; }
+.ac-vision *, .ac-vision *::before { box-sizing: border-box; }
+.ac-vision :is(h2, p, ul, fieldset, legend) { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ac-vision :is(button, select, input) { font: inherit; color: inherit; margin: 0; }
+.ac-vision :is(button, select, input):focus-visible,
+.ac-vision .acv-choice input:focus-visible + span { outline: 2px solid var(--acv-sky); outline-offset: 2px; }
+
+.ac-vision .acv-card {
+  pointer-events: auto;
+  background: var(--acv-panel);
+  border: 1px solid var(--acv-line);
+  border-radius: 10px;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .35);
+}
+
+/* ---- the whole panel ------------------------------------------------------------------------------------------- */
+
+.ac-vision[data-mode="full"] { place-items: center; }
+.ac-vision[data-mode="full"] .acv-card {
+  /* The picture is four to three, and this is the widest it can be before the card outgrows the window. */
+  --stage: min(100vw - 2 * var(--acv-gap) - 416px, 820px, (100vh - 2 * var(--acv-gap) - 228px) * 4 / 3);
+  display: grid;
+  grid-template: "title badge back" auto "stage stage side" auto "pills pills side" auto / auto 1fr 340px;
+  gap: 14px 20px;
+  align-items: center;
+  width: calc(var(--stage) + 402px);
+  max-height: 100%;
+  padding: 18px 20px 20px;
+}
+.ac-vision .acv-title { grid-area: title; font: 600 28px/1.1 var(--acv-display); letter-spacing: .01em; white-space: nowrap; }
+.ac-vision .acv-back { grid-area: back; display: flex; justify-content: flex-end; }
+.ac-vision .acv-badge {
+  grid-area: badge;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--acv-sky);
+  font: 500 15px/1.2 var(--acv-display);
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.ac-vision .acv-icon { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.ac-vision .acv-stage { grid-area: stage; position: relative; border-radius: 8px; overflow: hidden; background: #0c141b; }
+.ac-vision .acv-screen { position: relative; }
+.ac-vision .acv-canvas { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.ac-vision .acv-line { font-family: var(--acv-display); font-weight: 600; text-wrap: balance; }
+/* Under the picture, not over it: the player has to see that the feet are in it. */
+.ac-vision[data-mode="full"] .acv-line {
+  display: grid;
+  place-items: center;
+  height: 62px;
+  padding: 0 16px 3px;
+  font-size: clamp(21px, 2.4vw, 32px);
+  line-height: 1;
+  text-align: center;
+}
+.ac-vision .acv-line[data-tone="flash"] { color: var(--acv-gold); }
+.ac-vision .acv-line[data-tone="ask"] { color: var(--acv-good); }
+
+.ac-vision .acv-tally {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 4px 9px;
+  border-radius: 6px;
+  background: rgba(10, 16, 22, .78);
+  font: 500 15px/1.3 var(--acv-display);
+}
+.ac-vision .acv-tally::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--acv-soft); }
+.ac-vision[data-state="on"] .acv-tally::before { border-color: #ff5c4d; background: #ff5c4d; }
+
+.ac-vision .acv-ring { position: absolute; top: 5%; right: 4%; width: 24%; max-width: 176px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: rgba(10, 16, 22, .7); container-type: inline-size; }
+.ac-vision .acv-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ac-vision .acv-ring circle { fill: none; stroke-width: 9; }
+.ac-vision .acv-track { stroke: rgba(255, 255, 255, .18); }
+.ac-vision .acv-arc { stroke: var(--acv-good); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ac-vision .acv-count { font: 600 48px/1 var(--acv-display); font-size: 56cqw; }
+
+.ac-vision .acv-notice {
+  position: absolute;
+  inset: 48px 12% auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--acv-line);
+  border-radius: 8px;
+  background: rgba(10, 16, 22, .9);
+  font-size: 17px;
+  text-wrap: pretty;
+}
+/* Read from the desk, not from across the room. */
+.ac-vision[data-mode="full"]:not([data-state="on"]) .acv-line { font-size: clamp(16px, 1.6vw, 21px); }
+/* With the camera running the player stands in the middle and the count-down on the right, so the left is free. */
+.ac-vision[data-state="on"] .acv-notice { inset: 48px auto auto 10px; width: 41%; gap: 10px; padding: 12px 14px; font-size: 15px; line-height: 1.35; }
+.ac-vision .acv-notice code { padding: 1px 6px 2px; border-radius: 4px; background: rgba(255, 255, 255, .1); font: 500 .92em/1.4 ui-monospace, "SF Mono", Consolas, monospace; white-space: nowrap; }
+
+.ac-vision .acv-pills { grid-area: pills; container-type: inline-size; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; list-style: none; }
+.ac-vision .acv-pill {
+  --grade: var(--acv-soft);
+  display: grid;
+  grid-template: "mark name name" auto "mark value word" auto / 26px auto 1fr;
+  column-gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--acv-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .04);
+}
+.ac-vision .acv-pill[data-grade="good"] { --grade: var(--acv-good); }
+.ac-vision .acv-pill[data-grade="fair"] { --grade: var(--acv-gold); }
+.ac-vision .acv-pill[data-grade="poor"] { --grade: var(--acv-poor); border-color: var(--acv-poor); }
+.ac-vision .acv-mark { grid-area: mark; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--grade); color: var(--grade); }
+.ac-vision .acv-mark .acv-icon { width: 16px; height: 16px; stroke-width: 2.6; }
+.ac-vision .acv-name { grid-area: name; color: var(--acv-soft); font-size: 13px; line-height: 1.2; }
+.ac-vision .acv-value { grid-area: value; font: 600 20px/1.1 var(--acv-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ac-vision .acv-word { grid-area: word; color: var(--grade); font: 500 16px/1.1 var(--acv-display); }
+
+/* Under a small picture the mark and its colour have to say it without the word. */
+@container (max-width: 560px) {
+  .ac-vision .acv-pill { grid-template-columns: 20px 1fr; grid-template-areas: "mark name" "mark value"; column-gap: 6px; padding: 7px 6px; }
+  .ac-vision .acv-mark { width: 20px; height: 20px; }
+  .ac-vision .acv-mark .acv-icon { width: 12px; height: 12px; }
+  .ac-vision .acv-value { font-size: 17px; }
+  .ac-vision .acv-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* ---- controls -------------------------------------------------------------------------------------------------- */
+
+.ac-vision .acv-side { grid-area: side; align-self: stretch; display: flex; flex-direction: column; gap: 14px; min-height: 0; max-height: calc(100vh - 2 * var(--acv-gap) - 92px); margin: -3px; padding: 3px; overflow: auto; scrollbar-width: thin; }
+.ac-vision .acv-side > * { flex: none; }
+.ac-vision .acv-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .06);
+  font: 600 19px/1 var(--acv-display);
+  letter-spacing: .01em;
+  cursor: pointer;
+  transition: background-color .12s, border-color .12s;
+}
+.ac-vision .acv-button:hover:not(:disabled) { background: rgba(255, 255, 255, .13); }
+.ac-vision .acv-button:active:not(:disabled) { background: rgba(255, 255, 255, .2); }
+.ac-vision .acv-button:disabled { opacity: .45; cursor: default; }
+.ac-vision .acv-small { min-height: 36px; padding: 0 14px; font-size: 17px; }
+.ac-vision .acv-camera { min-height: 60px; font-size: 24px; }
+.ac-vision .acv-camera.acv-primary { border-color: var(--acv-gold); background: var(--acv-gold); color: #14100a; }
+.ac-vision .acv-camera.acv-primary:hover { background: #f1c265; }
+.ac-vision .acv-camera.acv-primary:active { background: #d9a43f; }
+.ac-vision .acv-lamp { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; }
+.ac-vision[data-state="on"] .acv-lamp { border-color: #ff5c4d; background: #ff5c4d; }
+.ac-vision .acv-hold { margin-top: -4px; }
+
+.ac-vision .acv-field { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; }
+.ac-vision .acv-field > * { grid-column: 1 / -1; }
+.ac-vision .acv-label { grid-column: 1; color: var(--acv-soft); font-size: 14px; line-height: 1.2; }
+.ac-vision legend.acv-label { margin-bottom: 6px; }
+.ac-vision .acv-amount { grid-column: 2; grid-row: 1; font: 600 16px/1.1 var(--acv-display); font-variant-numeric: tabular-nums; }
+.ac-vision .acv-about { margin-top: 6px; color: var(--acv-soft); font-size: 14px; line-height: 1.3; }
+.ac-vision .acv-note { color: var(--acv-soft); font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.ac-vision .acv-note:empty { display: none; }
+
+.ac-vision .acv-choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; }
+.ac-vision .acv-choice label { position: relative; display: block; cursor: pointer; }
+.ac-vision .acv-choice label + label { border-left: 1px solid var(--acv-line); }
+.ac-vision .acv-choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ac-vision .acv-choice span { display: grid; place-items: center; min-height: 38px; border-radius: 7px; font: 500 17px/1 var(--acv-display); white-space: nowrap; }
+.ac-vision .acv-choice label:hover span { background: rgba(255, 255, 255, .07); }
+.ac-vision .acv-choice input:checked + span { background: rgba(232, 179, 75, .18); color: var(--acv-gold); box-shadow: inset 0 0 0 1.5px var(--acv-gold); }
+
+.ac-vision .acv-slider { width: 100%; height: 24px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; border-radius: 6px; }
+.ac-vision .acv-slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+.ac-vision .acv-slider::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+.ac-vision .acv-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--acv-gold); }
+.ac-vision .acv-slider::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--acv-gold); }
+.ac-vision .acv-ends { display: flex; justify-content: space-between; margin-top: -4px; color: var(--acv-soft); font-size: 13px; line-height: 1.2; }
+
+.ac-vision .acv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+.ac-vision .acv-wide { grid-column: 1 / -1; }
+.ac-vision .acv-select { width: 100%; min-width: 0; height: 38px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; background: #141d25; font-size: 15px; text-overflow: ellipsis; }
+
+/* ---- the small picture ----------------------------------------------------------------------------------------- */
+
+.ac-vision .acv-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 5px; }
+.ac-vision[data-mode="full"] .acv-tools { display: none; }
+.ac-vision .acv-tool {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 6px;
+  background: rgba(10, 16, 22, .82);
+  font: 600 15px/1 var(--acv-display);
+  cursor: pointer;
+}
+.ac-vision .acv-tool:has(.acv-icon) { padding: 0; }
+.ac-vision .acv-tool:hover { background: rgba(48, 60, 70, .92); }
+
+.ac-vision[data-mode="compact"] .acv-card { display: flex; flex-direction: column; width: 248px; overflow: hidden; }
+.ac-vision[data-mode="compact"] :is(.acv-title, .acv-back, .acv-pills, .acv-side, .acv-notice) { display: none; }
+.ac-vision[data-mode="compact"] .acv-stage { border-radius: 0; background: none; }
+.ac-vision[data-mode="compact"] .acv-line { padding: 7px 12px 0; font-size: 19px; line-height: 1.2; }
+.ac-vision[data-mode="compact"] .acv-badge { order: 2; padding: 3px 12px 9px; font-size: 13.5px; gap: 5px; letter-spacing: .01em; }
+.ac-vision[data-mode="compact"] .acv-tally { top: 6px; left: 6px; font-size: 14px; padding: 3px 9px 4px 8px; min-height: 30px; }
+.ac-vision[data-mode="compact"] .acv-ring { top: auto; bottom: 6px; right: 6px; width: 60px; }
+/* Switched off there is nothing to show but the way back in. */
+.ac-vision[data-mode="compact"]:not([data-state="on"]) .acv-screen { height: 42px; }
+.ac-vision[data-mode="compact"]:not([data-state="on"]) .acv-canvas { display: none; }
+.ac-vision[data-mode="compact"]:not([data-state="on"]) .acv-tally { background: none; }
+.ac-vision[data-mode="compact"]:not([data-state="on"]) .acv-line { padding-top: 0; }
+
+.ac-vision[data-corner^="top"][data-mode="compact"] { align-items: start; }
+.ac-vision[data-corner^="bottom"][data-mode="compact"] { align-items: end; }
+.ac-vision[data-corner$="left"][data-mode="compact"] { justify-items: start; }
+.ac-vision[data-corner$="right"][data-mode="compact"] { justify-items: end; }
+
+/* ---- narrow windows -------------------------------------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .ac-vision[data-mode="full"] .acv-card { grid-template: "title back" auto "badge badge" auto "stage stage" auto "pills pills" auto "side side" auto / 1fr auto; width: 100%; max-width: 620px; overflow: auto; padding: 14px; gap: 12px; }
+  .ac-vision[data-state="on"] .acv-notice { font-size: 14px; }
+  .ac-vision .acv-side { max-height: none; overflow: visible; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ac-vision .acv-arc { transition: stroke-dashoffset .1s linear; }
+}
