@@ -1,0 +1,15 @@
+node_modules/
+dist-web/
+artifacts/
+*.log
+.DS_Store
+Thumbs.db
+.vite/
+
+# MediaPipe runtime and models are downloaded by `npm run fetch:mediapipe`
+public/vendor/mediapipe/*
+!public/vendor/mediapipe/README.md
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/

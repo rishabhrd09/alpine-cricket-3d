@@ -1,0 +1,39 @@
+{
+  "name": "alpine-cricket-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Alpine Cricket 3D: a photorealistic cricket game in a New Zealand alpine valley. Runs in the browser and as a native desktop app, with physical webcam batting.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/tests/*.test.ts\"",
+    "build:web": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "fetch:mediapipe": "node scripts/fetch_mediapipe.mjs",
+    "visual:qa": "node scripts/visual_qa.mjs",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "fflate": "0.8.3",
+    "n8ao": "2.0.1",
+    "postprocessing": "6.39.5",
+    "three": "0.186.1",
+    "three-mesh-bvh": "0.9.5"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "26.6.12",
+    "@types/three": "0.186.0",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}
