@@ -9,10 +9,14 @@ import type { Hint } from './hud.ts';
 import { LEAD } from './match-controller.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Marks } from './marks.ts';
+import type { TouchButton } from './touch.ts';
 import { toScene } from './view.ts';
 
 const DEG = 180 / Math.PI;
 const LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], UP = ['KeyW', 'ArrowUp'], DOWN = ['KeyS', 'ArrowDown'];
+
+/** The number row, for the deliveries: 1 to 9, 0 and the key after it. */
+const NUMBERS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus'];
 
 export class Controls {
   private readonly input: Input;
@@ -96,8 +100,8 @@ export class Controls {
       default: return false;
     }
     if (m.humanBowls && (m.phase === 'setup' || m.phase === 'runup')) {
-      const n = /^Digit([1-9])$/.exec(code);
-      if (n && !this.input.is('ShiftLeft', 'ShiftRight')) { const k = m.profile.repertoire[Number(n[1]) - 1]; if (k) { m.setDelivery(k); return true; } }
+      const n = NUMBERS.indexOf(code);
+      if (n >= 0 && !this.input.is('ShiftLeft', 'ShiftRight')) { const k = m.profile.repertoire[n]; if (k) { m.setDelivery(k); return true; } }
       switch (code) {
         case 'Space': m.beat(); return true;
         case 'Tab': m.setSide(m.plan.side === 'over' ? 'round' : 'over'); return true;
@@ -109,6 +113,8 @@ export class Controls {
   }
 
   mouse(button: number, m: MatchController): boolean {
+    // a finger on the picture only aims: the buttons play the stroke
+    if (this.input.last === 'touch' && (m.humanBats || m.humanBowls)) return m.humanBats ? m.phase === 'flight' || (m.live && !!m.play) : m.phase === 'setup' || m.phase === 'runup';
     if (m.humanBats && m.live && m.play) { if (button === 0) m.run(); else if (button === 2) m.wait(); return true; }
     if (m.humanBats && m.phase === 'flight') { if (button === 0) this.bat(m, 'ground'); else if (button === 2) this.bat(m, 'loft'); else this.bat(m, 'defend'); return true; }
     if (m.humanBowls && (m.phase === 'setup' || m.phase === 'runup') && button === 0) { m.beat(); return true; }
@@ -166,8 +172,23 @@ export class Controls {
   aiming(m: MatchController): number | null { return m.humanBats && m.settings.assist !== 'raw' && !this.camera1to1 && !m.play && m.phase !== 'dead' ? this.aim : null; }
   flipped(m: MatchController): boolean { return this.facing(m) < 0; }
 
+  /** The buttons a touch screen needs right now. */
+  touch(m: MatchController): readonly TouchButton[] {
+    if (m.humanBats) {
+      if (m.live && m.play) return [['KeyE', 'Dive'], ['KeyS', 'Wait'], ['Space', 'Run', 'main']];
+      if (m.phase === 'dead' || m.phase === 'over' || this.camera1to1) return [];
+      return [['ShiftLeft', 'Advance'], ['KeyQ', 'Leave'], ['KeyI', 'Push'], ['KeyL', 'Defend'], ['KeyK', 'Loft'], ['KeyJ', 'Hit', 'main']];
+    }
+    if (m.humanBowls && !m.choosing) {
+      if (m.phase === 'setup') return [['KeyF', 'Field'], ['KeyE', 'Seam right'], ['KeyQ', 'Seam left'], ['KeyX', 'Harder'], ['KeyZ', 'Softer'], ['Space', 'Run in', 'main']];
+      if (m.phase === 'runup') return [['Space', Number.isFinite(m.meter()?.gather ?? NaN) ? 'Release' : 'Gather', 'main']];
+    }
+    return [];
+  }
+
   /** The keys worth knowing right now. */
   help(m: MatchController): readonly Hint[] {
+    if (this.input.last === 'touch') return [];
     const pad = this.input.last === 'pad', t = (keys: string, p: string, what: string): Hint => [pad ? p : keys, what];
     if (!this.hints || (!this.always && (m.humanBats ? this.seen.bat : this.seen.bowl) > 7)) return [];
     if (m.humanBats) {

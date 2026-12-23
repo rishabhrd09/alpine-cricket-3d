@@ -115,7 +115,7 @@ export class Hud {
     toggle(this.meter, 'on', on && m.phase === 'runup');
     if (!on) return;
     const p = m.profile, key = `${m.bowler.player?.id}/${p.repertoire.length}`;
-    if (key !== this.listed) { this.listed = key; this.list.replaceChildren(...p.repertoire.map((k, n) => h('li', {}, h('button', { type: 'button', 'data-kind': k, title: DELIVERIES[k].note, onclick: () => this.onKind(k) }, h('kbd', {}, n + 1), DELIVERIES[k].label)))); }
+    if (key !== this.listed) { this.listed = key; this.list.replaceChildren(...p.repertoire.map((k, n) => h('li', {}, h('button', { type: 'button', 'data-kind': k, title: DELIVERIES[k].note, onclick: () => this.onKind(k) }, h('kbd', {}, '1234567890-'[n] ?? ''), DELIVERIES[k].label)))); }
     for (const li of this.list.children) { const b = li.firstElementChild as HTMLElement; toggle(b, 'on', b.dataset.kind === m.plan.kind); }
     this.seam.style.transform = `translateX(${m.plan.seam * 50}cqw)`;
     this.effort.style.transform = `scaleX(${clamp01(invLerp(0.8, 1.1, m.plan.effort)).toFixed(3)})`;

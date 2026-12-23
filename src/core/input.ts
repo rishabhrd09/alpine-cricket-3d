@@ -22,7 +22,8 @@ export class Input {
   buttons = 0;
   /** sticks, after the dead zone; + right and up */ lx = 0; ly = 0; rx = 0; ry = 0; lt = 0; rt = 0;
   padConnected = false; padName = '';
-  /** what the player touched last, so the hints speak his language */ last: 'keys' | 'pad' = 'keys';
+  /** what the player touched last, so the hints speak his language */ last: 'keys' | 'pad' | 'touch' = matchMedia('(pointer: coarse) and (hover: none)').matches ? 'touch' : 'keys';
+  /** the walking stick on a touch screen, -1..1 */ readonly stick = { x: 0, y: 0 };
   /** when the mouse last moved, for aiming that follows whichever is in use */ mouseAt = -1e9;
   handler: InputHandler = {};
   /** any click or key at all: browsers want one before they let sound out */ onGesture: (() => void) | null = null;
@@ -43,17 +44,31 @@ export class Input {
     addEventListener('keyup', (e) => { this.keys.delete(e.code); this.handler.keyUp?.(e.code); });
     addEventListener('blur', () => { this.keys.clear(); this.buttons = 0; });
     addEventListener('pointerdown', () => this.onGesture?.(), true);
-    canvas.addEventListener('pointerdown', (e) => { this.buttons = e.buttons; this.last = 'keys'; this.handler.mouse?.(e.button, e); });
+    canvas.addEventListener('pointerdown', (e) => {
+      this.buttons = e.buttons; this.last = e.pointerType === 'touch' ? 'touch' : 'keys';
+      // a finger has not hovered on its way here
+      if (this.last === 'touch') { this.place(e); this.fx = e.clientX; this.fy = e.clientY; this.mouseAt = performance.now(); }
+      this.handler.mouse?.(e.button, e);
+    });
     addEventListener('pointerup', (e) => { this.buttons = e.buttons; });
     addEventListener('pointermove', (e) => {
-      this.dx += e.movementX; this.dy += e.movementY;
-      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.mouseAt = performance.now();
-      const r = canvas.getBoundingClientRect();
-      this.x = clamp(((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -1, 1); this.y = clamp(1 - ((e.clientY - r.top) / Math.max(1, r.height)) * 2, -1, 1);
+      const touch = e.pointerType === 'touch';
+      if (touch && e.target !== canvas) return;
+      const mx = touch ? e.clientX - this.fx : e.movementX, my = touch ? e.clientY - this.fy : e.movementY;
+      this.fx = e.clientX; this.fy = e.clientY;
+      this.dx += mx; this.dy += my;
+      if (Math.abs(mx) + Math.abs(my) > 1) this.mouseAt = performance.now();
+      this.place(e);
     });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.handler.wheel?.(Math.sign(e.deltaY)); }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+
+  private fx = 0; private fy = 0;
+  private place(e: PointerEvent): void { const r = this.canvas.getBoundingClientRect(); this.x = clamp(((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -1, 1); this.y = clamp(1 - ((e.clientY - r.top) / Math.max(1, r.height)) * 2, -1, 1); }
+  /** A button on the screen that stands for a key. */
+  press(code: string): void { this.onGesture?.(); this.last = 'touch'; if (this.keys.has(code)) return; this.keys.add(code); this.handler.key?.(code, new KeyboardEvent('keydown', { code })); }
+  release(code: string): void { if (this.keys.delete(code)) this.handler.keyUp?.(code); }
 
   is(...codes: string[]): boolean { return codes.some((c) => this.keys.has(c)); }
   /** -1, 0 or 1 from a pair of keys. */
@@ -67,7 +82,7 @@ export class Input {
   poll(): void {
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? navigator.getGamepads?.().find((p) => p?.connected) ?? null;
     this.padConnected = pad !== null;
-    if (!pad) { this.lx = this.ly = this.rx = this.ry = this.lt = this.rt = 0; this.held.clear(); return; }
+    if (!pad) { this.lx = this.stick.x; this.ly = this.stick.y; this.rx = this.ry = this.lt = this.rt = 0; this.held.clear(); return; }
     this.padName = pad.id;
     const stick = (x: number, y: number): [number, number] => { const l = Math.hypot(x, y); if (l < DEAD) return [0, 0]; const k = Math.min(1, (l - DEAD) / (0.95 - DEAD)) / l; return [x * k, -y * k]; };
     [this.lx, this.ly] = stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0); [this.rx, this.ry] = stick(pad.axes[2] ?? 0, pad.axes[3] ?? 0);

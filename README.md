@@ -1,6 +1,6 @@
 # Alpine Cricket 3D
 
-A cricket ground beside a glacial lake in New Zealand, with a full match to play on it. Bat with the keyboard, the mouse, a gamepad, or **a real bat in front of your webcam**. Bowl nine kinds of pace and eight of spin. Set your own field, send decisions upstairs, or leave the match and walk through the village to the jetty.
+A cricket ground beside a glacial lake in New Zealand, with a full match to play on it. Bat with the keyboard, the mouse, a gamepad, or **a real bat in front of your webcam**. Bowl eleven kinds of pace and eight of spin. Set your own field, send decisions upstairs, or leave the match and walk through the village to the jetty.
 
 It runs in the browser (WebGL 2) and as a native app on macOS and Windows (Tauri v2). Both are built from the same code.
 
@@ -107,7 +107,7 @@ Swing as the ball reaches you: the ring around the landing spot closes at the ri
 | Key | |
 |---|---|
 | **W A S D** or the mouse | Move the target |
-| **1** to **9** | Choose the delivery |
+| **1** to **9**, **0**, **-** | Choose the delivery |
 | **Q E** | Tilt the seam |
 | **Z X** or the wheel | Effort |
 | **Tab** | Over or round the wicket |
@@ -129,9 +129,15 @@ Three presses make a ball: the first starts the run-up, the second is the gather
 | **F11**, or **Ctrl+Cmd+F** on a Mac | Fullscreen |
 | **Esc** | Pause |
 
-On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read, **T** to change the time of day.
+On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read, **T** to change the time of day, **Y** the weather.
+
+**Touch.** On a phone or tablet the buttons are on the screen. Slide a finger over the picture to aim or to move the target, and press **Hit**, **Loft**, **Defend**, **Run in**. On foot there is a stick on the left, and a finger on the picture looks around.
 
 **Gamepad** (Xbox names): left stick aims, **A B X Y** are ground, loft, defend and run, the right trigger is power, bumpers leave or advance and change the delivery, **Back** asks for a review and **Start** pauses.
+
+## The film
+
+**Watch the film** in the main menu plays "A day at the ground", fifty-odd seconds of it: one ball from the match engine, bowled and driven for four, looked at through a dozen film lenses in slow motion, with the lake at dawn before it and rain on the promenade after. It is drawn live, so the ball is a different one every time and the picture is as sharp as your screen. Any key ends it.
 
 ## Webcam batting
 

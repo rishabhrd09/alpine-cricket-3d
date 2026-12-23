@@ -2,7 +2,7 @@
 // drawn in full, however long it takes, so this works without a graphics card and at any size.
 //
 //   npm run build:web && node scripts/film.mjs
-//   node scripts/film.mjs [--size=1920x1080] [--quality=high] [--fps=24] [--pages=2] [--shots=0,3,7|none] [--out=artifacts/alpine-cricket.mp4] [--keep] [--url=http://localhost:5173]
+//   node scripts/film.mjs [--size=1920x1080] [--quality=high] [--fps=24] [--pages=3] [--shots=0,3,7|none] [--out=artifacts/alpine-cricket.mp4] [--keep] [--url=http://localhost:5173]
 //
 // Shots are shared out between browser pages. Pictures already in artifacts/film/ are not drawn again with --keep.
 // Needs ffmpeg, and Playwright with Chromium: `npm install --no-save playwright && npx playwright install chromium`.
@@ -14,14 +14,16 @@ import { browser, serve } from './site.mjs';
 
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? 'yes']; }));
 const root = resolve(import.meta.dirname, '..'), out = resolve(root, arg.out ?? 'artifacts/alpine-cricket.mp4'), frames = join(root, 'artifacts/film'), fps = Number(arg.fps ?? 24);
-const [W, H] = (arg.size ?? '1920x1080').split('x').map(Number), pages = Number(arg.pages ?? 2);
+const [W, H] = (arg.size ?? '1920x1080').split('x').map(Number), pages = Number(arg.pages ?? 3);
 
 if (!arg.keep) await rm(frames, { recursive: true, force: true });
 await mkdir(frames, { recursive: true });
 const server = arg.url ? null : await serve(join(root, 'dist-web')), url = arg.url ?? `http://127.0.0.1:${server.address().port}`;
-const chrome = await browser(), wrong = [];
+const chromes = [], wrong = [];
 
 async function open() {
+  // one browser each: pages of one browser wait for each other to draw
+  const chrome = await browser(); chromes.push(chrome);
   const pg = await chrome.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   pg.setDefaultTimeout(600000);
   pg.on('pageerror', (e) => wrong.push(String(e.stack ?? e)));
@@ -55,7 +57,7 @@ const sound = (pg, fps) => pg.evaluate(async (fps) => {
 
 const name = (i, n) => join(frames, `${String(i).padStart(2, '0')}-${String(n).padStart(4, '0')}.jpg`);
 const first = await open(), count = first.lengths.map((s) => Math.round(s * fps)), wanted = arg.shots && arg.shots !== 'none' ? arg.shots.split(',').map(Number) : count.map((_, i) => i);
-if (!arg.silent) { await writeFile(join(frames, 'sound.wav'), Buffer.from(await sound(first.pg, fps), 'base64')); console.log('sound written'); if (arg.shots === 'none') { await chrome.close(); server?.close(); process.exit(0); } }
+if (!arg.silent && !(arg.keep && existsSync(join(frames, 'sound.wav')))) { await writeFile(join(frames, 'sound.wav'), Buffer.from(await sound(first.pg, fps), 'base64')); console.log('sound written'); if (arg.shots === 'none') { await Promise.all(chromes.map((c) => c.close())); server?.close(); process.exit(0); } }
 
 const queue = [...wanted].sort((a, b) => count[b] - count[a]), total = queue.reduce((n, i) => n + count[i], 0), began = Date.now(); let drawn = 0;
 await Promise.all(Array.from({ length: Math.min(pages, queue.length) }, async (_, k) => {
@@ -71,7 +73,7 @@ await Promise.all(Array.from({ length: Math.min(pages, queue.length) }, async (_
     }
   }
 }));
-await chrome.close(); server?.close();
+await Promise.all(chromes.map((c) => c.close())); server?.close();
 if (wrong.length) { console.error(wrong.join('\n')); process.exit(1); }
 
 const list = wanted.sort((a, b) => a - b).flatMap((i) => Array.from({ length: count[i] }, (_, n) => `file '${name(i, n)}'\nduration ${1 / fps}`)).join('\n');

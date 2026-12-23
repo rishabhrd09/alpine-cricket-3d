@@ -57,7 +57,7 @@ export class Scorecard {
     });
     const waiting = bat.filter((p) => !i.batters.some((b) => b.id === p.id)).map((p) => p.name);
     const extras = [[e.byes, 'b'], [e.legbyes, 'lb'], [e.wides, 'w'], [e.noballs, 'nb']].filter(([n]) => n).map(([n, k]) => `${k} ${n}`).join(', ');
-    const table = (head: readonly string[], body: Node[], cls: string): HTMLElement => h('table', { class: cls }, h('thead', {}, h('tr', {}, ...head.map((t, n) => h('th', { scope: 'col', class: n < (cls === 'bat' ? 2 : 1) ? 'left' : undefined }, t)))), h('tbody', {}, ...body));
+    const table = (head: readonly string[], body: Node[], cls: string): HTMLElement => h('table', { class: cls }, h('thead', {}, h('tr', {}, ...head.map((t, n) => h('th', { scope: 'col', class: n < (cls === 'bat' ? 2 : 1) ? (n ? 'left how' : 'left') : undefined }, t)))), h('tbody', {}, ...body));
     return [h('div.columns', {},
       h('div', {}, table([m.teams[i.side].name, '', 'R', 'B', '4s', '6s', 'SR'], rows, 'bat'),
         h('p.total', {}, h('span', {}, `Extras ${totalExtras(i)}${extras ? ` (${extras})` : ''}`), h('b', {}, `${i.runs}/${i.wickets}${i.declared ? ' dec' : ''}`), h('span', {}, `${oversText(i.balls)} overs, ${runRate(i).toFixed(2)} an over`)),

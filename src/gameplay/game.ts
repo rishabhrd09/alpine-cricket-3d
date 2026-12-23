@@ -20,6 +20,8 @@ import type { CrowdModule } from '../world/types.ts';
 import { CAMERAS, CameraRig } from './cameras.ts';
 import type { CameraId } from './cameras.ts';
 import { Controls } from './controls.ts';
+import { Touch } from './touch.ts';
+import type { TouchButton } from './touch.ts';
 import { DRIFTS, Director, Drone } from './director.ts';
 import type { MatchEvent } from './events.ts';
 import { Film } from './film.ts';
@@ -65,6 +67,7 @@ export class Game {
   private readonly walk = h('div.roam', { hidden: true }, this.sign, h('ul.hints'));
   private readonly focus = new THREE.Vector3(10, 0, 0);
   private readonly ui: HTMLElement;
+  private readonly fingers: Touch;
   private read = false;
   private saved = false;
   private wasMode: Mode = 'menu';
@@ -90,7 +93,8 @@ export class Game {
     this.hud.onKind = (k) => this.m.setDelivery(k);
     this.hud.onReview = () => this.m.requestReview();
     this.editor.onClose = () => { this.paused = false; };
-    this.ui.append(this.bars, this.walk, this.hud.root, this.caption, this.card.root, this.editor.root, this.menus.root, this.fade);
+    this.fingers = new Touch(p.input);
+    this.ui.append(this.bars, this.walk, this.hud.root, this.fingers.root, this.caption, this.card.root, this.editor.root, this.menus.root, this.fade);
     p.input.onGesture = () => p.audio.unlock();
     p.input.handler = { key: (c, e) => this.key(c, e), mouse: (b) => this.mouse(b), wheel: (n) => { if (this.mode === 'match' && !this.paused) this.controls.wheel(n, this.m); }, pad: (b) => this.pad(b) };
     this.roam.onStep = (on, at, hard) => p.audio.shoes(on, at, hard);
@@ -183,7 +187,7 @@ export class Game {
     if (!this.walked) { this.walked = true; this.roam.enter(60, 92, 110, 70); }
     this.engine.shadows.spread = 1.7; this.engine.shadows.dirty = true;
     this.walk.hidden = false; this.roamHints();
-    this.input.lock();
+    if (this.input.last !== 'touch') this.input.lock();
     await this.dip(false);
   }
   private walked = false;
@@ -196,8 +200,19 @@ export class Game {
     if (this.mode === 'match') { this.hud.show(true); this.point(); this.rig.cut(); this.askBowler(); } else { this.menus.open('home', { inMatch: false }); this.drone.start(); }
     await this.dip(false);
   }
+  /** What a touch screen offers at this moment. */
+  private touch(playing: boolean, rest: boolean): void {
+    const m = this.m, on = this.input.last === 'touch' && !this.menus.screen && !this.card.shown && !this.editor.shown && !this.paused;
+    toggle(this.ui, 'fingers', this.input.last === 'touch');
+    if (on && this.mode === 'roam') { this.fingers.show(true, [['KeyT', 'Time'], ['KeyY', 'Weather'], ['KeyE', 'Read', 'main']], [['KeyM', this.wasMode === 'match' ? 'Back to the match' : 'Menu']], true); return; }
+    if (!on || !playing) { this.fingers.show(false); return; }
+    const air = this.director.busy || rest, tools: TouchButton[] = [['Escape', 'Menu'], ['KeyB', 'Scores']];
+    if (!air) tools.push(['Camera', 'Camera']);
+    if (air || m.phase === 'dead') tools.push(['Enter', 'Skip']);
+    this.fingers.show(true, air || m.review ? [] : this.controls.touch(m), tools);
+  }
   private roamHints(): void {
-    const pad = this.input.last === 'pad', list: [string, string][] = pad ? [['LS', 'Walk'], ['X', 'Read'], ['B', 'Leave']] : [['W A S D', 'Walk, Shift to jog'], ['E', 'Read'], ['T', 'Time of day'], ['Y', 'Weather'], ['M', this.wasMode === 'match' ? 'Back to the match' : 'Menu']];
+    const pad = this.input.last === 'pad', list: [string, string][] = this.input.last === 'touch' ? [] : pad ? [['LS', 'Walk'], ['X', 'Read'], ['B', 'Leave']] : [['W A S D', 'Walk, Shift to jog'], ['E', 'Read'], ['T', 'Time of day'], ['Y', 'Weather'], ['M', this.wasMode === 'match' ? 'Back to the match' : 'Menu']];
     this.walk.lastElementChild?.replaceChildren(...(this.profile.settings.hints ? list : []).map(([k, a]) => h('li', {}, ...k.split(' ').map((q) => h('kbd', {}, q)), h('span', {}, a))));
   }
   async changeTime(t: TimeOfDay, sky: Sky = this.world.weather.kind): Promise<void> { if (t === this.world.atmosphere.current && sky === this.world.weather.kind) return; await this.dip(true); await nextFrame(); this.world.setTime(t, sky); this.engine.shadows.dirty = true; await this.dip(false); }
@@ -358,6 +373,7 @@ export class Game {
       case 'KeyR': if (m.requestReview()) this.audio.ui('confirm'); return true;
       case 'KeyF': if (m.humanBowls && (m.phase === 'setup' || m.phase === 'over')) { this.paused = true; this.editor.open(m, this.controls.flipped(m)); this.audio.ui('select'); } return true;
       case 'Enter': case 'NumpadEnter': this.skip(); return true;
+      case 'Camera': this.camera(CAMERAS[(CAMERAS.findIndex((c) => c.id === this.director.view) + 1) % CAMERAS.length].id); return true;
       default: break;
     }
     const bowling = m.humanBowls && (m.phase === 'setup' || m.phase === 'runup') && !m.choosing, n = DIGIT.exec(code);
@@ -378,7 +394,7 @@ export class Game {
 
   private mouse(button: number): boolean {
     if (this.mode === 'film') { this.endFilm(); return true; }
-    if (this.mode === 'roam') { if (button === 0 && !this.input.locked) this.input.lock(); return true; }
+    if (this.mode === 'roam') { if (button === 0 && !this.input.locked && this.input.last !== 'touch') this.input.lock(); return true; }
     if (this.mode !== 'match' || this.paused || this.card.shown || this.editor.shown || this.menus.screen) return false;
     if (this.director.busy || this.m.phase === 'dead' || this.m.phase === 'over') { this.skip(); return true; }
     return this.controls.mouse(button, this.m);
@@ -501,6 +517,7 @@ export class Game {
     toggle(this.caption, 'on', playing && air.replay && !m.review);
     if (air.replay) { const [b, s, i, sm] = this.caption.children as unknown as HTMLElement[]; b.textContent = air.studio ? 'Slow motion' : 'Replay'; s.textContent = air.label; i.style.setProperty('--k', String(clamp(air.k, 0, 1))); sm.textContent = air.studio ? '1 to 6 change the angle, arrows wind the tape, Space stops it, Enter goes back' : ''; }
     if (this.mode === 'roam') this.tellPlace(dt);
+    this.touch(playing, rest);
     if (this.drawing) e.render(dt);
     this.input.endFrame();
   }
