@@ -1,0 +1,204 @@
+# Alpine Cricket 3D
+
+A cricket ground beside a glacial lake in New Zealand, with a full match to play on it. Bat with the keyboard, the mouse, a gamepad, or **a real bat in front of your webcam**. Bowl nine kinds of pace and eight of spin. Set your own field, send decisions upstairs, or leave the match and walk through the village to the jetty.
+
+It runs in the browser (WebGL 2) and as a native app on macOS and Windows (Tauri v2). Both are built from the same code.
+
+![Decision review, the lake, and a cover drive are all pictures taken by `npm run visual:qa`; run it to get your own in `artifacts/`.](public/icon.svg)
+
+## Play in the browser
+
+Needs [Node.js](https://nodejs.org) 20.19 or newer.
+
+```bash
+npm ci
+```
+
+```bash
+npm run dev
+```
+
+Open <http://localhost:5173>. The first start takes a few seconds while the valley is grown.
+
+To make the version for a web server:
+
+```bash
+npm run fetch:mediapipe
+```
+
+```bash
+npm run build:web
+```
+
+The result is in `dist-web/`: plain files that work from any folder on any static host. `npm run preview` serves it on <http://localhost:4173>. `fetch:mediapipe` puts the body tracker for webcam batting next to the game (about 30 MB, not kept in git). Without it the game fetches the tracker the first time a camera is turned on; see [Webcam batting](#webcam-batting).
+
+## Play as a desktop app
+
+### Download
+
+Every version tag (`v1.0.0`) makes [`release-desktop.yml`](.github/workflows/release-desktop.yml) build installers and attach them to a draft GitHub release:
+
+| System | File |
+|---|---|
+| macOS 13 or newer, Apple silicon and Intel | `.dmg` |
+| Windows 10 or 11, 64-bit | `.exe` (setup) or `.msi` |
+
+The installers are not signed unless signing secrets are added to the repository (the workflow file lists them). Until then macOS asks you to right-click the app and choose **Open** the first time, and Windows shows SmartScreen: choose **More info**, then **Run anyway**.
+
+### Build it yourself
+
+You need Node.js, [Rust](https://rustup.rs) (stable), and:
+
+- **macOS:** the Xcode command line tools
+
+  ```bash
+  xcode-select --install
+  ```
+
+- **Windows:** the *Desktop development with C++* workload of the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/). WebView2 is already part of Windows 10 and 11.
+
+Then, on either system:
+
+```bash
+npm ci
+```
+
+```bash
+npm run fetch:mediapipe
+```
+
+```bash
+npm run desktop:build
+```
+
+The app and its installers land in `src-tauri/target/release/bundle/`. For work on the game itself, `npm run desktop:dev` opens the app with live reload.
+
+A Windows installer has to be built on Windows and a macOS one on a Mac; the release workflow does both.
+
+## Controls
+
+Press **H** in a match to show or hide the keys on screen. Menus work with the mouse, the arrow keys, and a gamepad.
+
+### Batting
+
+| Key | |
+|---|---|
+| **A D** or the mouse | Aim the stroke |
+| **J** or left click | Along the ground |
+| **K** or right click | Over the top |
+| **I** | Push softly for one |
+| **L** | Defend |
+| **W S** | Front foot, back foot |
+| **Shift** | Down the pitch |
+| **Q** | Leave, or duck |
+
+Swing as the ball reaches you: the ring around the landing spot closes at the right moment, and the bar after the ball shows how early or late you were, in milliseconds.
+
+### Running
+
+| Key | |
+|---|---|
+| **W** or **Space** | Run |
+| **S** | Wait, or go back |
+| **E** | Dive |
+
+### Bowling
+
+| Key | |
+|---|---|
+| **W A S D** or the mouse | Move the target |
+| **1** to **9** | Choose the delivery |
+| **Q E** | Tilt the seam |
+| **Z X** or the wheel | Effort |
+| **Tab** | Over or round the wicket |
+| **Space** or click | Run in, then gather, then release |
+| **F** | Set the field |
+
+Three presses make a ball: the first starts the run-up, the second is the gather, the third the release. Late on the release is a no-ball.
+
+### Any time
+
+| Key | |
+|---|---|
+| **C** | Webcam batting on or off |
+| **1** to **7** | Broadcast, batter, helmet, bowler, stump, spider camera, slow-motion studio (with **Shift** while bowling) |
+| **R** | Ask for a review |
+| **B** | Scorecard and charts |
+| **V** | Walk about; **M** goes back to the match |
+| **Enter** | Skip what is on the screen |
+| **F11**, or **Ctrl+Cmd+F** on a Mac | Fullscreen |
+| **Esc** | Pause |
+
+On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read, **T** to change the time of day.
+
+**Gamepad** (Xbox names): left stick aims, **A B X Y** are ground, loft, defend and run, the right trigger is power, bumpers leave or advance and change the delivery, **Back** asks for a review and **Start** pauses.
+
+## Webcam batting
+
+Stand up and play the shots yourself. A plastic or tape-ball bat is ideal; a rolled-up magazine works.
+
+1. Put the laptop or camera at about waist to chest height, two to three metres away. Turn a lamp towards you rather than behind you.
+2. Clear the space around you. A full swing needs about two metres on every side.
+3. Press **C** (or choose *Webcam batting* in the menu) and allow the camera.
+4. Stand inside the green outline, side on, as if the screen were the bowler. The line under the picture tells you what to change.
+5. Hold your ready stance for three seconds. The panel then shrinks into the corner, and you are at the crease.
+6. Step and swing. Your front or back foot, the height of the swing and its direction choose the stroke, and the speed of the bat sets the power.
+
+| Setting | What it does |
+|---|---|
+| Right- or left-handed | Which way round you stand |
+| Swing sensitivity | How big a movement counts as a stroke |
+| Arcade Assist | Timing and aim are drawn towards the ball and the gaps |
+| Authentic Pro | A little help with timing, none with placement |
+| Pure Raw 1:1 | The bat on the screen is the bat in your hands |
+
+Four readings show how well the camera sees you: distance, light, frames per second, and delay. **C** goes back to the keys between any two balls, and everything in the game can be played without a camera.
+
+**100% on-device, zero cloud video.** Pictures from the camera are read in memory, turned into 33 body points, and dropped. They are never sent, recorded or stored. If `npm run fetch:mediapipe` was not run before building, the tracker program and its model (never your video) are downloaded from `cdn.jsdelivr.net` and `storage.googleapis.com` the first time you turn a camera on. Browsers only allow a camera on `https://` or `localhost`.
+
+## What is in it
+
+- **Formats:** Nets, Super Over, T5, T10, T20, One-Day, Test, Target Chase, and a free walk through the valley. Play one role, both sides, or just watch.
+- **Physics:** the ball is stepped 960 times a second with drag, Magnus lift, conventional and reverse swing, seam, wear and dew. The bat is swept through space, so a 160 km/h ball cannot pass through it.
+- **Decisions:** run-outs, stumpings, no-balls and leg-before with a review system: an edge detector, ball tracking with umpire's call, and a limited number of reviews.
+- **Pictures:** seven cameras, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
+- **Light:** morning dew, midday, golden hour, floodlit dusk and overcast. Each one changes how the ball swings, seams and bounces.
+
+## What it needs
+
+Graphics are chosen to suit the machine and can be changed in *Settings*. How each level is built is described in [ARCHITECTURE.md](ARCHITECTURE.md#quality-levels).
+
+| Level | Meant for | Sharpest render scale |
+|---|---|---|
+| Low | Integrated graphics, older laptops | 1.0 |
+| Medium | Apple M1, Intel Iris Xe, GTX 1050 | 1.25 |
+| High | Apple M1 Pro and M2, RTX 2060, RX 6600 | 1.5 |
+| Ultra | Apple M3 Max, RTX 4070 and up, for 4K screens | 2.0 |
+
+These pairings are estimates from the work each level gives the graphics card, not measurements on each machine. If a level feels heavy the game lowers its render scale by itself. 8 GB of memory is enough for Medium; have 16 GB for High and Ultra.
+
+Browsers: a current Chrome, Edge, Firefox, or Safari 17 and newer. For webcam batting any 720p camera with 30 frames a second will do.
+
+## Working on it
+
+| Command | |
+|---|---|
+| `npm run dev` | The game with live reload; `dev/lab.html` shows single parts of it |
+| `npm test` | All unit tests |
+| `npm run typecheck` | TypeScript in strict mode |
+| `npm run build:web` | `dist-web/` |
+| `npm run visual:qa` | Plays the built game in Chromium and photographs it into `artifacts/` |
+| `node --import tsx scripts/soak.ts format=t20 matches=4` | Plays whole matches without a screen and prints the statistics |
+| `npm run desktop:dev`, `npm run desktop:build` | The desktop app |
+
+`visual:qa` needs Playwright, which is not a dependency of the game:
+
+```bash
+npm install --no-save playwright && npx playwright install chromium
+```
+
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the pieces fit together.
+
+## Credits
+
+Faces, bodies and skins are made from [MakeHuman](http://www.makehumancommunity.org) base assets, released under CC0. Body tracking is Google's [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Fonts are Barlow and Barlow Condensed (SIL Open Font License). Rendering uses three.js, postprocessing, N8AO and three-mesh-bvh. Every player, side and sponsor is invented.

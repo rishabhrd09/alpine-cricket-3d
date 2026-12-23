@@ -193,9 +193,9 @@ export class Director {
 /** Cameras that belong to the place and not to the match: the main menu, the breaks, the end. */
 export interface Drift { from: readonly [number, number, number]; to: readonly [number, number, number]; look: readonly [number, number, number]; look2?: readonly [number, number, number]; fov: number; seconds: number }
 export const DRIFTS: readonly Drift[] = [
-  { from: [-96, 30, 58], to: [-88, 33, 18], look: [40, 4, -4], fov: 46, seconds: 26 },
+  { from: [-88, 46, -52], to: [-106, 41, -14], look: [40, 18, 14], fov: 52, seconds: 28 },
   { from: [-46, 3.4, 60], to: [-28, 3.2, 66], look: [60, 10, -26], fov: 40, seconds: 20 },
-  { from: [16, 26, 150], to: [52, 22, 140], look: [22, 2, 0], fov: 44, seconds: 24 },
+  { from: [-34, 34, 126], to: [2, 29, 134], look: [50, 16, 0], fov: 52, seconds: 26 },
   { from: [-52, 2.2, -8], to: [-51, 5.5, 10], look: [60, 12, -6], fov: 34, seconds: 20 },
 ];
 export class Drone {
