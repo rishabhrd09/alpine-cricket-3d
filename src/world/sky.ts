@@ -38,6 +38,7 @@ uniform vec4 uSkyA;   // band power, sun disc, aureole, cirrus
 uniform vec4 uSkyB;   // cover, density, stars, seed
 uniform vec3 uCloudLit, uCloudShade;
 uniform sampler2D uCloudMap;
+uniform vec4 uVeil;            // weather drawn over the whole dome: colour and share
 ${ATMO_GLSL}
 vec3 clearSky( vec3 d ) {
   float y = max( d.y, 0.0 );
@@ -87,8 +88,14 @@ void main() {
   }
   c += uSunColor * uSkyA.y * disc * ( 1.0 - cl.a );
   c = c * ( 1.0 - cl.a ) + cl.rgb;
+  // low cloud: brighter towards the zenith, with the lumps of the deck above still showing through a little
+  if ( uVeil.a > 0.001 ) {
+    vec2 q = d.xz / ( d.y + 0.22 );
+    float lump = acNoise( q * 1.3 + acTime * 0.006 ) * 0.6 + acNoise( q * 3.4 - acTime * 0.009 + 4.0 ) * 0.4;
+    c = mix( c, uVeil.rgb * ( 0.93 + 0.2 * max( d.y, 0.0 ) + ( lump - 0.5 ) * 0.34 * smoothstep( 0.0, 0.25, d.y ) ), uVeil.a );
+  }
   // below the horizon the dome only shows through gaps: haze
-  c = mix( uHorizon, c, up );
+  c = mix( mix( uHorizon, uVeil.rgb, uVeil.a ), c, up );
   gl_FragColor = vec4( c, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -196,7 +203,7 @@ export class Sky {
       uAtmo: atmoUniform,
       uZenith: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uBand: { value: new THREE.Color() },
       uSunColor: { value: new THREE.Color() }, uSkyA: { value: new THREE.Vector4() }, uSkyB: { value: new THREE.Vector4() },
-      uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() }, uCloudMap: { value: this.target.texture },
+      uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() }, uCloudMap: { value: this.target.texture }, uVeil: { value: new THREE.Vector4(0, 0, 0, 0) },
     };
     this.material = new THREE.ShaderMaterial({
       name: 'sky', vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false,
@@ -220,6 +227,9 @@ export class Sky {
     (u.uSkyB.value as THREE.Vector4).set(l.cover, l.density, l.stars, seed);
     (u.uCloudLit.value as THREE.Color).copy(l.cloudLit); (u.uCloudShade.value as THREE.Color).copy(l.cloudShade);
   }
+
+  /** Low cloud over the whole sky, for the weather: 1 hides the sun and the blue altogether. */
+  setVeil(c: THREE.Color, share: number): void { (this.uniforms.uVeil.value as THREE.Vector4).set(c.r, c.g, c.b, share); }
 
   /** Marches the cloud deck for the current look. Once per change of light, not per frame. */
   render(renderer: THREE.WebGLRenderer): void {

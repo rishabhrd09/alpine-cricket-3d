@@ -132,9 +132,9 @@ float landSun = 1.0, landSky = 1.0, landGrass = 0.0;
 vec3 acRock( vec3 P, vec3 n, float s, out vec3 push, out float hollow ) {
 	vec3 q = P / s;
 	float warp = texture2D( tGrain, LR1 * q.xz / 640.0 ).r - 0.5;
-	float bed = q.y + dot( q.xz, vec2( ${f(DIP.x)}, ${f(DIP.z)} ) ) + warp * 70.0;
+	float bed = q.y + dot( q.xz, vec2( ${f(DIP.x)}, ${f(DIP.z)} ) ) + warp * 44.0;
 	vec4 u = texture2D( tCrag, LR1 * q.xz / 310.0 );
-	bed += ( u.b - 0.5 ) * 14.0;
+	bed += ( u.b - 0.5 ) * 4.5;
 	float thick = texture2D( tGrain, vec2( bed / 370.0, 0.37 ) ).r, thin = texture2D( tGrain, vec2( bed / 58.0, 0.71 + warp * 0.1 ) ).g;
 	#ifdef LAND_LITE
 		push = vec3( u.r - 0.5, 0.0, u.g - 0.5 ) * 1.6;
@@ -151,8 +151,8 @@ vec3 acRock( vec3 P, vec3 n, float s, out vec3 push, out float hollow ) {
 		float crack = mix( 1.0, x.a * w.x + z.a * w.z + y.a * w.y, 0.7 ) * ( 0.6 + 0.4 * u.a );
 	#endif
 	// hard beds jut and catch the light, soft ones sit back in their own shade
-	push.y += ( thin - 0.5 ) * 0.55 + ( thick - 0.5 ) * 0.35;
-	vec3 col = mix( vec3( 0.072, 0.068, 0.066 ), vec3( 0.205, 0.188, 0.165 ), clamp( thick * 0.55 + thin * 0.55 - 0.08, 0.0, 1.0 ) );
+	push.y += ( thin - 0.5 ) * 0.30 + ( thick - 0.5 ) * 0.35;
+	vec3 col = mix( vec3( 0.072, 0.068, 0.066 ), vec3( 0.205, 0.188, 0.165 ), clamp( thick * 0.72 + thin * 0.30 - 0.04, 0.0, 1.0 ) );
 	col = mix( col, vec3( 0.165, 0.118, 0.078 ), smoothstep( 0.60, 0.85, thick * 0.4 + warp + u.b * 0.4 + 0.2 ) * 0.45 );
 	return col * ( 0.52 + 0.75 * hollow ) * ( 0.55 + 0.45 * crack );
 }
@@ -284,6 +284,13 @@ export function nearMaterial(q: QualityPreset, tiles: Tiles, M: NearMaps, R: Rel
 			push = mix( push, vec3( pebble.x, 0.0, pebble.y ), beach );
 			grass *= 1.0 - beach;
 		}
+		// a dusting of snow: patches on open grass, none under the trees or where the lake wets the stones
+		float winter = uAtmo[ 6 ].z;
+		if ( winter > 0.0 ) {
+			float lie = smoothstep( 0.62 - 0.30 * winter, 0.86 - 0.30 * winter, mid.b * 0.4 + mid.r * 0.3 + wee.r * 0.3 + P.y * 0.004 - z.b * 0.3 - slope * 0.12 ) * smoothstep( 0.1, 0.8, P.y - ${f(LAKE.y)} );
+			col = mix( col, vec3( 0.70, 0.75, 0.82 ), lie * 0.85 * winter );
+			grass *= 1.0 - lie;
+		}
 		diffuseColor.rgb = col;
 		landN = normalize( normalize( vec3( - h.x, 1.0, - h.y ) ) - push * 0.42 );
 		landGrass = grass;
@@ -337,7 +344,8 @@ vec2 acSlope( vec2 uv ) {
 		// bare ground: scree under the cliffs and down the gullies, schist wherever it is too steep for anything else
 		vec3 jut; float hollow;
 		vec3 rock = acRock( P, n, 1.0, jut, hollow );
-		float line = mix( 1.05, 0.74, smoothstep( 260.0, 1000.0, y ) ) - 0.20 * east;
+		// tussock climbs the ribs in places, elsewhere the rock comes down to meet it
+		float line = mix( 1.05, 0.74, smoothstep( 260.0, 1000.0, y ) ) - 0.20 * east + ( a.g - 0.5 ) * 0.55;
 		float steep = slope - hollowed * 0.7 + ( hollow - 0.5 ) * 0.42 + rag * 0.5;
 		float bare = smoothstep( line - 0.07, line + 0.09, steep );
 		float chute = smoothstep( 0.44, 0.66, m.g + hollowed * 0.9 + ( c.g - 0.5 ) * 0.35 ) * smoothstep( 0.40, 0.62, slope ) * smoothstep( 320.0 - 170.0 * east, 640.0 - 200.0 * east, y + rag * 300.0 );
@@ -345,6 +353,7 @@ vec2 acSlope( vec2 uv ) {
 		col = mix( col, scree, chute * 0.9 );
 		push = mix( push, vec3( 0.0 ), chute * 0.8 );
 		grass *= 1.0 - chute;
+		rock *= mix( 0.68, 1.30, smoothstep( 0.28, 0.72, a.b * 0.6 + b.r * 0.4 ) ) * mix( vec3( 1.05, 0.99, 0.92 ), vec3( 0.92, 0.98, 1.06 ), smoothstep( 0.35, 0.65, a.a ) );
 		col = mix( col, rock, bare );
 		push = mix( push, jut, bare );
 		grass *= 1.0 - bare;
@@ -361,12 +370,13 @@ vec2 acSlope( vec2 uv ) {
 		grass *= 1.0 - bush;
 
 		// snow lies where it is high, cold and flat enough, fills the gullies, and slides off the cliffs
-		float snowline = 905.0 - 150.0 * clamp( g.x * 1.1, -1.0, 1.0 ) + ( a.g - 0.5 ) * 300.0 + ( b.g - 0.5 ) * 70.0;
+		float winter = uAtmo[ 6 ].z, snowline = 905.0 - 640.0 * winter - 150.0 * clamp( g.x * 1.1, -1.0, 1.0 ) + ( a.g - 0.5 ) * 300.0 + ( b.g - 0.5 ) * 70.0;
 		float lie = ( y - snowline ) / 210.0 + 1.5 * smoothstep( 1080.0, 1560.0, y ) + hollowed * 4.4 + ( m.g - 0.42 ) * 1.5 - max( 0.0, slope - 0.74 ) * 2.5 - ( hollow - 0.5 ) * 1.1 + ( c.g - 0.5 ) * 0.7;
 		float edge = fwidth( lie ) * 0.75 + 0.035;
 		float snow = smoothstep( - edge, edge, lie );
 		float pack = smoothstep( 0.0, 1.6, lie );
 		vec3 white = mix( vec3( 0.70, 0.75, 0.82 ), vec3( 0.87, 0.90, 0.945 ), pack ) * ( 0.93 + 0.12 * b.b );
+		snow *= 1.0 - 0.5 * winter * bush * smoothstep( 700.0, 300.0, y );   // among the trees it lies in patches
 		col = mix( col, white, snow );
 		push = mix( push, vec3( b.r - 0.5, 0.0, b.g - 0.5 ) * 0.28 + jut * 0.22 * ( 1.0 - pack ), snow );
 		grass *= 1.0 - snow;

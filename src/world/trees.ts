@@ -38,6 +38,8 @@ export interface Forest {
   near(): [number, number, number, number][];
   /** Trunks a walker would bump into, wherever `reached` says people go. */
   trunks(reached: (x: number, z: number) => boolean): Blocker[];
+  /** Broadleaf trees near the ground that drop their leaves in autumn: [x, z, height of the crown, crown radius]. */
+  shedders(): [number, number, number, number][];
   /** Chooses how each tree is drawn for this eye. Called once per frame, just before drawing. */
   aim(camera: THREE.PerspectiveCamera): void;
   count(): number;
@@ -206,6 +208,14 @@ export function createForest(ctx: WorldContext, shared?: ForestShared): Forest {
     farTree(kind, x, y, z, scale, tone, stand) {
       distant.push(x, y, z, scale, 0, TREE_KINDS.indexOf(kind) + FAR_KIND + Math.min(0.9999, next()), tone, stand);
       stale = true;
+    },
+    shedders() {
+      const out: [number, number, number, number][] = [];
+      for (let i = 0; i < reachable.length; i += 8) {
+        const kind = TREE_KINDS[Math.floor(reachable[i + 5])], s = reachable[i + 3];
+        if (kind === 'poplar' || kind === 'willow') out.push([reachable[i], reachable[i + 2], TREE_SIZE[kind].h * s, TREE_SIZE[kind].r * s]);
+      }
+      return out;
     },
     near() {
       const out: [number, number, number, number][] = [];

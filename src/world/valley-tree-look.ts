@@ -69,6 +69,13 @@ vec3 acSite( vec3 base, float h, float dense ) {
 `;
 
 const DITHER_GLSL = /* glsl */`
+// snow caught on whatever faces up, more at the ends of the boughs
+vec3 acFrost( vec3 c, vec3 viewN, vec2 at, float outer ) {
+	float k = uAtmo[ 6 ].z;
+	if ( k < 0.01 ) return c;
+	float up = dot( viewN, viewMatrix[ 1 ].xyz );
+	return mix( c, vec3( 0.62, 0.67, 0.74 ), k * 0.72 * smoothstep( 0.30, 1.0, up + 0.35 * outer - 0.25 + 0.3 * ( acNoise( at ) - 0.5 ) ) );
+}
 float acDither() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 `;
 
@@ -158,7 +165,7 @@ ${DITHER_GLSL}${LEAF_LIGHT_GLSL}`);
 			vec4 t = texture2D( tSheet, vLeafUv );
 			// a spray right before the lens would be seen for the flat thing it is
 			if ( t.a < 0.5 || acDither() < smoothstep( 1.8, 1.2, length( vViewPosition ) ) ) discard;
-			diffuseColor.rgb = t.rgb * vTint;
+			diffuseColor.rgb = acFrost( t.rgb * vTint, normalize( vNormal ), vLeafUv * 5.0, vLeaf.x );
 			leafThin = vLeaf.w;
 		}
 		leafLight = vLeaf.x;
@@ -222,11 +229,16 @@ ${DITHER_GLSL}${LEAF_LIGHT_GLSL}`);
 		// averaged alpha thins as the picture shrinks: ask less of it the further away the tree is
 		vec2 px = fwidth( vLeafUv ) * vec2( ${f(COLS)}, ${f(ROWS)} );
 		if ( c.a < mix( 0.5, 0.28, smoothstep( 0.008, 0.08, max( px.x, px.y ) ) ) ) discard;
+		// a shrunken picture has mixed the rim of the crown with the empty space round it; taking that share out again
+		// keeps a dark line from running round every tree on a far slope
 		vec4 n = texture2D( tNormal, vLeafUv );
+		c.rgb /= c.a; n /= c.a;
 		vec3 v = n.xyz * 2.0 - 1.0;
 		v.x *= 1.0 - 2.0 * flip;
+		// from far off a wood is a cloth of crowns, not a heap of balls: each turns its lit side to the eye and to the sky
+		v = mix( v, vec3( v.x * 0.4, abs( v.y ) * 0.7 + 0.3, 0.6 ), 0.65 * smoothstep( 0.012, 0.07, max( px.x, px.y ) ) );
 		cardN = normalize( vec3( vFace.y, 0.0, - vFace.x ) * v.x + vec3( 0.0, v.y, 0.0 ) + vec3( vFace.x, 0.0, vFace.y ) * v.z );
-		diffuseColor.rgb = c.rgb * c.rgb * vTint;
+		diffuseColor.rgb = acFrost( c.rgb * c.rgb * vTint, normalize( ( viewMatrix * vec4( cardN, 0.0 ) ).xyz ), vLeafUv * 40.0, n.a );
 		leafLight = n.a * vLeaf.x;
 		leafThin = vFace.z;
 		leafSun = vLeaf.y;
@@ -318,7 +330,6 @@ void main() {
   scene.add(mesh);
   const was = renderer.getRenderTarget(), tint = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), auto = renderer.autoClear;
   renderer.autoClear = true;
-  const mean: Record<TreeKind, string> = { fir: '#35502e', pine: '#4a6636', beech: '#3f5428', poplar: '#6d8638', willow: '#758a48', scrub: '#5a5f36' };
   for (const [pass, target] of [colour, normal].entries()) {
     uniforms.uPass.value = pass;
     TREE_KINDS.forEach((kind, k) => {
@@ -327,8 +338,8 @@ void main() {
       cam.left = -r * PAD; cam.right = r * PAD; cam.bottom = -0.03 * h; cam.top = 1.03 * h; cam.near = 0.1; cam.far = 100;
       cam.position.set(0, 0, 50);
       cam.updateProjectionMatrix();
-      // clear texels carry the crown's mean colour, or a normal that faces the eye, so edges blend into something sensible
-      if (pass === 0) { const c = new THREE.Color(mean[kind]); renderer.setClearColor(new THREE.Color(Math.sqrt(c.r), Math.sqrt(c.g), Math.sqrt(c.b)), 0); } else renderer.setClearColor(new THREE.Color(0.5, 0.65, 0.95), 0.8);
+      // empty texels are nothing at all, so that the share of the crown in a shrunken texel can be divided out again
+      renderer.setClearColor(0x000000, 0);
       for (let v = 0; v < VARIANTS; v++) {
         const x = (v + (k & 1) * VARIANTS) * w, y = (k >> 1) * w * 2;
         uniforms.uSeed.value = (v + 0.5) / VARIANTS;

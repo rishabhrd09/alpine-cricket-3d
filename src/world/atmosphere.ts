@@ -20,7 +20,7 @@ interface Look {
   /** share of the image based light */
   ambient: number;
   sky: { zenith: [string, number]; mid: [string, number]; horizon: [string, number]; band: [string, number]; bandPower: number; disc: number; aureole: number; cover: number; density: number; lit: [string, number]; shade: [string, number]; cirrus: number; stars: number; seed: number };
-  fog: { density: number; falloff: number; base: number; max: number; haze: [string, number]; glow: [string, number]; glowPower: number; glowMix: number; air: [string, number]; airDensity: number };
+  fog: { density: number; falloff: number; base: number; max: number; haze: [string, number]; glow: [string, number]; glowPower: number; glowMix: number; air: [string, number]; airDensity: number; /** mist lying in the valley, 0..1, Medium and up */ mist?: number };
   wind: number;
   cloudShadow: number;
   wet: number;
@@ -35,7 +35,7 @@ export const LOOKS: Record<TimeOfDay, Look> = {
   morning: {
     label: 'Morning Dew', az: 68, el: 13, sun: ['#ffd6a4', 3.8], ambient: 1.08,
     sky: { zenith: ['#3f78bd', 0.62], mid: ['#8fb9dd', 0.72], horizon: ['#e3e6e2', 0.86], band: ['#ffdcae', 1.05], bandPower: 7, disc: 90, aureole: 1.15, cover: 0.22, density: 0.9, lit: ['#fff0dc', 1.25], shade: ['#a9b9cc', 0.55], cirrus: 0.5, stars: 0, seed: 3.1 },
-    fog: { density: 0.0017, falloff: 0.055, base: LAKE.y, max: 0.86, haze: ['#d4dfe4', 0.82], glow: ['#ffdfb4', 1.05], glowPower: 5, glowMix: 0.85, air: ['#8fb4da', 0.68], airDensity: 0.000085 },
+    fog: { density: 0.0017, falloff: 0.12, base: LAKE.y, max: 0.84, haze: ['#d4dfe4', 0.82], glow: ['#ffdfb4', 1.05], glowPower: 5, glowMix: 0.85, air: ['#8fb4da', 0.68], airDensity: 0.000085 },
     wind: 0.35, cloudShadow: 0, wet: 1, flood: 0, windows: 0.25, bounce: ['#6f8f52', 0.42],
     grade: { exposure: 1.12, contrast: 1.06, saturation: 1.09, tint: [1.0, 1.0, 1.01], lift: [0, 0.002, 0.008], vignette: 0.12, bloom: 0.55 },
   },
@@ -49,9 +49,9 @@ export const LOOKS: Record<TimeOfDay, Look> = {
   golden: {
     label: 'Golden Hour', az: -108, el: 11, sun: ['#ffb977', 5.4], ambient: 1.02,
     sky: { zenith: ['#2f68b4', 0.62], mid: ['#8fb0d2', 0.76], horizon: ['#f6d9b2', 0.98], band: ['#ffa256', 1.15], bandPower: 6.5, disc: 120, aureole: 1.35, cover: 0.25, density: 1.1, lit: ['#ffd0a0', 1.7], shade: ['#8f93b8', 0.62], cirrus: 0.75, stars: 0, seed: 12.4 },
-    fog: { density: 0.0003, falloff: 0.02, base: LAKE.y, max: 0.8, haze: ['#f3d3ae', 0.86], glow: ['#ffc07c', 1.3], glowPower: 4, glowMix: 0.8, air: ['#9db2de', 0.62], airDensity: 0.00006 },
+    fog: { density: 0.00042, falloff: 0.07, base: LAKE.y, max: 0.8, haze: ['#f3d3ae', 0.86], glow: ['#ffc07c', 1.3], glowPower: 4, glowMix: 0.8, air: ['#9db2de', 0.62], airDensity: 0.00006 },
     wind: 0.55, cloudShadow: 0.12, wet: 0.15, flood: 0, windows: 0.55, bounce: ['#7f8a3e', 0.5],
-    grade: { exposure: 1.2, contrast: 1.07, saturation: 1.1, tint: [1.015, 1.0, 0.985], lift: [0.004, 0.001, 0.01], vignette: 0.12, bloom: 0.62 },
+    grade: { exposure: 1.26, contrast: 1.07, saturation: 1.12, tint: [1.0, 1.0, 1.012], lift: [0.002, 0.002, 0.014], vignette: 0.12, bloom: 0.62 },
   },
   dusk: {
     label: 'Floodlit Dusk', az: -112, el: -3.5, sun: ['#ff9a5a', 0], ambient: 1.35,
