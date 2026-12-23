@@ -5,16 +5,24 @@ import type { Quat, Vec3 } from '../core/math.ts';
 import { makePose, qSlerp } from '../physics/cricket-ball.ts';
 import type { Pose } from '../physics/cricket-ball.ts';
 import { BONE_COUNT, OFFSET, PARENT, makeRig } from '../characters/skeleton.ts';
+import type { Mood } from '../characters/figure-life.ts';
 import type { Rig } from '../characters/skeleton.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
 
 export const MAX_ACTORS = 17;
-// one picture: a head of single values, then every person (30 local rotations, the hips, x, y, heading, a bat), then the
+// one picture: a head of single values, then every person (30 local rotations, the hips, x, y, heading, a bat, what is on the face), then the
 // stumps and bails of both ends
-const HEAD = 14, POSE = 7, RODS = 10, BONES = BONE_COUNT * 4, ACTOR = BONES + 7 + POSE, RODS_AT = HEAD + MAX_ACTORS * ACTOR, STRIDE = RODS_AT + RODS * POSE;
+const HEAD = 14, POSE = 7, RODS = 10, BONES = BONE_COUNT * 4, FACE = BONES + 7 + POSE, ACTOR = FACE + 1, RODS_AT = HEAD + MAX_ACTORS * ACTOR, STRIDE = RODS_AT + RODS * POSE;
 
-export interface Actor { who: Person | null; rig: Rig; bat: Pose | null }
+export interface Actor { who: Person | null; rig: Rig; bat: Pose | null; /** what the face shows: a mood's place in FEELINGS, and how strongly after the point */ feels: number }
+export const FEELINGS: readonly Mood[] = ['calm', 'focus', 'surprise', 'smile', 'joy', 'effort', 'dismay'];
+const feel = (kind: Mood, amount: number): number => FEELINGS.indexOf(kind) + clamp(amount, 0, 0.99);
+const ACTS: Partial<Record<Person['act'], number>> = {
+  appeal: feel('effort', 0.85), celebrate: feel('joy', 0.95), raise: feel('joy', 0.8), clap: feel('smile', 0.75), despair: feel('dismay', 0.85),
+  dive: feel('effort', 0.8), diveIn: feel('effort', 0.8), slide: feel('effort', 0.5), throw: feel('effort', 0.6), stump: feel('effort', 0.4), run: feel('effort', 0.3),
+  catch: feel('focus', 0.8), gather: feel('focus', 0.5), take: feel('focus', 0.6), ready: feel('focus', 0.45), crouch: feel('focus', 0.6),
+};
 export interface Stage {
   actors: Actor[]; count: number;
   end: 0 | 1;
@@ -26,7 +34,7 @@ export interface Stage {
 
 export function makeStage(): Stage {
   return {
-    actors: Array.from({ length: MAX_ACTORS }, () => ({ who: null, rig: makeRig(1), bat: null })), count: 0, end: 0, ball: [0, 0, 0], ballOn: false, spin: [0, 0, 0, 1],
+    actors: Array.from({ length: MAX_ACTORS }, () => ({ who: null, rig: makeRig(1), bat: null, feels: 0 })), count: 0, end: 0, ball: [0, 0, 0], ballOn: false, spin: [0, 0, 0, 1],
     rods: Array.from({ length: RODS }, makePose), broken: [false, false], now: 0, clock: 0, live: false,
   };
 }
@@ -53,7 +61,7 @@ export function holdSeam(q: Quat, wx: number, wy: number, wz: number, tilt: numb
 export function capture(m: MatchController, s: Stage): Stage {
   let n = 0;
   const batting = m.everyoneBatting();
-  const add = (p: Person, bat: boolean): void => { if (n >= MAX_ACTORS) return; const a = s.actors[n++]; a.who = p; a.rig = p.rig; if (bat) m.batOf(p, (a.bat ??= makePose())); else a.bat = null; };
+  const add = (p: Person, bat: boolean): void => { if (n >= MAX_ACTORS) return; const a = s.actors[n++]; a.who = p; a.rig = p.rig; a.feels = p === m.facing || (p === m.bowler && m.phase === 'runup') ? feel('focus', 0.8) : ACTS[p.act] ?? 0; if (bat) m.batOf(p, (a.bat ??= makePose())); else a.bat = null; };
   for (const p of m.men) add(p, false);
   for (const p of batting) add(p, true);
   for (const p of m.umpires) add(p, false);
@@ -94,7 +102,7 @@ export class Recorder {
       who[i] = i < s.count ? a.who : null;
       if (!who[i]) continue;
       d.set(a.rig.lq, k); d[k + BONES] = a.rig.wp[0]; d[k + BONES + 1] = a.rig.wp[1]; d[k + BONES + 2] = a.rig.wp[2];
-      d[k + BONES + 3] = a.rig.x; d[k + BONES + 4] = a.rig.y; d[k + BONES + 5] = a.rig.yaw; d[k + BONES + 6] = a.bat ? 1 : 0;
+      d[k + BONES + 3] = a.rig.x; d[k + BONES + 4] = a.rig.y; d[k + BONES + 5] = a.rig.yaw; d[k + BONES + 6] = a.bat ? 1 : 0; d[k + FACE] = a.feels;
       if (a.bat) { d.set(a.bat.p, k + BONES + 7); d.set(a.bat.q, k + BONES + 10); }
     }
     s.rods.forEach((r, i) => { d.set(r.p, o + RODS_AT + i * POSE); d.set(r.q, o + RODS_AT + i * POSE + 3); });
@@ -120,6 +128,7 @@ export class Recorder {
       const who = this.who[ia][i], p = a + HEAD + i * ACTOR, same = who !== null && this.who[ib][i] === who, q = same ? b + HEAD + i * ACTOR : p, act = s.actors[i], r = act.rig = this.rigs[i];
       act.who = who;
       if (!who) continue;
+      act.feels = d[p + FACE];
       r.scale = who.rig.scale;
       for (let j = 0; j < BONES; j += 4) { slerp(d, p + j, q + j, k, _q); r.lq.set(_q, j); }
       for (let c = 0; c < 3; c++) r.wp[c] = lerp(d[p + BONES + c], d[q + BONES + c], k);

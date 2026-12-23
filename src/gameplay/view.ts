@@ -4,7 +4,7 @@
 // the middle of the pitch when the bowling changes ends.
 import * as THREE from 'three';
 import type { Engine } from '../core/engine.ts';
-import { hashString } from '../core/math.ts';
+import { clamp, hashString } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { createBallMesh, createBat, createHelmetView, createStumpSet } from '../characters/equipment.ts';
 import type { Figure, FigureFactory, FigureSpec, Headgear, Kit } from '../characters/figure.ts';
@@ -12,6 +12,7 @@ import { BALL, PITCH } from '../physics/cricket-ball.ts';
 import type { Pose } from '../physics/cricket-ball.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
+import { FEELINGS } from './stage.ts';
 import type { Stage } from './stage.ts';
 import { TEAMS } from './teams.ts';
 import type { Team } from './teams.ts';
@@ -67,6 +68,7 @@ export class MatchView {
   private readonly spot: THREE.Mesh;
   private whites = false; private cool = false;
   private hidden: Figure | null = null;
+  /** match time of the last picture */ private drawn = 0;
   streaks = true;
 
   constructor(engine: Engine, factory: FigureFactory) {
@@ -114,13 +116,19 @@ export class MatchView {
     const cam = this.engine.camera, H = this.engine.size.height, px = H / (2 * Math.tan((cam.fov * Math.PI) / 360)), lod = this.engine.quality.figureLod;
     this.root.position.set(s.end ? L : 0, 0, 0); this.root.rotation.y = s.end ? Math.PI : 0;
     this.seen.clear();
+    // blinks and cloth keep the match's time, so that slow motion slows them too
+    const dt = clamp(s.now - this.drawn, 0, 0.1), b0 = s.ball; this.drawn = s.now;
     let eyes: Figure | null = null;
     for (let i = 0; i < s.count; i++) {
       const a = s.actors[i], p = a.who;
       if (!p || o.people === false) continue;
       const k = this.key(p), f = this.figure(p), first = o.eyes === p;
       this.seen.add(k);
-      f.root.visible = true; f.apply(a.rig);
+      f.root.visible = true;
+      f.setMood(FEELINGS[Math.floor(a.feels)], a.feels % 1);
+      // eyes on the ball; whoever has it in the hand looks at the stumps he is bowling at
+      if (!s.ballOn || !s.live || FEELINGS[Math.floor(a.feels)] === 'joy' || FEELINGS[Math.floor(a.feels)] === 'dismay') f.watch(); else if (Math.hypot(b0[0] - a.rig.x, b0[1] - a.rig.y) < 1.1 && !a.bat) f.watch(a.rig.x > 9 ? 0 : L, 0, 0.7); else f.watch(b0[0], b0[1], b0[2]);
+      f.apply(a.rig, dt);
       toScene([a.rig.x, a.rig.y, 1], s.end, _v);
       const size = (1.8 * px * lod) / Math.max(0.5, _v.distanceTo(cam.position));
       f.setDetail(size > 250 ? 0 : size > 85 ? 1 : 2);
