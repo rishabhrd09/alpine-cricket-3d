@@ -30,12 +30,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build:web
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist-web
-          path: dist-web/
-          if-no-files-found: error
-          retention-days: 7
 
   desktop:
     name: Desktop shell
@@ -89,17 +83,17 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist-web
-          path: dist-web
+      # Built again rather than handed over from the job above: that takes a second, and none of the account's storage.
+      - run: npm run build:web
       # The runner has no graphics card: Chromium draws with SwiftShader, on the processor.
       - run: npm run visual:qa
+      # An account whose storage is full loses the pictures, not the result of the check.
       - name: Keep the pictures, above all when the check failed
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: visual-qa
           path: artifacts/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 3
