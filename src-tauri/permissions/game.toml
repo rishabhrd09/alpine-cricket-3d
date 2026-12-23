@@ -1,0 +1,16 @@
+# Once the app declares permissions of its own, every command is refused unless a capability grants it.
+
+[[permission]]
+identifier = "allow-save-profile"
+description = "Lets the page write a saved game into the app's data folder."
+commands.allow = ["save_profile"]
+
+[[permission]]
+identifier = "allow-load-profile"
+description = "Lets the page read a saved game back."
+commands.allow = ["load_profile"]
+
+[[permission]]
+identifier = "allow-toggle-fullscreen"
+description = "Lets the page switch the window in and out of fullscreen."
+commands.allow = ["toggle_fullscreen"]

@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: ['**'] # tags have a workflow of their own
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the running check of the same branch pointless. The default branch keeps every result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
+
+jobs:
+  web:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-web
+          path: dist-web/
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop:
+    name: Desktop shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # WebKitGTK stands in for the web views of Windows and macOS. Its package brings GTK and libsoup along.
+      - name: Install the system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # The shell embeds the web build when it compiles, but does not care what is in it.
+      - name: Stand in for the web build
+        run: |
+          mkdir -p ../dist-web
+          echo '<!doctype html>' > ../dist-web/index.html
+      - run: cargo fmt --check
+      - run: cargo check --locked --all-targets
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  visual:
+    name: Visual QA
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Kept out of package.json: only this job and the icon script need a browser of their own.
+      - name: Install Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-web
+          path: dist-web
+      # The runner has no graphics card: Chromium draws with SwiftShader, on the processor.
+      - run: npm run visual:qa
+      - name: Keep the pictures, above all when the check failed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-qa
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

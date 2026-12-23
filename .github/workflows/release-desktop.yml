@@ -1,0 +1,206 @@
+# Builds the installers and the zipped web build, and attaches them all to one draft release. Nothing is public until
+# somebody has looked at the draft and published it.
+#
+# The build needs no secrets. With these, the installers are signed too:
+#   APPLE_CERTIFICATE            a "Developer ID Application" certificate with its key, as a base64 .p12 file
+#   APPLE_CERTIFICATE_PASSWORD   the password of that file
+#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID        an Apple account with an app-specific password, for notarising
+#   WINDOWS_CERTIFICATE          a code signing certificate with its key, as a base64 .pfx file
+#   WINDOWS_CERTIFICATE_PASSWORD the password of that file
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs at once would fight over the same draft. The later one waits, so that no upload is cut short.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  # A job of its own, because the builds below run side by side and each would open a draft.
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Open a draft, or find the one an earlier run left
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            **macOS 13 or later:** open the `.dmg` and drag the game to Applications. If macOS says that it cannot check the app, choose *Open Anyway* in System Settings > Privacy & Security.
+
+            **Windows 10 or 11:** run the `-setup.exe`, or the `.msi` to install it for every user. If SmartScreen steps in, choose *More info*, then *Run anyway*.
+
+            **Browser:** unzip the web build and put it on any web server.
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json says $version."
+            exit 1
+          fi
+          api="repos/$GITHUB_REPOSITORY/releases"
+          # Drafts cannot be looked up by tag, hence the list.
+          found=$(gh api "$api?per_page=100" --jq "[.[] | select(.tag_name == \"$tag\")][0] | select(.) | \"\(.id) \(.draft)\"")
+          read -r id draft <<< "$found"
+          if [ "$draft" = false ]; then
+            echo "::error::$tag is already published. Raise the version in package.json first."
+            exit 1
+          fi
+          if [ -z "$id" ]; then
+            id=$(gh api "$api" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="Alpine Cricket 3D $version" -f body="$NOTES" -F draft=true --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  web:
+    name: Web build
+    needs: draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Body tracking for webcam batting. Vite copies it into the build, which then needs no network at all.
+      - run: npm run fetch:mediapipe
+      - run: npm run build:web
+      - name: Attach the zipped build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+        run: |
+          zip="$PWD/Alpine.Cricket.3D_${TAG#v}_web.zip"
+          (cd dist-web && zip -qr9 "$zip" .)
+          gh release upload "$TAG" "$zip" --clobber --repo "$GITHUB_REPOSITORY"
+
+  desktop:
+    name: ${{ matrix.name }}
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple silicon and Intel)
+            os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin
+          - name: Windows
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc
+            args: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target ${{ matrix.targets }} --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      # Must come before the build, which embeds it: the installed game then tracks the player with no network.
+      - run: npm run fetch:mediapipe
+
+      # The bundler trips over an empty certificate variable, so these exist only when the secrets do. Without them the
+      # app keeps the ad-hoc signature that tauri.conf.json asks for.
+      - name: Apple certificate
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          ACCOUNT: ${{ secrets.APPLE_ID }}
+          ACCOUNT_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            echo 'No Apple certificate: the app gets an ad-hoc signature.'
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE=$(tr -d '[:space:]' <<< "$CERTIFICATE")"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
+            echo 'APPLE_SIGNING_IDENTITY=Developer ID Application'
+          } >> "$GITHUB_ENV"
+          if [ -n "$ACCOUNT" ] && [ -n "$ACCOUNT_PASSWORD" ] && [ -n "$TEAM" ]; then
+            {
+              echo "APPLE_ID=$ACCOUNT"
+              echo "APPLE_PASSWORD=$ACCOUNT_PASSWORD"
+              echo "APPLE_TEAM_ID=$TEAM"
+            } >> "$GITHUB_ENV"
+          fi
+
+      # A certificate that lives on a token or in a cloud vault cannot be a secret. Such a one needs
+      # bundle.windows.signCommand in tauri.conf.json instead.
+      - name: Windows certificate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:CERTIFICATE) {
+            Write-Output 'No Windows certificate: the installers stay unsigned.'
+            exit 0
+          }
+          $file = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+          [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:CERTIFICATE))
+          $password = if ($env:CERTIFICATE_PASSWORD) { ConvertTo-SecureString $env:CERTIFICATE_PASSWORD -AsPlainText -Force } else { New-Object SecureString }
+          $certificate = Import-PfxCertificate -FilePath $file -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $file
+          $config = Join-Path $env:RUNNER_TEMP 'signing.json'
+          @{ bundle = @{ windows = @{
+            certificateThumbprint = $certificate.Thumbprint
+            digestAlgorithm = 'sha256'
+            timestampUrl = 'http://timestamp.digicert.com'
+          } } } | ConvertTo-Json -Depth 4 | Set-Content $config
+          "SIGNING_ARGS=--config $($config.Replace('\', '/'))" >> $env:GITHUB_ENV
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          releaseId: ${{ needs.draft.outputs.id }}
+          args: ${{ matrix.args }} ${{ env.SIGNING_ARGS }}
+          retryAttempts: 1
+          # There is no updater, so there is nothing for these to describe.
+          uploadUpdaterJson: false
+          uploadUpdaterSignatures: false
