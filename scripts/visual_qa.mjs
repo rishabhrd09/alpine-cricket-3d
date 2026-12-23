@@ -65,7 +65,10 @@ const SCENES = [
   { page: 0, id: 'rain', about: 'Drizzle under the floodlights, broadcast camera', run: async (pg) => { await start(pg, 'watch', { tod: 'dusk', sky: 'drizzle', seed: 22 }, 'flight'); await pg.keyboard.press('Digit1'); await wait(pg, 0.3); } },
   { page: 0, id: 'snow', about: 'Light snow, from behind the batter', run: async (pg) => { await start(pg, 'bat', { tod: 'midday', sky: 'snow', seed: 21 }, 'flight'); await wait(pg, 0.15); } },
   { page: 0, id: 'review', about: 'Decision review with ball tracking', run: async (pg) => { await review(pg); await wait(pg, 7.9); must((await pg.evaluate(() => alpine.game.m.review?.stage)) === 'track', 'ball tracking is not on screen'); } },
-  { page: 0, id: 'wheel', about: 'Wagon wheel and charts', run: async (pg) => { await pg.evaluate(() => { const g = alpine.game; g.drawing = false; alpine.loop.advance(8, 1 / 20); g.simulate(48); alpine.loop.advance(0.5, 1 / 30); g.openCard('wheel'); }); } },
+  { page: 0, id: 'wheel', about: 'Wagon wheel and charts', run: async (pg) => {
+    await start(pg, 'watch', { tod: 'golden', seed: 12 }, 'setup');
+    await pg.evaluate(async () => { const g = alpine.game; await g.simulate(60); alpine.loop.advance(0.5, 1 / 30); g.openCard('wheel'); });
+  } },
   { page: 1, id: 'film', about: 'The film: the batter waits', run: async (pg) => { await pg.evaluate(async () => { const g = alpine.game; g.drawing = false; await g.playFilm(); g.film.start(g.film.shots.findIndex((s) => s.id === 'eyes')); alpine.loop.advance(1.2, 1 / 30); }); }, after: async (pg) => { await pg.keyboard.press('Escape'); await pg.waitForFunction(() => alpine.game.menus.screen === 'home', null, { timeout: 60000, polling: 200 }); } },
   { page: 1, id: 'cover-drive', about: 'Broadcast camera: cover drive', run: async (pg) => { await start(pg, 'bat', { format: 't5', seed: 7 }, 'setup'); await pg.keyboard.press('Digit1'); return bat(pg, { aim: 40, wanted: /cover drive/i, after: 0.16 }); } },
   { page: 1, id: 'replay', about: 'Replay of a boundary', run: async (pg) => { const on = await pg.evaluate(() => { const g = alpine.game; g.drawing = false; for (let i = 0; i < 6000 && !g.director.onAir.replay; i++) alpine.loop.advance(1 / 30, 1 / 30); alpine.loop.advance(1.5, 1 / 60); return g.director.onAir.replay; }); must(on, 'no replay came'); } },
@@ -75,7 +78,10 @@ const SCENES = [
     const running = () => pg.waitForFunction(() => /Turn camera off/.test(document.getElementById('ui').textContent) && /\d+ ms/.test(document.querySelector('.acv-pills')?.textContent ?? ''), null, { timeout: 60000, polling: 250 });
     await running(); await wait(pg, 0.3);
     if (!(await pg.evaluate(() => /Turn camera off/.test(document.getElementById('ui').textContent)))) { await pg.keyboard.press('KeyC'); await running(); }
-  }, after: async (pg) => { await pg.keyboard.press('KeyC'); } },
+  }, after: async (pg) => {
+    must(await pg.evaluate(() => /Turn camera off/.test(document.getElementById('ui').textContent)), 'the camera was lost while the picture was taken');
+    await pg.keyboard.press('KeyC'); await pg.waitForFunction(() => /Turn camera on/.test(document.getElementById('ui').textContent), null, { polling: 100 });
+  } },
   { page: 1, id: 'bowling', about: 'Bowling: target, seam, effort and field', run: async (pg) => { await start(pg, 'bowl', { format: 't5', first: 1, seed: 8 }, 'setup'); await pg.evaluate(() => { const g = alpine.game; if (g.hud.picking) g.hud.pickBest(); }); await wait(pg, 5); await pg.keyboard.press('Digit2'); await wait(pg, 0.2); } },
   { page: 1, id: 'field', about: 'Field editor', run: async (pg) => { await pg.keyboard.press('KeyF'); await wait(pg, 0.1); must(await pg.evaluate(() => alpine.game.editor.shown), 'the field editor did not open'); }, after: async (pg) => { await pg.keyboard.press('Escape'); } },
 ];
@@ -118,6 +124,7 @@ async function round(page) {
       note = (await s.run(pg)) ?? '';
       await pg.evaluate((bare) => { document.getElementById('ui').style.visibility = bare ? 'hidden' : ''; alpine.game.drawing = true; alpine.loop.advance(2 / 60); }, Boolean(s.bare));
       await new Promise((r) => setTimeout(r, 450));
+      await pg.waitForFunction(() => Number(getComputedStyle(document.querySelector('.fade')).opacity) < 0.01, null, { polling: 100 });
       const png = await pg.screenshot({ path: join(out, `${s.id}.png`), timeout: 180000 });
       const look = await pg.evaluate(async (b64) => {
         const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), c = new OffscreenCanvas(160, 90), g = c.getContext('2d'); g.drawImage(bmp, 0, 0, 160, 90);

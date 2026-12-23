@@ -168,6 +168,7 @@ export class VisionSession implements VisionCallbacks {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private guard: ReturnType<typeof setInterval> | undefined;
   private lastPicture = 0;
+  /** when the watchdog last looked */ private watched = 0;
 
   private worker: Worker | null = null;
   /** what the worker has loaded, once it has */ private loaded: { want: string; model: ModelSize; delegate: Delegate; source: 'local' | 'cdn' } | null = null;
@@ -251,7 +252,7 @@ export class VisionSession implements VisionCallbacks {
     if (run !== this.run) return false;
     // the player may have turned to another window while the browser was asking
     if (document.visibilityState === 'hidden') { this.onHide(); return false; }
-    this.lastPicture = performance.now();
+    this.lastPicture = this.watched = performance.now();
     this.guard = setInterval(this.watch, 500);
     this.tracker.reset(); this.motion.reset();
     this.say({ state: 'on', tracking: 'motion', camera: track?.label ?? '', message: 'Getting body tracking ready…', progress: 0 });
@@ -304,7 +305,10 @@ export class VisionSession implements VisionCallbacks {
 
   /** Notices a camera that has gone quiet, and a model that no longer answers. */
   private readonly watch = (): void => {
-    const now = performance.now(), v = this.video, silent = now - this.lastPicture;
+    // when the page itself stood still (a match being built, a slow machine) nobody could have heard the camera or the model
+    const now = performance.now(), v = this.video, asleep = Math.max(0, now - this.watched - 1500);
+    this.watched = now; this.lastPicture += asleep; this.sentAt += asleep;
+    const silent = now - this.lastPicture;
     if (silent > 5000) { this.fail('camera-lost'); return; }
     // The video runs, yet the browser announces no pictures: they are fetched by the clock instead.
     if (v && silent > 1000 && !this.timed && v.currentTime > this.clock) { v.cancelVideoFrameCallback?.(this.ticket); this.timed = true; this.schedule(); }
