@@ -124,6 +124,7 @@ export class Atmosphere {
       e.shadows.setFlood(SITE.masts.map((m) => ({ pos: new THREE.Vector3(m.x, SITE.mastHeight, m.z), color: lamp, intensity: 1.02 })));
     } else e.shadows.setSun(this.sunDir, new THREE.Color(L.sun[0]), L.sun[1]);
 
+    this.look = look;
     this.bakeEnvironment(L, look);
     e.setGrade(L.grade);
     const haze = col(L.fog.haze);
@@ -132,18 +133,27 @@ export class Atmosphere {
     for (const fn of this.listeners) fn(name);
   }
 
+  private look: SkyLook | null = null;
+  /** Light from all round, made again for the sky as it is now: `cloud` is how much of it low cloud has covered. Grass in the shade gives less back. */
+  relight(cloud: number): void {
+    if (this.look) this.bakeEnvironment(LOOKS[this.current], this.look, 1 - 0.45 * cloud);
+  }
+
   /** Image based light: this sky over this ground, without the sun disc (the directional light carries that). */
-  private bakeEnvironment(L: Look, look: SkyLook): void {
+  private bakeEnvironment(L: Look, look: SkyLook, sunlit = 1): void {
     const e = this.engine;
     const scene = new THREE.Scene();
     this.sky.setLook({ ...look, sunDisc: 0, stars: 0 }, L.sky.seed);
     const dome = new THREE.Mesh(this.sky.mesh.geometry, this.sky.material);
     dome.frustumCulled = false;
     scene.add(dome);
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col(L.bounce), fog: false }));
+    // what comes back off the ground is not pure green: blades shine, and there is straw, soil and a pale pitch among them
+    const turf = col(L.bounce).multiplyScalar(sunlit), grey = 0.2126 * turf.r + 0.7152 * turf.g + 0.0722 * turf.b;
+    turf.lerp(new THREE.Color(grey, grey, grey), 0.5);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: turf, fog: false }));
     ground.position.y = -1.6;
     scene.add(ground);
-    const far = new THREE.Mesh(new THREE.CylinderGeometry(58, 58, 9, 48, 1, true), new THREE.MeshBasicMaterial({ color: col(L.bounce).lerp(col(L.fog.haze), 0.55), side: THREE.BackSide, fog: false }));
+    const far = new THREE.Mesh(new THREE.CylinderGeometry(58, 58, 9, 48, 1, true), new THREE.MeshBasicMaterial({ color: turf.clone().lerp(col(L.fog.haze), 0.55), side: THREE.BackSide, fog: false }));
     far.position.y = 0.6;
     scene.add(far);
     const lamps: THREE.Mesh[] = [];

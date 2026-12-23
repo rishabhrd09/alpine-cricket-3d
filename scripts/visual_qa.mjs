@@ -1,12 +1,13 @@
 // Plays the built game in a real browser, takes the pictures people look at, and fails on anything wrong.
 //
 //   npm run build:web && npm run visual:qa
-//   node scripts/visual_qa.mjs [--quality=medium] [--size=1600x900] [--only=hero,helmet] [--url=http://localhost:5173] [--pages=2] [--scale=1]
+//   node scripts/visual_qa.mjs [--quality=medium] [--size=1600x900] [--only=hero,helmet] [--url=http://localhost:5173] [--pages=1] [--scale=1]
 //
 // It serves dist-web/ itself and writes artifacts/*.png and artifacts/report.json. It fails when the page logs an error
 // or a warning, when a shader does not compile, when a step of play does not happen, or when a picture comes out blank.
 // Needs Playwright with Chromium: `npm install --no-save playwright && npx playwright install chromium`.
 import { mkdir, writeFile } from 'node:fs/promises';
+import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import { browser as launch, serve } from './site.mjs';
 
@@ -98,16 +99,28 @@ async function walk(pg, at) {
 
 await mkdir(out, { recursive: true });
 const server = arg.url ? null : await serve(site), base = arg.url ?? `http://127.0.0.1:${server.address().port}`;
-const browser = await launch();
 const report = { quality, size: [W, H], scenes: [], problems: [] }, began = Date.now();
 
+/** Takes the pictures of one page. If the machine stops the browser half way, as it does when memory runs out, another one carries on. */
 async function round(page) {
-  const scenes = SCENES.filter((s) => s.page === page && (!only || only.includes(s.id)));
-  if (!scenes.length) return;
+  let scenes = SCENES.filter((s) => s.page === page && (!only || only.includes(s.id)));
+  for (let opened = 1; scenes.length; opened++) {
+    const browser = await launch(), next = await pictures(browser, page, scenes, opened < 3).catch((e) => { if (browser.isConnected() || opened >= 3) throw e; return 0; });
+    await browser.close().catch(() => {});
+    if (next === null) return;
+    console.log(`  the browser was stopped at "${scenes[next].id}", probably for want of memory: opening another`);
+    // the scene before is taken once more, because some carry on from it
+    scenes = scenes.slice(Math.max(0, next - 1));
+  }
+}
+
+/** The number of the scene at which the browser was lost, or null when all is done. */
+async function pictures(browser, page, scenes, again) {
+  const lost = () => again && !browser.isConnected();
   const pg = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: Number(arg.scale ?? 1) });
   pg.setDefaultTimeout(180000);
   let at = 'loading';
-  const wrong = (text) => { if (!HARMLESS.some((h) => h.test(text))) { report.problems.push({ scene: at, text: text.slice(0, 1200) }); console.log(`  ! ${at}: ${text.slice(0, 300)}`); } };
+  const wrong = (text) => { if (!lost() && !HARMLESS.some((h) => h.test(text))) { report.problems.push({ scene: at, text: text.slice(0, 1200) }); console.log(`  ! ${at}: ${text.slice(0, 300)}`); } };
   pg.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') wrong(`[${m.type()}] ${m.text()}`); });
   pg.on('pageerror', (e) => wrong(`[exception] ${e.stack ?? e}`));
   pg.on('response', (r) => { if (r.status() >= 400) wrong(`[${r.status()}] ${r.url()}`); });
@@ -115,10 +128,10 @@ async function round(page) {
   await pg.goto(`${base}/index.html?q=${quality}&tod=${page ? 'midday' : 'golden'}&qa&still`, { waitUntil: 'load' });
   await pg.waitForFunction('window.alpine?.ready === true || document.querySelector(".loading.failed")', null, { timeout: 300000, polling: 250 });
   const failed = await pg.evaluate(() => document.querySelector('.loading.failed')?.innerText ?? null);
-  if (failed) { wrong(failed); return; }
+  if (failed) { wrong(failed); return null; }
   await pg.evaluate(() => { document.querySelector('.loading')?.remove(); alpine.game.fixedSeed = true; });
   console.log(`page ${page + 1} open after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  for (const s of scenes) {
+  for (const [n, s] of scenes.entries()) {
     at = s.id; const t = Date.now(); let note = '';
     try {
       note = (await s.run(pg)) ?? '';
@@ -132,16 +145,19 @@ async function round(page) {
         const n = d.length / 4, mean = sum / n; return { mean: Math.round(mean), spread: Math.round(Math.sqrt(sq / n - mean * mean)), ...alpine.engine.stats() };
       }, png.toString('base64'));
       if (look.mean < 14 || look.mean > 242 || look.spread < 9) wrong(`the picture looks empty: brightness ${look.mean}, spread ${look.spread}`);
+      report.scenes = report.scenes.filter((x) => x.id !== s.id);
       report.scenes.push({ id: s.id, about: s.about, note, ...look });
       console.log(`  ${s.id.padEnd(12)} ${((Date.now() - t) / 1000).toFixed(1).padStart(5)} s  ${String(look.calls).padStart(4)} draws ${(look.triangles / 1e6).toFixed(2)}M triangles  ${s.about}${note ? ` (${note})` : ''}`);
-    } catch (e) { wrong(`${s.about}: ${e.message}`); }
-    try { await s.after?.(pg); } catch (e) { wrong(`leaving ${s.id}: ${e.message}`); }
+    } catch (e) { if (lost()) return n; wrong(`${s.about}: ${e.message}`); }
+    try { await s.after?.(pg); } catch (e) { if (lost()) return n; wrong(`leaving ${s.id}: ${e.message}`); }
   }
-  await pg.close();
+  return null;
 }
 
-if (Number(arg.pages ?? 2) > 1) await Promise.all([round(0), round(1)]); else { await round(0); await round(1); }
-await browser.close(); server?.close();
+// two pages side by side want about 10 GB
+const side = Number(arg.pages ?? (totalmem() > 12e9 ? 2 : 1));
+if (side > 1) await Promise.all([round(0), round(1)]); else { await round(0); await round(1); }
+server?.close();
 report.scenes.sort((a, b) => SCENES.findIndex((s) => s.id === a.id) - SCENES.findIndex((s) => s.id === b.id));
 await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
 console.log(`\n${report.scenes.length} pictures in ${out}, ${report.problems.length} problem${report.problems.length === 1 ? '' : 's'}, ${((Date.now() - began) / 1000).toFixed(0)} s`);

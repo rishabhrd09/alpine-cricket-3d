@@ -46,6 +46,7 @@ export function createWeather(ctx: WorldContext): Weather {
   const haze = new THREE.Color(), over = new THREE.Color(), glow = new THREE.Color(), size = new THREE.Vector2();
   const grade: Grade = { exposure: 1, contrast: 1, saturation: 1, tint: [1, 1, 1], lift: [0, 0, 0], vignette: 0, bloom: 0 };
 
+  /** the share of cloud the light from all round was last made for */ let lit = 0;
   /** Bends the light that is on by `k` of the present weather. */
   const apply = (): void => {
     const L = LOOKS[atmosphere.current], t = TURNS[kind === 'fair' ? 'haze' : kind], k = kind === 'fair' ? 0 : now, lamps = L.flood > 0, sun = engine.shadows.lights[0];
@@ -64,7 +65,10 @@ export function createWeather(ctx: WorldContext): Weather {
     ATMO[26] = kind === 'snow' ? k : 0;
     atmosphere.sky.setVeil(over.copy(haze).multiplyScalar(lamps ? 0.8 : 1.04), k * t.veil);
     if (!lamps) sun.intensity = L.sun[1] * lerp(1, t.sun, k);
-    engine.scene.environmentIntensity = L.ambient * lerp(1, t.ambient, k);
+    // under cloud it is grey light that comes from above, not blue: made anew a few times while the weather turns
+    const cloud = k * t.veil;
+    if (Math.abs(cloud - lit) > 0.2 || ((now === aim || now === 0) && Math.abs(cloud - lit) > 0.004)) { lit = cloud; atmosphere.relight(cloud); }
+    engine.scene.environmentIntensity = L.ambient * lerp(1, t.ambient * (lamps ? 1.25 : 1), k);
     Object.assign(grade, L.grade);
     grade.exposure *= lerp(1, lamps ? 1.04 : t.exposure, k); grade.saturation *= lerp(1, t.saturation, k); grade.contrast *= lerp(1, t.contrast, k);
     if (lamps) grade.bloom *= 1 + 0.5 * k;                 // every lamp wears a halo in the wet
@@ -76,7 +80,7 @@ export function createWeather(ctx: WorldContext): Weather {
     if (film) film.wet.amount = Math.min(1, wet * 1.5);
     if (mist) { mist.amount = Math.max(k * t.mist, L.fog.mist ?? 0); const own = k * t.mist >= (L.fog.mist ?? 0); mist.base = own ? t.base : 4; mist.top = own ? t.top : 70; mist.cover = own ? t.cover : 0.5; }
   };
-  atmosphere.onChange(() => { if (!gone) apply(); });
+  atmosphere.onChange(() => { lit = 0; if (!gone) apply(); });
   apply();
 
   return {
