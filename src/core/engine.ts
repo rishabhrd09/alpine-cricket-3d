@@ -51,18 +51,17 @@ export class Engine implements RendererBackend {
   readonly post: PostChain;
   /** Adaptive resolution: the governor lowers this when frames run long. */
   scale = 1;
-  adaptive = true;
+  /** off while a script takes pictures: it sets the pace itself, and would look like a slow machine */ adaptive = true;
   private width = 1;
   private height = 1;
   private frameAvg = 16;
   private sinceChange = 0;
   private readonly before: ((dt: number) => void)[] = [];
 
-  /** @param keep holds on to the last picture, so that a script can photograph it whenever it likes */
-  constructor(canvas: HTMLCanvasElement, quality: QualityPreset, keep = false) {
+  constructor(canvas: HTMLCanvasElement, quality: QualityPreset) {
     this.canvas = canvas;
     this.quality = quality;
-    const r = new THREE.WebGLRenderer({ canvas, antialias: !quality.film, powerPreference: 'high-performance', stencil: false, alpha: false, preserveDrawingBuffer: keep });
+    const r = new THREE.WebGLRenderer({ canvas, antialias: !quality.film, powerPreference: 'high-performance', stencil: false, alpha: false });
     this.renderer = r;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true;
@@ -100,13 +99,14 @@ export class Engine implements RendererBackend {
   get size(): { width: number; height: number } { return { width: this.width, height: this.height }; }
 
   render(dt: number): void {
+    // first of all: a canvas that changes size loses what is drawn on it
+    this.govern(dt);
     this.renderer.info.reset();
     atmo.setTime(atmo.time + dt);
     this.shadows.update();
     this.camera.updateMatrixWorld();
     for (const fn of this.before) fn(dt);
     this.post.render(dt);
-    this.govern(dt);
   }
 
   /** Holds the frame rate by trading resolution, slowly enough never to be noticed as a jump. */
