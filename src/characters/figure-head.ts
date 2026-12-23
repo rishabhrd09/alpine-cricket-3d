@@ -1,79 +1,78 @@
-// Gives every cricketer a face of their own: shape targets mixed by the seed, and the same movement for whatever sits on
-// the skin (lashes, eyes, hair).
+// Builds one person's head from the shared mesh: shape, eyes, and a small texture of how each vertex moves with the face.
+import * as THREE from 'three';
 import type { Part } from './figure-assets.ts';
-import type { FigureSpec } from './figure.ts';
+import { MOODS } from './figure-people.ts';
+import type { Cast, Identity } from './figure-people.ts';
 
-export interface HeadShape { position: Float32Array; normal: Float32Array; /** how far each vertex moved from the base face */ move: Float32Array }
-
-/** Per part: which vertices share a place (texture seams split them), and the base mesh's own facet normals. */
-const seams = new WeakMap<Part, { id: Uint32Array; count: number; base: Float32Array }>();
-
-function facets(p: Part, at: Float32Array, id: Uint32Array, count: number): Float32Array {
-  const s = new Float32Array(count * 3), ix = p.lods[0];
-  for (let t = 0; t < ix.length; t += 3) {
-    const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, ux = at[b] - at[a], uy = at[b + 1] - at[a + 1], uz = at[b + 2] - at[a + 2], vx = at[c] - at[a], vy = at[c + 1] - at[a + 1], vz = at[c + 2] - at[a + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (let k = 0; k < 3; k++) { const q = id[ix[t + k]] * 3; s[q] += x; s[q + 1] += y; s[q + 2] += z; }
-  }
-  for (let i = 0; i < count; i++) { const l = Math.hypot(s[i * 3], s[i * 3 + 1], s[i * 3 + 2]) || 1; s[i * 3] /= l; s[i * 3 + 1] /= l; s[i * 3 + 2] /= l; }
-  return s;
+export interface Head {
+  position: Float32Array; normal: Float32Array;
+  /** how far each vertex is from the shared head: hair, lashes and teeth go with it */ move: Float32Array;
+  /** centre and radius of the left, then the right eyeball */ eyes: [THREE.Vector4, THREE.Vector4];
 }
-function welded(p: Part): { id: Uint32Array; count: number; base: Float32Array } {
+
+/** Vertices that share a place; texture seams split them. */
+const seams = new WeakMap<Part, { id: Uint32Array; count: number }>();
+function welded(p: Part): { id: Uint32Array; count: number } {
   let w = seams.get(p);
   if (w) return w;
   const map = new Map<string, number>(), id = new Uint32Array(p.count), q = p.position;
   for (let i = 0; i < p.count; i++) { const k = `${Math.round(q[i * 3] * 3e4)},${Math.round(q[i * 3 + 1] * 3e4)},${Math.round(q[i * 3 + 2] * 3e4)}`; let v = map.get(k); if (v === undefined) map.set(k, (v = map.size)); id[i] = v; }
-  w = { id, count: map.size, base: facets(p, q, id, map.size) };
-  seams.set(p, w);
+  seams.set(p, (w = { id, count: map.size }));
   return w;
 }
-
-/** How much of each shape target a person has. */
-function features(spec: FigureSpec, age: number, rnd: () => number): Record<string, number> {
-  const pick = (): number => rnd() * rnd() * 1.6, f = spec.female ?? false, broad = spec.build;
-  const w: Record<string, number> = {
-    cheekFull: 0.10 + broad * 0.22 + (rnd() - 0.5) * 0.16, cheekBones: pick() * 0.55, chinShort: 0.12 + rnd() * 0.35, smile: 0.12 + rnd() * 0.22, lipsFull: f ? 0.2 + rnd() * 0.25 : 0.04 + rnd() * 0.22, mouthBack: 0.55,
-    headRound: pick() * 0.35, headOval: 0.12 + pick() * 0.4, headFat: broad * broad * 0.38, eyesBig: f ? 0.2 + rnd() * 0.2 : rnd() * 0.14, eyesIn: (rnd() - 0.5) * 0.3, old: age * (0.4 + rnd() * 0.25), female: f ? 0.92 : 0,
-  };
-  if (rnd() < 0.5) w.chinWide = pick() * 0.55; else w.chinNarrow = f ? 0.35 + pick() * 0.3 : 0.08 + pick() * 0.3;
-  if (rnd() < 0.5) w.noseWide = pick() * 0.6 + (spec.skin > 3.4 ? 0.25 : 0); else w.noseNarrow = pick() * 0.5;
-  if (rnd() < 0.3) w.noseSmall = rnd() * 0.4;
-  if (broad < 0.35) w.cheekThin = (0.35 - broad) * 0.9;
-  return w;
-}
-
-export function shapeHead(p: Part, spec: FigureSpec, age: number, rnd: () => number): HeadShape {
-  const n = p.count, move = new Float32Array(n * 3), w = features(spec, age, rnd);
-  for (const [name, k] of Object.entries(w)) {
-    const m = p.morphs.get(name);
-    if (!m || Math.abs(k) < 1e-3) continue;
-    const s = m.scale * k, d = m.delta;
-    for (let i = 0; i < d.length; i++) move[i] += d[i] * s;
+function facets(p: Part, at: Float32Array, out: Float32Array): void {
+  const { id } = welded(p), ix = p.lods[0];
+  out.fill(0);
+  for (let t = 0; t < ix.length; t += 3) {
+    const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, ux = at[b] - at[a], uy = at[b + 1] - at[a + 1], uz = at[b + 2] - at[a + 2], vx = at[c] - at[a], vy = at[c + 1] - at[a + 1], vz = at[c + 2] - at[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (let k = 0; k < 3; k++) { const q = id[ix[t + k]] * 3; out[q] += x; out[q + 1] += y; out[q + 2] += z; }
   }
+  for (let i = 0; i < out.length; i += 3) { const l = Math.hypot(out[i], out[i + 1], out[i + 2]) || 1; out[i] /= l; out[i + 1] /= l; out[i + 2] /= l; }
+}
+
+export function shapeHead(cast: Cast, who: Identity, rnd: () => number): Head {
+  const base = cast.head, n = base.count, a = cast.part(who.main.id), b = who.other ? cast.part(who.other.id) : null, k = b ? who.share : 0;
+  const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), move = new Float32Array(n * 3);
   // no face is symmetrical: a hair's breadth of difference between the sides
-  const tilt = (rnd() - 0.5) * 0.0022, wide = 1 + (rnd() - 0.5) * 0.05, tall = 1 + (rnd() - 0.5) * 0.045, position = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const x = p.position[i * 3], y = p.position[i * 3 + 1], k = Math.min(1, Math.max(0, (y - 1.5) / 0.05));
-    move[i * 3] += x * (wide - 1) * k; move[i * 3 + 1] += ((y - 1.667) * (tall - 1) + tilt * (x / 0.07)) * k;
-    for (let c = 0; c < 3; c++) position[i * 3 + c] = p.position[i * 3 + c] + move[i * 3 + c];
+  const tilt = (rnd() - 0.5) * 0.0018, turn = (rnd() - 0.5) * 0.0016;
+  for (let i = 0; i < n * 3; i += 3) {
+    for (let c = 0; c < 3; c++) { position[i + c] = b ? a.position[i + c] * (1 - k) + b.position[i + c] * k : a.position[i + c]; normal[i + c] = b ? a.normal[i + c] * (1 - k) + b.normal[i + c] * k : a.normal[i + c]; }
+    const w = Math.min(1, Math.max(0, (1.655 - position[i + 1]) / 0.04)) * Math.min(1, Math.max(0, (position[i + 1] - 1.52) / 0.03)) * Math.min(1, Math.max(0, (-0.06 - position[i + 2]) / 0.05));
+    position[i] += turn * w; position[i + 1] += tilt * (position[i] / 0.04) * w;
+    for (let c = 0; c < 3; c++) move[i + c] = position[i + c] - base.position[i + c];
   }
-  const s = welded(p), now = facets(p, position, s.id, s.count), normal = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const q = s.id[i] * 3, x = p.normal[i * 3] + now[q] - s.base[q], y = p.normal[i * 3 + 1] + now[q + 1] - s.base[q + 1], z = p.normal[i * 3 + 2] + now[q + 2] - s.base[q + 2], l = Math.hypot(x, y, z) || 1;
-    normal[i * 3] = x / l; normal[i * 3 + 1] = y / l; normal[i * 3 + 2] = z / l;
-  }
-  return { position, normal, move };
+  const e = a.extra.eyes, f = b?.extra.eyes, eye = (o: number): THREE.Vector4 => { const q = [0, 1, 2, 3].map((c) => (f ? e[o + c] * (1 - k) + f[o + c] * k : e[o + c])); return new THREE.Vector4(q[0], q[1], q[2], q[3] * 0.93); };
+  return { position, normal, move, eyes: [eye(0), eye(4)] };
 }
 
-/** Moves hair and lashes with the skin they grow from. */
-export function follow(p: Part, h: HeadShape): Float32Array {
+export const MOVES_WIDTH = 256;
+/** For every mood, how each vertex and its normal move at full strength: rows of half floats read by vertex number. */
+export function faceMoves(cast: Cast, who: Identity, head: Head): THREE.DataTexture {
+  const base = cast.head, n = base.count, a = cast.part(who.main.id), b = who.other ? cast.part(who.other.id) : null, { id, count } = welded(base);
+  const rows = Math.ceil((n * MOODS.length * 2) / MOVES_WIDTH), data = new Uint16Array(MOVES_WIDTH * rows * 4), at = new Float32Array(n * 3), rest = new Float32Array(count * 3), now = new Float32Array(count * 3), half = THREE.DataUtils.toHalfFloat;
+  facets(base, head.position, rest);
+  MOODS.forEach((name, m) => {
+    const p = a.morphs.get(name)!, q = b?.morphs.get(name), kp = p.scale * (q ? 1 - who.share : 1), kq = q ? q.scale * who.share : 0, o = m * 2 * n * 4;
+    for (let i = 0; i < n * 3; i++) at[i] = p.delta[i] * kp + (q ? q.delta[i] * kq : 0);
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = at[i * 3 + c]; if (v !== 0) data[o + i * 4 + c] = half(v); at[i * 3 + c] = v + head.position[i * 3 + c]; }
+    facets(base, at, now);
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = now[id[i] * 3 + c] - rest[id[i] * 3 + c]; if (Math.abs(v) > 0.004) data[o + (n + i) * 4 + c] = half(v); }
+  });
+  const t = new THREE.DataTexture(data, MOVES_WIDTH, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.name = 'face-moves'; t.needsUpdate = true;
+  return t;
+}
+
+/** Moves hair, lashes and teeth with the skin they belong to. */
+export function follow(p: Part, h: Head): Float32Array {
   const o = new Float32Array(p.position), k = p.link!;
   for (let i = 0; i < p.count; i++) { const q = k[i] * 3; o[i * 3] += h.move[q]; o[i * 3 + 1] += h.move[q + 1]; o[i * 3 + 2] += h.move[q + 2]; }
   return o;
 }
-/** Each eyeball moves as a whole, half way between its lids. */
-export function followEyes(p: Part, h: HeadShape): Float32Array {
-  const o = new Float32Array(p.position), k = p.link!;
-  for (let i = 0; i < p.count; i++) { const s = o[i * 3] < 0 ? 0 : 1, a = k[s] * 3, b = k[s + 2] * 3; for (let c = 0; c < 3; c++) o[i * 3 + c] += (h.move[a + c] + h.move[b + c]) * 0.5; }
+/** One of the two eyeballs, from the unit eye. */
+export function placeEye(p: Part, at: THREE.Vector4): Float32Array {
+  const o = new Float32Array(p.count * 3), c = [at.x, at.y, at.z];
+  for (let i = 0; i < o.length; i++) o[i] = p.position[i] * at.w + c[i % 3];
   return o;
 }

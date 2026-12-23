@@ -1,0 +1,161 @@
+// What keeps a figure from being a statue: eyes that blink, dart and follow the ball, faces that change, a chest that
+// rises, and cloth that knows how fast its wearer and the air are moving. It only writes a handful of numbers per frame;
+// the vertex shader (figure-material.ts) does the rest.
+import type * as THREE from 'three';
+import { ATMO } from '../core/shading.ts';
+import type { FigureUniforms } from './figure-material.ts';
+import { MOODS } from './figure-people.ts';
+import type { RigSkeleton } from './figure-rig.ts';
+import { B, type Rig } from './skeleton.ts';
+
+/** What a face can be told to show. */
+export type Mood = 'calm' | 'focus' | 'surprise' | 'smile' | 'joy' | 'effort' | 'dismay';
+
+const BLINK = MOODS.indexOf('blink'), FOCUS = MOODS.indexOf('focus'), SMILE = MOODS.indexOf('smile'), EFFORT = MOODS.indexOf('effort'), HEAD = B.HEAD;
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+const ramp = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** Share of the way to a goal in `dt` when it takes about `time` to get there. */
+const ease = (dt: number, time: number): number => 1 - Math.exp(-dt / time);
+
+export class Life {
+  private readonly u: FigureUniforms;
+  private readonly bones: RigSkeleton;
+  private readonly temper: number;
+  private seed: number;
+  private last = -1;
+  private mood = 0;
+  private strength = 0;
+  private readonly show = new Float32Array(MOODS.length);
+  private blinkAt: number;
+  private blink = 1;
+  private now = 0;
+  private lookAt = false;
+  private readonly target = [0, 0, 0];
+  private dartAt = 0;
+  private readonly dart = [0, 0];
+  private readonly gaze = [0, 0];
+  private breath: number;
+  private tired = 0;
+  private readonly at = new Float32Array(3);
+  private readonly speed = new Float32Array(3);
+  private readonly trail = new Float32Array(3);
+  private readonly limbs = new Float32Array(12);
+  private started = false;
+  /** speed of the busiest limb, m/s */ private hard = 0;
+
+  constructor(uniforms: FigureUniforms, bones: RigSkeleton, seed: number, umpire: boolean) {
+    this.u = uniforms; this.bones = bones; this.seed = (seed * 2654435761) >>> 0;
+    this.temper = 0.20 + 0.20 * this.rnd() + (umpire ? 0.12 : 0);
+    this.blinkAt = this.rnd() * 4; this.breath = this.rnd() * 6;
+  }
+
+  /** The eyes go to this point (pitch frame, like the ball) until told otherwise; without arguments they wander. */
+  watch(x?: number, y?: number, z?: number): void {
+    this.lookAt = x !== undefined;
+    if (x !== undefined) { this.target[0] = x; this.target[1] = y ?? 0; this.target[2] = z ?? 1.6; }
+  }
+  /** The face eases into one mood at a time; 'calm' lets it go. */
+  feel(kind: Mood, amount: number): void {
+    this.mood = kind === 'calm' ? 0 : MOODS.indexOf(kind); this.strength = kind === 'calm' ? 0 : clamp(amount, 0, 1);
+  }
+
+  /** After the skeleton has been posed. `face` is off for figures too far away to have one. */
+  step(rig: Rig, root: THREE.Object3D, face: boolean, given?: number): void {
+    const clock = performance.now() / 1000, dt = given ?? clamp(clock - this.last, 0, 0.1);
+    this.last = clock;
+    if (dt < 1e-4 && this.started) return;
+    this.now += dt;
+    this.move(rig, root, dt);
+    if (face) this.face(root, dt); else this.u.uMood.value.fill(0);
+  }
+
+  private move(rig: Rig, root: THREE.Object3D, dt: number): void {
+    const { at, speed, trail, limbs, bones, u } = this, place = bones.place, a = root.rotation.y, c = Math.cos(a), s = Math.sin(a), step = Math.max(dt, 1 / 240);
+    // the hips in the scene, so that a body moving within its own frame still makes wind
+    const hx = root.position.x + (place[0] * c + place[2] * s) * rig.scale, hy = place[1] * rig.scale, hz = root.position.z + (-place[0] * s + place[2] * c) * rig.scale;
+    let vx = (hx - at[0]) / step, vy = (hy - at[1]) / step, vz = (hz - at[2]) / step;
+    const jumped = !this.started || vx * vx + vy * vy + vz * vz > 220;
+    if (jumped) { vx = vy = vz = 0; speed.fill(0); trail.fill(0); }
+    at[0] = hx; at[1] = hy; at[2] = hz;
+    const k = ease(dt, 0.05), slow = ease(dt, 0.16);
+    speed[0] += (vx - speed[0]) * k; speed[1] += (vy - speed[1]) * k; speed[2] += (vz - speed[2]) * k;
+    for (let i = 0; i < 3; i++) trail[i] += (speed[i] - trail[i]) * slow;
+    const gust = 1 + ATMO[23] * 0.6 * Math.sin(this.now * 0.9 + at[0] * 0.08) * Math.sin(this.now * 0.37 + 1), wind = ATMO[22] * 3.6 * gust;
+    const ax = ATMO[20] * wind - speed[0], ay = -speed[1], az = ATMO[21] * wind - speed[2], air = u.uAir.value, fast = Math.hypot(ax, ay, az);
+    // the shader works in the rest pose, whose axes are close enough to those of the figure
+    air.set(ax * c - az * s, ay, ax * s + az * c, (air.w + dt * (5 + fast * 4.2)) % 6283.1853);
+    const lx = clamp((trail[0] - speed[0]) * 0.012, -0.045, 0.045), ly = clamp((trail[1] - speed[1]) * 0.012, -0.04, 0.04), lz = clamp((trail[2] - speed[2]) * 0.012, -0.045, 0.045);
+    u.uLag.value.set(lx * c - lz * s, ly, lx * s + lz * c);
+    // how fast each limb swings about the hips: forearms for the sleeves, shins for the trouser legs
+    const limb = u.uLimb.value; let most = 0;
+    for (let i = 0; i < 4; i++) {
+      const b = LIMBS[i] * 3, x = place[b] - place[0], y = place[b + 1] - place[1], z = place[b + 2] - place[2], o = i * 3;
+      const v = jumped ? 0 : Math.min(18, Math.hypot(x - limbs[o], y - limbs[o + 1], z - limbs[o + 2]) / step);
+      limbs[o] = x; limbs[o + 1] = y; limbs[o + 2] = z;
+      const w = limb.getComponent(i); limb.setComponent(i, w + (v - w) * k);
+      most = Math.max(most, i < 2 ? w : w * 0.7);
+    }
+    this.hard = most;
+    u.uRaise.value.set(ramp(0.02, 0.2, place[B.FARM_L * 3 + 1] - place[B.UARM_L * 3 + 1]), ramp(0.02, 0.2, place[B.FARM_R * 3 + 1] - place[B.UARM_R * 3 + 1]));
+    this.started = true;
+    // breathing: deeper and faster for a while after running
+    const work = ramp(2.5, 7, Math.hypot(speed[0], speed[2]));
+    this.tired += (work - this.tired) * ease(dt, work > this.tired ? 3 : 14);
+    this.breath += dt * (1.5 + 3.4 * this.tired);
+    const g = u.uGaze.value; g.z = Math.sin(this.breath) * 0.8 + 0.2 * Math.sin(this.breath * 2 - 0.6); g.w = 0.0022 + 0.0060 * this.tired;
+  }
+
+  private face(root: THREE.Object3D, dt: number): void {
+    const { show, u } = this, now = this.now;
+    // the strain of a swing or a delivery stroke shows by itself
+    const strain = 0.75 * ramp(5.5, 11, this.hard), busy = Math.max(this.strength, strain);
+    for (let i = 1; i < show.length; i++) {
+      let goal = i === this.mood ? this.strength : 0;
+      if (i === EFFORT) goal = Math.max(goal, strain, 0.12 * this.tired);
+      else if (i === SMILE && this.mood !== i) goal = this.temper * (1 - busy);
+      else if (i === FOCUS && this.mood !== i) goal = this.lookAt ? 0.08 * (1 - busy) : 0;
+      show[i] += (goal - show[i]) * ease(dt, goal > show[i] ? 0.07 : 0.28);
+    }
+    this.eyes(root, dt);
+    if (now > this.blinkAt) { this.blink = 0; this.blinkAt = now + 1.8 + 4.5 * this.rnd() * (this.lookAt ? 1.4 : 1); }
+    this.blink += dt;
+    // down in a twentieth of a second, up again rather slower
+    const lid = this.blink < 0.055 ? this.blink / 0.055 : Math.max(0, 1 - Math.max(0, this.blink - 0.085) / 0.15);
+    // the upper lid goes with the eye when it looks down
+    show[BLINK] = Math.max(lid * lid * (3 - 2 * lid), clamp(-this.gaze[1] * 0.9, 0, 0.34));
+    u.uMood.value.set(show);
+  }
+
+  private eyes(root: THREE.Object3D, dt: number): void {
+    const { target, gaze, dart, bones } = this, now = this.now;
+    let yaw = 0, pitch = -0.02, held = false;
+    if (this.lookAt) {
+      // scene, then the figure's frame, then the head's
+      const s = root.scale.x, x = (target[0] - root.position.x) / s, y = target[2] / s, z = (-target[1] - root.position.z) / s, a = root.rotation.y, c = Math.cos(a), n = Math.sin(a), h = HEAD * 3;
+      let dx = x * c - z * n - bones.place[h], dy = y - bones.place[h + 1] - 0.09, dz = x * n + z * c - bones.place[h + 2];
+      const t = bones.turn, o = HEAD * 4, qx = -t[o], qy = -t[o + 1], qz = -t[o + 2], qw = t[o + 3];
+      const ux = 2 * (qy * dz - qz * dy), uy = 2 * (qz * dx - qx * dz), uz = 2 * (qx * dy - qy * dx);
+      const rx = dx + qw * ux + qy * uz - qz * uy, ry = dy + qw * uy + qz * ux - qx * uz, rz = dz + qw * uz + qx * uy - qy * ux;
+      dx = rx; dy = ry; dz = rz;
+      const flat = Math.hypot(dx, dz);
+      yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, flat);
+      held = Math.abs(yaw) < 1.1;
+      if (!held) { yaw = 0; pitch = 0; }
+    }
+    if (now > this.dartAt) {
+      // eyes never rest on one spot: small jumps, now and then a glance aside
+      this.dartAt = now + 0.35 + 1.9 * this.rnd();
+      const far = held ? 0.012 : this.rnd() < 0.25 ? 0.30 : 0.07;
+      dart[0] = (this.rnd() - 0.5) * 2 * far; dart[1] = (this.rnd() - 0.5) * far;
+    }
+    yaw = clamp(yaw + dart[0], -0.58, 0.58); pitch = clamp(pitch + dart[1], -0.42, 0.34);
+    const jump = Math.abs(yaw - gaze[0]) + Math.abs(pitch - gaze[1]) > 0.06, k = ease(dt, jump ? 0.022 : 0.035);
+    gaze[0] += (yaw - gaze[0]) * k; gaze[1] += (pitch - gaze[1]) * k;
+    this.u.uGaze.value.x = gaze[0]; this.u.uGaze.value.y = gaze[1];
+  }
+
+  private rnd(): number { this.seed = (this.seed + 0x6d2b79f5) >>> 0; let t = this.seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+}
+
+/** left forearm, right forearm, left shin, right shin */
+const LIMBS = [B.FARM_L, B.FARM_R, B.SHIN_L, B.SHIN_R];

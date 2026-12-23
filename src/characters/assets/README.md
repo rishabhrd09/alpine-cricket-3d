@@ -1,20 +1,25 @@
 # Character assets
 
-Everything here is data the game loads at run time; `figure-assets.ts` reads it. Total about 2.3 MB.
+Everything here is data the game loads at run time; `figure-assets.ts` and `figure-people.ts` read it. Total about 5.1 MB.
 
 | File | What it holds |
 | --- | --- |
-| `figures.bin` | Deflated pack of all meshes: header (JSON), then quantised vertices, skin weights, shape targets and three levels of detail per part |
+| `figures.bin` | Deflated pack of clothes, kit, hands and boots: header (JSON), then quantised vertices, skin weights and three levels of detail per part |
+| `people.bin` | The same kind of pack for heads: one shared head mesh, the shape and the seven facial movements of sixteen people, eyes, lashes, teeth, hair |
+| `face-<id>.webp` | One skin per person, in full colour. The alpha channel is where the brows are not |
 | `cloth-*.webp` | Fold maps, one per garment. Four grey pictures one above the other: normal x, normal y, openness, distance to the nearest seam or hem (4 cm full scale) |
-| `skin-*.webp` | Face skins relative to their own median tone, stored as the square root of the ratio over 2.25 |
-| `face.webp` | Masks over the same area as the skins: brows, beard, lips |
-| `eyes.webp` | Five irises side by side |
-| `hair.webp` | Hair cards: red is coverage, green is the light on the strands |
+| `fine.webp` | Tiles over 24 mm of skin, one above the other: stubble, longer hairs, pores, clumps. Hairs are coded by rank, so any density is one comparison |
+| `facemask.webp` | Masks over the face, one above the other: beard, moustache, lips, sun cream |
+| `scalp.webp` | Over the head's chart: density of hair with its broken edge, and the height a clipper fade follows |
+| `strands.webp` | Hair cards: coverage, light on the strand, strand number. The lower right quarter holds the lashes |
+| `iris.webp` | Eight irises |
 
 ## Where it comes from
 
-- Head, hands, arms, eyes, lashes, hair cards, boots, face shape targets, and the skin, eye and hair pictures are made from
-  MakeHuman / MPFB community assets, released under CC0 1.0 (public domain). They have been cut, re-proportioned, simplified and re-encoded.
+- Heads, facial movements, teeth, eyes, lashes, hands, arms, boots, and the skin, brow, lash and iris pictures are made from
+  MakeHuman assets (the target library and the system asset pack), released under CC0 1.0 (public domain). They have been mixed,
+  re-proportioned, simplified, graded and re-encoded. Nobody in the cast is a real person.
+- Hair (cards, strands, fur layers), stubble, pores and all masks were generated for this game.
 - Garments, pads, gloves, helmet, grille, caps, hat, collar and glasses were modelled for this game: the clothes were draped by a cloth
   simulation over the same body, the kit was built from solid shapes. No outside material is used in them.
 - Names, crest and labels are invented and drawn by the game itself.

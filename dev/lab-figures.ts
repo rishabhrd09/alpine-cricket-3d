@@ -1,10 +1,12 @@
 // The cricketers in the poses the game puts them in.
 //   ?s=figures&set=line            batter, bowler, fielder, keeper, umpire side by side
 //   ?s=figures&set=faces           a row of heads
+//   ?s=figures&set=cast&who=m01,u02   members of the cast by name, all of them by default
 //   ?s=figures&set=guard|drive|bowl|crouch|squat|finger|stand   one figure
 //   ?s=figures&set=strip&a=dive,throw&times=0.2,0.5   fielding actions; a=bowl:pace or a=umpire signals (signal:six)
 //   ?s=figures&set=api             makes one of everything, calls every method, disposes it, reports
 //   ?s=figures&set=equipment&show=all|bat|ball|wicket|helmet   the same as ?s=equipment
+//   on any of them: mood=smile|joy|effort|focus|surprise|dismay, amount=0..1, watch=x,y,z, settle=frames before the picture
 //   further: kit=whites|gold|navy, lod=0..2, skin=0..5, build=0..1, seed=n, female, gear=cap|helmet|hat|none, sleeves=long, jumper, shades, beard=0..1, hair=name, hide, grime=0..1, yaw=deg
 import * as THREE from 'three';
 import type { LabContext } from './lab.ts';
@@ -14,8 +16,9 @@ import { ballInHand, bowlingPose, planAction } from '../src/characters/bowling-a
 import { createBat, createBallMesh, createHelmetView, createStumpSet } from '../src/characters/equipment.ts';
 import { movingPose } from '../src/characters/fielding-anim.ts';
 import type { Action, Mover, Signal } from '../src/characters/fielding-anim.ts';
+import { CAST } from '../src/characters/figure-people.ts';
 import { loadFigures } from '../src/characters/figure.ts';
-import type { Figure, FigureSpec, Kit } from '../src/characters/figure.ts';
+import type { Figure, FigureSpec, Kit, Mood } from '../src/characters/figure.ts';
 import { B, aimArm, fistAt, makeBodyPose, makeRig, orientHand, reachArm, setFoot, solveRig } from '../src/characters/skeleton.ts';
 import type { BodyPose, Rig } from '../src/characters/skeleton.ts';
 import { makePose } from '../src/physics/cricket-ball.ts';
@@ -124,6 +127,8 @@ const spec = (o: Partial<FigureSpec> & Pick<FigureSpec, 'seed' | 'role' | 'kit' 
 
 export default async function (ctx: LabContext): Promise<void | ((dt: number, t: number) => void)> {
   if (ctx.params.get('set') === 'equipment') return (await import('./lab-equipment.ts')).default(ctx);
+  // a clear sky: without the weather running, nobody else says so
+  ctx.atmosphere.sky.setVeil(new THREE.Color(), 0); ctx.atmosphere.set(ctx.tod);
   const q = ctx.params, scene = ctx.engine.scene, t0 = performance.now(), factory = await loadFigures(ctx.engine.quality, ctx.engine.renderer), t1 = performance.now();
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#6d8f45', roughness: 1 }));
   ground.receiveShadow = true;
@@ -132,7 +137,12 @@ export default async function (ctx: LabContext): Promise<void | ((dt: number, t:
   let tris = 0;
   const put = (s: FigureSpec, p: Posed, x = 0, z = 0, turn = 0): Figure => {
     const f = factory.create(s), holder = new THREE.Group();
-    f.apply(p.rig); f.setDetail(lod); f.setGrime(num('grime', 0)); f.setHeadHidden(q.has('hide'));
+    f.setDetail(lod);
+    // long enough for the face to settle and the cloth to feel the wind; `watch=x,y,z` in the pitch frame
+    if (q.has('mood')) f.setMood(q.get('mood') as Mood, num('amount', 1));
+    if (q.has('watch')) { const [a, b, c] = q.get('watch')!.split(',').map(Number); f.watch(a, b, c); }
+    for (let i = 0; i < num('settle', 30); i++) f.apply(p.rig, 1 / 60);
+    f.setGrime(num('grime', 0)); f.setHeadHidden(q.has('hide'));
     holder.add(f.root);
     if (p.bat) { const b = createBat({ seed: s.seed, sticker: '#c8202c' }); poseObject(b, p.bat); holder.add(b); }
     if (p.ball) { const b = createBallMesh(); b.object.position.set(p.ball[0], p.ball[2], -p.ball[1]); holder.add(b.object); }
@@ -143,7 +153,7 @@ export default async function (ctx: LabContext): Promise<void | ((dt: number, t:
   };
   const from = (role: FigureSpec['role'], gear: FigureSpec['headgear'], seed: number, o: Partial<FigureSpec> = {}): FigureSpec => spec({
     seed: num('seed', seed), role, kit: role === 'umpire' ? KITS.umpire : kit, headgear: (q.get('gear') as FigureSpec['headgear']) ?? gear, skin: num('skin', o.skin ?? 2), build: num('build', o.build ?? 0.4), female: q.has('female') || o.female, sleeves: (q.get('sleeves') as 'long' | 'short') ?? o.sleeves, jumper: q.has('jumper') || o.jumper,
-    shades: q.has('shades') || o.shades, beard: num('beard', o.beard ?? 0), hair: q.get('hair') ?? o.hair, hairColor: q.get('haircolor') ?? o.hairColor, number: o.number ?? 7, name: o.name ?? 'MITCHELL',
+    shades: q.has('shades') || o.shades, beard: num('beard', o.beard ?? 0), person: q.get('person') ?? undefined, hair: q.get('hair') ?? o.hair, hairColor: q.get('haircolor') ?? o.hairColor, number: o.number ?? 7, name: o.name ?? 'MITCHELL',
   });
   const set = q.get('set') ?? 'line', turn = (num('yaw', 0) * Math.PI) / 180;
   if (set === 'line') {
@@ -155,6 +165,9 @@ export default async function (ctx: LabContext): Promise<void | ((dt: number, t:
   } else if (set === 'faces') {
     const n = num('n', 7), P = POSES.stand();
     for (let i = 0; i < n; i++) put(spec({ seed: num('seed', 20) + i, role: 'fielder', kit, headgear: (q.get('gear') as FigureSpec['headgear']) ?? 'none', skin: q.has('skin') ? num('skin', 2) : (i * 5) / Math.max(1, n - 1), build: (i * 0.37) % 1, female: q.has('female'), beard: q.has('beard') ? num('beard', 0) : i % 3 === 0 ? 0.8 : 0, hair: q.get('hair') ?? undefined, shades: q.has('shades') }), P, 0, (i - (n - 1) / 2) * num('gap', 0.42), turn);
+  } else if (set === 'cast') {
+    const list = (q.get('who') ?? CAST.map((c) => c.id).join(',')).split(','), P = POSES.stand(), beards: Record<string, number> = { m02: 0.35, m05: 0.6, m06: 0.2, m07: 0.85, m08: 0.3, m10: 0.65, u03: 0.5 };
+    list.forEach((id, i) => { const c = CAST.find((k) => k.id === id)!; put(spec({ seed: num('seed', 300) + i, person: id, role: c.umpire ? 'umpire' : 'fielder', kit: c.umpire ? KITS.umpire : kit, headgear: (q.get('gear') as FigureSpec['headgear']) ?? 'none', skin: c.tone, build: 0.5, female: c.female, hair: q.get('hair') ?? c.cuts[0], hairColor: c.hair, beard: num('beard', beards[id] ?? 0), shades: q.has('shades') }), P, 0, (i - (list.length - 1) / 2) * num('gap', 0.42), turn); });
   } else if (set === 'squad') {
     const names = ['stand', 'walk', 'hands', 'crouch'], t2 = performance.now();
     for (let i = 0; i < 15; i++) put(spec({ seed: 40 + i, role: i === 0 ? 'keeper' : 'fielder', kit, headgear: i % 3 === 0 ? 'cap' : i % 3 === 1 ? 'hat' : 'none', skin: (i * 1.7) % 5, build: (i * 0.31) % 1 }), POSES[names[i % 4]](), (i % 5) * 1.4 - 2.8, Math.floor(i / 5) * 1.8 - 1.8, turn);
@@ -197,5 +210,6 @@ export default async function (ctx: LabContext): Promise<void | ((dt: number, t:
       return () => { cam.position.copy(eye); cam.lookAt(18, num('look', 0.9), 0); cam.updateMatrixWorld(); };
     }
   }
+  await factory.ready();
   if (q.has('log')) console.warn(`figures: assets ${(t1 - t0).toFixed(0)} ms, built ${(performance.now() - t1).toFixed(0)} ms, triangles ${tris}, bones ${B.HEAD}`);
 }

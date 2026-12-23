@@ -1,10 +1,11 @@
-// Reads the packed people: meshes with levels of detail and shape targets, and the photographed skins and eyes.
+// Reads the packed clothes and equipment, their fold maps, and the pictures every head shares.
 //
 // The pack is one deflated file: a length, a JSON directory, then byte streams (delta coded, low and high bytes apart,
 // because that is what deflate squeezes best). Everything here is shared by all figures and never modified.
 import * as THREE from 'three';
 import { unzlibSync } from 'fflate';
 import type { QualityPreset } from '../core/quality.ts';
+import { Cast } from './figure-people.ts';
 
 export interface Part {
   name: string;
@@ -20,7 +21,7 @@ export interface Part {
   /** triangle lists into the same vertices, finest first */
   lods: Uint16Array[];
   morphs: Map<string, { scale: number; delta: Int16Array }>;
-  /** for things that ride on the head: the head vertex each of these follows when a face changes shape */
+  /** for things that ride on the head: the head vertex each of these goes with */
   link: Uint16Array | null;
   extra: Record<string, number[]>;
 }
@@ -124,50 +125,53 @@ async function loadFolds(size: number, anisotropy: number): Promise<THREE.DataAr
   await Promise.all(FOLD_FILES.map((u, i) => readPlanes(u, size, size, 4, data, layer * i, 4)));
   return finish(new THREE.DataArrayTexture(data, size, size, FOLD_FILES.length), 'cloth-folds', anisotropy);
 }
-/** Where brows, beard and lips are, over the same box as the skin photographs. */
-async function loadFace(w: number, h: number, anisotropy: number): Promise<THREE.DataTexture> {
-  const data = new Uint8Array(w * h * 4);
-  await readPlanes(new URL('./assets/face.webp', import.meta.url), w, h, 3, data, 0, 4);
-  return finish(new THREE.DataTexture(data, w, h), 'face-masks', anisotropy);
+/** Several grey planes stored under one another in one picture, as the channels of a texture. */
+async function loadPlanes(url: URL, name: string, w: number, h: number, planes: number, anisotropy: number, repeat = false): Promise<THREE.DataTexture> {
+  const data = new Uint8Array(w * h * 4).fill(255);
+  await readPlanes(url, w, h, planes, data, 0, 4);
+  const t = finish(new THREE.DataTexture(data, w, h), name, anisotropy);
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+/** Pictures shared by every head, all without colour of their own except the irises. */
+export interface FaceMaps {
+  /** tiles over 24 mm of skin: stubble, longer hairs, pores, clumps */ fine: THREE.DataTexture;
+  /** hair cards: coverage, light on the strand, strand number */ strands: THREE.DataTexture;
+  iris: THREE.Texture;
+  /** over the face box: beard, moustache, lips, sun cream */ mask: THREE.DataTexture;
+  /** over the head's whole chart: density of hair, height above its edge */ scalp: THREE.DataTexture;
+}
+async function loadFaceMaps(low: boolean, a: number): Promise<FaceMaps> {
+  const [fine, strands, iris, mask, scalp] = await Promise.all([
+    loadPlanes(new URL('./assets/fine.webp', import.meta.url), 'skin-fine', 512, 512, 4, a, true),
+    loadPlanes(new URL('./assets/strands.webp', import.meta.url), 'strands', low ? 512 : 1024, low ? 512 : 1024, 3, a),
+    loadImage(new URL('./assets/iris.webp', import.meta.url), 'iris', { srgb: true, anisotropy: a }),
+    loadPlanes(new URL('./assets/facemask.webp', import.meta.url), 'face-mask', low ? 256 : 512, low ? 434 : 868, 4, a),
+    loadPlanes(new URL('./assets/scalp.webp', import.meta.url), 'scalp', 512, 928, 2, a),
+  ]);
+  return { fine, strands, iris, mask, scalp };
 }
 
-const SKIN_FILES = {
-  'young-caucasian-male': new URL('./assets/skin-young-pale-m.webp', import.meta.url), 'young-asian-male': new URL('./assets/skin-young-warm-m.webp', import.meta.url),
-  'middleage-caucasian-male': new URL('./assets/skin-middle-pale-m.webp', import.meta.url), 'middleage-asian-male': new URL('./assets/skin-middle-warm-m.webp', import.meta.url),
-  'old-caucasian-male': new URL('./assets/skin-old-pale-m.webp', import.meta.url), 'old-asian-male': new URL('./assets/skin-old-warm-m.webp', import.meta.url),
-  'young-caucasian-female': new URL('./assets/skin-young-pale-f.webp', import.meta.url), 'young-asian-female': new URL('./assets/skin-young-warm-f.webp', import.meta.url),
-} as const;
-export type SkinName = keyof typeof SKIN_FILES;
-
-/** Everything figures share. Skins are fetched together: a side uses most of them, and none is large. */
+/** Everything figures share. */
 export class FigureAssets {
   readonly parts: Map<string, Part>;
-  readonly eyes: THREE.Texture;
-  readonly hair: THREE.Texture;
-  readonly skins: Map<SkinName, THREE.Texture>;
+  /** heads, faces and hair */ readonly cast: Cast;
+  readonly maps: FaceMaps;
   readonly folds: THREE.DataArrayTexture;
-  readonly face: THREE.DataTexture;
   /** side of a name-and-number print, px */ readonly printSize: number;
-  constructor(parts: Map<string, Part>, eyes: THREE.Texture, hair: THREE.Texture, skins: Map<SkinName, THREE.Texture>, folds: THREE.DataArrayTexture, face: THREE.DataTexture, printSize: number) {
-    this.parts = parts; this.eyes = eyes; this.hair = hair; this.skins = skins; this.folds = folds; this.face = face; this.printSize = printSize;
-  }
+  constructor(parts: Map<string, Part>, cast: Cast, maps: FaceMaps, folds: THREE.DataArrayTexture, printSize: number) { this.parts = parts; this.cast = cast; this.maps = maps; this.folds = folds; this.printSize = printSize; }
   part(name: string): Part {
     const p = this.parts.get(name);
     if (!p) throw new Error(`figure part missing: ${name}`);
     return p;
   }
-  dispose(): void { this.eyes.dispose(); this.hair.dispose(); this.folds.dispose(); this.face.dispose(); for (const t of this.skins.values()) t.dispose(); }
+  dispose(): void { this.cast.dispose(); this.folds.dispose(); for (const t of Object.values(this.maps) as THREE.Texture[]) t.dispose(); }
 }
 
 export async function loadFigureAssets(q: QualityPreset): Promise<FigureAssets> {
   const pack = fetch(new URL('./assets/figures.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(`figures: ${r.status}`); return readPack(new Uint8Array(await r.arrayBuffer())); });
-  const a = q.anisotropy, names = Object.keys(SKIN_FILES) as SkinName[];
-  const fold = q.name === 'ultra' ? 896 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 384;
-  const [parts, folds, face, eyes, hair, ...skins] = await Promise.all([
-    pack, loadFolds(fold, a), loadFace(256, 434, a),
-    loadImage(new URL('./assets/eyes.webp', import.meta.url), 'eyes', { srgb: true, anisotropy: a }),
-    loadImage(new URL('./assets/hair.webp', import.meta.url), 'hair-cards', { anisotropy: a }),
-    ...names.map((n) => loadImage(SKIN_FILES[n], n, { anisotropy: a })),
-  ]);
-  return new FigureAssets(parts, eyes, hair, new Map(names.map((n, i) => [n, skins[i]])), folds, face, q.name === 'low' ? 256 : 512);
+  const a = q.anisotropy, low = q.name === 'low';
+  const fold = q.name === 'ultra' ? 896 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 384, face = q.name === 'ultra' ? 1024 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 320;
+  const [parts, cast, maps, folds] = await Promise.all([pack, Cast.load(face, a), loadFaceMaps(low, a), loadFolds(fold, a)]);
+  return new FigureAssets(parts, cast, maps, folds, low ? 256 : 512);
 }
