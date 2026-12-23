@@ -27,3 +27,12 @@ export interface WorldModule {
   places?: PointOfInterest[];
   dispose(): void;
 }
+
+/** The people watching. */
+export interface CrowdModule extends WorldModule {
+  /** how many there are */ count: number;
+  /** A mood that passes by itself: hands together, up on their feet, or hands to the head. `level` is the share who join in. */
+  react(kind: 'clap' | 'cheer' | 'gasp', level: number): void;
+  /** The point heads turn to, in the scene. Cheap: call it every frame. */
+  watch(x: number, y: number, z: number): void;
+}
