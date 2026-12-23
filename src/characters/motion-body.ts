@@ -314,7 +314,7 @@ export class Motion {
     if (dt > 0) {
       const want = need > this.dip ? Math.min(1.9, (need - this.dip) / dt) : Math.max(-11 * this.dip, (need - this.dip) / dt);
       this.dipV += clamp(want - this.dipV, -55 * dt, 110 * dt); this.dip = Math.max(0, this.dip + this.dipV * dt);
-    } else { this.dip = need; this.dipV = 0; }
+    } else if (this.fresh) { this.dip = need; this.dipV = 0; }
     P.pz -= this.dip;
     for (let i = 0; i < 2; i++) { const F = this.feet[i]; setFoot(P.feet[i], F.x, F.y, F.hd, F.z, F.pitch, F.down && F.over - this.dip < 0.02, F.knee); }
     this.measure(P, k);

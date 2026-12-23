@@ -77,7 +77,8 @@ test('a two-innings match declares nothing by itself, turns round and ends', () 
 test('ends change after every over, and nobody moves when they do', () => {
   const m = make({ format: 't5', humans: [false, false], seed: 9 });
   m.quick = true;
-  const where = (): Map<unknown, [number, number]> => new Map(m.everyone.map((p) => [p, m.spotOnGround(p.x, p.y)]));
+  // whoever faced the ball stands where his feet took him, which may be well down the pitch
+  const where = (): Map<unknown, [number, number]> => new Map(m.everyone.map((p) => { const at = m.atCrease && p === m.facing ? m.body.rig : p; return [p, m.spotOnGround(at.x, at.y)]; }));
   let before = where(), end = m.end, turns = 0;
   while (turns < 3 && m.phase !== 'result') {
     before = where();
@@ -85,7 +86,7 @@ test('ends change after every over, and nobody moves when they do', () => {
     if (m.end !== end) {
       turns++; end = m.end;
       // a batter who has only just come in was not there before
-      for (const [who, [x, y]] of where()) { const b = before.get(who); if (b) assert.ok(Math.hypot(b[0] - x, b[1] - y) < 0.3, 'someone jumped'); }
+      for (const [who, [x, y]] of where()) { const b = before.get(who); if (b) assert.ok(Math.hypot(b[0] - x, b[1] - y) < 0.3, `${(who as { role?: string }).role} ${(who as { act?: string }).act} jumped ${Math.hypot(b[0] - x, b[1] - y).toFixed(2)} m`); }
     }
   }
   assert.equal(turns, 3);

@@ -329,7 +329,7 @@ function dive(): void {
   if (bat) carryBat(go, 0.96, -0.02, -0.12); else palm(main, go * (1 - 0.5 * held), 0.9, 0, 0.1, 0.15, s * 0.35, 0.9);
   // the other hand helps with the ball, or breaks the fall
   arm(off, go, lerp(S[0] + (bat ? 0.3 : 0.46), S[0] + 0.26, land), s * lerp(0.16, 0.27, land), lerp(z + 0.02, 0.06, land), 0, s, lerp(-0.3, 0.35, land), 0.05); palm(off, go * land, 0.9, s * 0.3, -0.05, 0, 0, -1);
-  P.stretch = 0.12 * (1 - land);
+  P.stretch = 0.12 * smooth(0.12, 0.28, t) * (1 - land);
   if (t < 0.3) M.watch(P, m, bat ? m.tx + Math.cos(m.hd) : m.tx, bat ? m.ty + Math.sin(m.hd) : m.ty, m.tz, 20); else look();
 }
 
