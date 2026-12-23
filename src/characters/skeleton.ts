@@ -71,6 +71,7 @@ export interface BodyPose {
   /** 0 the head tilts with the trunk, 1 the eyes are kept level */ level: number;
   /** left, right */ feet: [FootPose, FootPose]; arms: [ArmPose, ArmPose];
   /** how far the body may lean to get both hands to their targets, metres */ stretch: number;
+  /** the hands have to be where they are wanted this very moment, however fast the body must follow: bat on ball */ rush: boolean;
   /** 0 open eyes to 1 closed */ blink: number;
   /** clock of the pose, seconds: solving successive poses into one rig then also gives the speed of every joint; NaN stands alone */ time: number;
   /** the feet carry on from where they last stood on the ground: a blend leaves them alone instead of stepping them across */ own: boolean;
@@ -81,7 +82,7 @@ const arm = (): ArmPose => ({ mode: 0, x: 0, y: 0, z: 0, len: 1, px: 0, py: 0, p
 export function makeBodyPose(): BodyPose {
   return {
     yaw: 0, px: 0, py: 0, pz: 0.96, hipYaw: 0, hipLean: 0, hipBend: 0, chestYaw: 0, chestLean: 0, chestBend: 0, headYaw: 0, headPitch: 0,
-    look: false, lx: 0, ly: 0, lz: 0, gaze: false, gx: 0, gy: 0, gz: 0, level: 0.8, feet: [foot(), foot()], arms: [arm(), arm()], stretch: 0, blink: 0, time: NaN, own: false,
+    look: false, lx: 0, ly: 0, lz: 0, gaze: false, gx: 0, gy: 0, gz: 0, level: 0.8, feet: [foot(), foot()], arms: [arm(), arm()], stretch: 0, rush: false, blink: 0, time: NaN, own: false,
   };
 }
 
@@ -596,7 +597,7 @@ export function solveTrunk(P: BodyPose, r: Rig): Rig {
 const was = new Float32Array(BONE_COUNT * 4);
 /** Solves a pose into a rig. */
 export function solveRig(P: BodyPose, r: Rig): Rig {
-  const dt = P.time - r.time, moving = dt > 1e-5 && dt < 0.12, x0 = r.wp[0], y0 = r.wp[1], z0 = r.wp[2];
+  const dt = P.time - r.time, moving = dt > 1e-5 && dt < 0.12, x0 = r.wp[0], y0 = r.wp[1], z0 = r.wp[2], pace = moving ? Math.hypot(P.px - r.x, P.py - r.y) / dt : 0;
   if (moving) was.set(r.lq);
   // the same moment solved once more keeps the limit it had
   if (moving) r.floor = y0 - SINKS * dt; else if (!(Math.abs(dt) <= 1e-5)) r.floor = -1e9;
@@ -627,14 +628,16 @@ export function solveRig(P: BodyPose, r: Rig): Rig {
       if (m < 0.003) break;
       const f = Math.min(1, (P.stretch - moved) / m);
       hip[0] += sx * f; hip[1] += sy * f; hip[2] += sz * f; moved += m * f;
+      // reaching down ends in a full squat, not on the ground
+      hip[1] = Math.max(hip[1], Math.min(hy, 0.34));
       sink(r, P.feet, hip);
       trunk(r, P);
     }
   }
-  // the body follows a reaching hand, and comes back from it, in its own time
+  // the body follows a reaching hand, and comes back from it, in its own time: slower for someone already running
   const d = r.drawn;
-  if (moving && !P.arms[0].fixed && !P.arms[1].fixed) {
-    const ex = hip[0] - hx - d[0], ey = hip[1] - hy - d[1], ez = hip[2] - hz - d[2], far = Math.hypot(ex, ey, ez), most = (DRAWS * dt) / r.scale;
+  if (moving && !P.rush) {
+    const ex = hip[0] - hx - d[0], ey = hip[1] - hy - d[1], ez = hip[2] - hz - d[2], far = Math.hypot(ex, ey, ez), most = (((P.arms[0].fixed || P.arms[1].fixed ? 1.6 : 1) * DRAWS - 0.3 * clamp(pace - 2, 0, 4)) * dt) / r.scale;
     if (far > most) {
       const f = most / far;
       hip[0] = hx + d[0] + ex * f; hip[1] = hy + d[1] + ey * f; hip[2] = hz + d[2] + ez * f;

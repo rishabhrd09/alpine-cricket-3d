@@ -305,6 +305,9 @@ export class BatterBody {
     if (this.mode === 'stroke' && sw) {
       if (this.stage === 3) return this.easeBat(t, out);
       swingPose(sw, t, out);
+      // the arc was planned about where the shoulders will be at contact; until they get there it comes along with them
+      const w = smooth(sw.tContact - 0.06, sw.tContact - 0.2, t);
+      if (w > 0) { out.p[0] += (this.tx.x - this.body.X) * w; out.p[1] += (this.ty.x - this.body.Y) * this.m * w; out.p[2] += (this.tz.x - this.body.Z) * w * 0.5; }
       if (t < this.blendTo) lerpPose(this.from, out, smooth(this.tMode, this.blendTo, t), out);
       return out;
     }
@@ -383,7 +386,7 @@ export class BatterBody {
     this.sag = Math.max(dt > 0 && dt < 0.1 ? Math.min(need, this.sag + 1.7 * dt) : need, this.sag * Math.exp(-7 * dt)); P.pz -= this.sag;
     this.batAt(t, this.bat);
     gripBat(P, this.bat, this.hand, this.mode === 'stroke' && sw ? smooth(sw.tContact - 0.2, sw.tContact, t) : 0);
-    P.stretch = 0.3;
+    P.stretch = 0.3; P.rush = this.mode === 'raw' || (sw !== null && this.mode === 'stroke' && Math.abs(t - sw.tContact) < 0.12);
     solveRig(P, this.rig);
     // The bat goes where the stroke takes it. If an arm cannot fold or reach that far, the shoulders make room for it.
     // As fast as shoulders move, though: away from the moment of contact a hand may trail the handle for a frame or two.

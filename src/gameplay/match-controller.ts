@@ -967,7 +967,9 @@ export class MatchController implements PlayHost {
 
   private movePeople(s: number): void {
     const b = this.ball, pl = this.play, moving = this.live && !pl?.holder, bowling = this.phase === 'runup' || (this.live && this.runT < (this.action as BowlingAction).run.tEnd && !(this.bowler.v > 0 && this.bowler.hold <= 0 && pl));
-    this.bowling = bowling && this.runT > 0 && !(pl && this.bowler.hold <= 0 && this.runT > (this.action as BowlingAction).run.tRelease + 0.42);
+    // (and once he has broken off his follow-through it is over, whatever holds him up afterwards)
+    this.bowling = bowling && this.runT > 0 && (this.wasBowling || !pl) && !(pl && this.bowler.hold <= 0 && this.runT > (this.action as BowlingAction).run.tRelease + 0.42);
+    this.bowler.led = this.bowling;
     if (this.bowling) { this.bowler.blend(s); const a = this.action as BowlingAction; solveRig(bowlingPose(BP, a, this.runT), this.rigFor(this.bowler)); this.bowler.x = this.rigB.x; this.bowler.y = this.rigB.y; this.bowler.hd = this.bowler.dir = this.rigB.yaw; this.bowler.hold = Math.max(0, this.bowler.hold - s); this.wasBowling = true; }
     else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; if (had) { p.gx = gx; p.gy = gy; } else p.stop(); p.v = 1.5; }
     for (const m of this.men) { if (moving && !m.busy && m.act !== 'take' && m.act !== 'catch') m.watch(b.x, b.y, clamp(b.z, 0.3, 40)); if (m !== this.bowler || !this.bowling) m.step(s); }

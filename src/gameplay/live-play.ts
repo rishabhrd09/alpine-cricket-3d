@@ -117,7 +117,10 @@ export class LivePlay {
     }
     if (plan.catcher && plan.catchAt) this.approach(plan.catcher, plan.catchAt);
     else if (plan.chaser && plan.chaseAt) this.approach(plan.chaser, plan.chaseAt);
-    else if (plan.chaser) { const r = Math.max(0, tr.n - 1); let i = 0; while (i < r && ROPE.k(tr.x[i], tr.y[i]) < 0.985) i++; plan.chaser.do('move', 0.2); plan.chaser.go(tr.x[i], tr.y[i], plan.chaser.top, true); }
+    else if (plan.chaser) { const r = Math.max(0, tr.n - 1); let i = 0; while (i < r && ROPE.k(tr.x[i], tr.y[i]) < 0.985) i++; 
+      // one who has just gone up for it comes down first
+      if (plan.chaser.act !== 'catch' || plan.chaser.t > 0.45) plan.chaser.do('move', 0.2);
+      plan.chaser.go(tr.x[i], tr.y[i], plan.chaser.top, true); }
   }
   private spare(e: End, not: Person): Person | null {
     let best: Person | null = null, d = 26;

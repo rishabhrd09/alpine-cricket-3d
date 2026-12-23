@@ -44,7 +44,7 @@ export class Person implements Mover {
   private readonly next: Rig;
   private readonly from: Rig;
   private fox = 0; private foy = 0;
-  private mix = 1; private mixT = 0.2;
+  private mix = 1; private mixT = 0.2; private elsewhere = false;
 
   constructor(role: Role, player: Player | null, team: number, seed = 0) {
     this.role = role; this.player = player; this.team = team;
@@ -56,17 +56,25 @@ export class Person implements Mover {
     this.rig = makeRig(this.scale); this.next = makeRig(this.scale); this.from = makeRig(this.scale);
   }
 
+  /** his pose is solved elsewhere: the bowler in his action. What he does next begins when that is over */ led = false;
+
   /** Starts an action, easing out of the last pose. */
   do(act: Action, blend = 0.18): void {
-    if (act !== this.act) this.ease(blend);
+    if (act !== this.act && !this.led) this.ease(blend);
     this.act = act; this.t = 0;
   }
   /** Eases from what is on screen now into whatever comes next. */
-  ease(seconds: number): void { copyRig(this.from, this.rig); this.fox = this.rig.x - this.x; this.foy = this.rig.y - this.y; this.mix = 0; this.mixT = Math.max(0.01, seconds); }
+  ease(seconds: number): void {
+    // put down somewhere else: there is nothing to ease out of
+    if (this.elsewhere) { this.mix = 1; return; }
+    copyRig(this.from, this.rig); this.fox = this.rig.x - this.x; this.foy = this.rig.y - this.y; this.mix = 0;
+    // nobody is up off the ground in a moment
+    this.mixT = Math.max(0.01, seconds, (0.8 - this.rig.wp[1]) * 1.5);
+  }
   /** Continues from a pose solved elsewhere: the bowler's action, the batter's stroke. */
   adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; this.ease(seconds); }
 
-  place(x: number, y: number, hd = this.hd): void { this.x = this.gx = x; this.y = this.gy = y; this.hd = this.dir = hd; this.v = 0; this.mix = 1; }
+  place(x: number, y: number, hd = this.hd): void { this.elsewhere = Math.hypot(x - this.x, y - this.y) > 0.35; this.x = this.gx = x; this.y = this.gy = y; this.hd = this.dir = hd; this.v = 0; this.mix = 1; }
   go(x: number, y: number, pace = 1.5, through = false): void { this.gx = x; this.gy = y; this.pace = pace; this.through = through; }
   stop(): void { this.gx = this.x; this.gy = this.y; }
   watch(x: number, y: number, z = 1.4): void { this.lx = x; this.ly = y; this.lz = z; }
@@ -87,13 +95,15 @@ export class Person implements Mover {
   blend(dt: number): void { if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.mixT); }
 
   step(dt: number): void {
-    this.t += dt; this.hold = Math.max(0, this.hold - dt);
+    this.elsewhere = false; this.t += dt; this.hold = Math.max(0, this.hold - dt);
     if (this.t > LASTS[this.act]) this.do('idle', 0.3);
     this.blend(dt);
     const dx = this.gx - this.x, dy = this.gy - this.y, d = Math.hypot(dx, dy), still = STILL.has(this.act);
     // the last steps are taken under control; a man on the ground slides to a stop
     let want = still ? 0 : this.through ? this.pace : Math.min(this.pace, Math.sqrt(2 * 5.2 * Math.max(0, d - 0.02)));
     if (d < 0.04 && !this.through) want = 0;
+    // someone who picks it up off planted feet sets off afterwards
+    if (this.act === 'gather' && this.t < 0.45 && this.v < 1.3) want = Math.min(want, this.v);
     if (d > 0.04 && !still) {
       const w = Math.atan2(dy, dx), off = Math.abs(wrapAngle(w - this.dir));
       if (this.v < 0.8) this.dir = w;
@@ -121,6 +131,7 @@ export class Person implements Mover {
   }
   /** Shows a rig solved elsewhere, easing into it. */
   show(r: Rig): Rig {
+    this.elsewhere = false;
     if (this.mix >= 1) return copyRig(this.rig, r);
     const f = this.from;
     f.x = this.x + this.fox; f.y = this.y + this.foy;

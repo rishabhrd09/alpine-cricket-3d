@@ -36,11 +36,11 @@ interface Foot {
   /** where it is going, relative to the body, and its progress last time */ gx: number; gy: number; u0: number; /** already over its place, only coming down */ set: boolean;
   /** how much too far away it is for the leg */ over: number;
   dur: number; since: number;
-  /** a step an action has asked for, and whether it has landed */ tag: number; done: boolean;
+  /** a step an action has asked for, whether it has landed, and how much of it can be done in a second */ tag: number; done: boolean; quick: number;
 }
 /** Share of a step after which the foot no longer travels over the ground. */
 const ARRIVED = 0.91;
-const mkFoot = (): Foot => ({ x: 0, y: 0, hd: 0, z: 0, pitch: 0, knee: 0, down: true, u: 0, from: 0, rx: 0, ry: 0, z0: 0, h0: 0, p0: 0, k0: 0, gx: 0, gy: 0, u0: -1, set: false, over: 0, dur: 0.3, since: 9, tag: -1, done: false });
+const mkFoot = (): Foot => ({ x: 0, y: 0, hd: 0, z: 0, pitch: 0, knee: 0, down: true, u: 0, from: 0, rx: 0, ry: 0, z0: 0, h0: 0, p0: 0, k0: 0, gx: 0, gy: 0, u0: -1, set: false, over: 0, dur: 0.3, since: 9, tag: -1, done: false, quick: 8 });
 /** where the thigh joins the pelvis: below its middle and to the side */
 const HIP_DROP = -OFFSET[B.THIGH_L * 3 + 1], HIP_OUT = Math.abs(OFFSET[B.THIGH_L * 3]);
 const frac = (x: number): number => x - Math.floor(x);
@@ -182,6 +182,8 @@ export class Motion {
       const la = (L.x - this.x) * cd + (L.y - this.y) * sd, ra = (R.x - this.x) * cd + (R.y - this.y) * sd, i = !L.down ? 0 : !R.down ? 1 : la < ra - 0.02 ? 0 : ra < la - 0.02 ? 1 : m.seed > 0.5 ? 1 : 0, F = this.feet[i];
       this.phase = frac(duty + (F.down ? 0.001 : F.u * (1 - duty)) - i * 0.5);
       if (!F.down) F.from = duty;
+      // and the other one, if that is off the ground as well, comes down in the time it takes
+      const O = this.feet[1 - i]; if (!O.down && O.tag !== -2) { O.tag = -3; this.lift(O); }
     }
     if (this.walking && v < 0.1 && L.down && R.down) this.walking = false;
     if (this.walking) {
@@ -199,8 +201,6 @@ export class Motion {
         const F = this.feet[i], side = i === 0 ? 1 : -1, p = frac(this.phase + i * 0.5), far = Math.hypot(F.x - this.x, F.y - this.y);
         if (F.down && ((p >= duty && p < 0.95) || ((F.over > lerp(0.055, 0.02, run) * k || far > 0.82 * k) && p > 0.1 && (F.x - this.x) * this.lx + (F.y - this.y) * this.ly < 0))) {
           F.from = p; this.lift(F);
-          // held down by something else until late in the stride: no leg swings through in what is left of it
-          if (1 - p < 0.13 * f) F.tag = -3;
         }
         if (F.down) {
           const u = p / duty;
@@ -211,9 +211,10 @@ export class Motion {
         // a foot the body has been carrying takes its step from where it is
         if (F.tag === -2) { F.tag = -3; this.lift(F); }
         const T = (1 - Math.min(F.from < 0 ? duty : F.from, 0.94)) / f, begun = F.from < 0 ? duty : F.from;
-        // the step is over when the cycle comes round, not before
+        // the step is over when the cycle comes round, not before; and no leg swings through in less than a seventh of a second
+        const most = F.u + dt / 0.14;
         F.u = F.tag === -3 ? F.u + dt / Math.max(T, 0.16 + 0.3 * Math.hypot(F.rx, F.ry)) : p >= begun ? Math.max(F.u, clamp01((p - begun) / (1 - begun))) : p < duty || F.u > 0.6 ? 1 : F.u + dt / T;
-        if (F.u > 1) F.u = 1;
+        F.u = Math.min(F.u, most, 1);
         const u = F.u, w = side * width * k, gx = cd * ahead * k - n * w, gy = sd * ahead * k + c * w;
         this.swing(F, u, gx, gy, -(0.25 + 0.35 * run) * T, -lerp(0.95, 0.8 - 0.15 * fast, run) * T, this.lx, this.ly);
         // a walker's foot clears the ground at once and comes down late, so it never brushes along it; a runner's heel swings high
@@ -260,11 +261,14 @@ export class Motion {
 
   /** A step an action wants: foot `i` goes to a place given from the body (forward, left), and stays there. `u` is its progress. */
   step(m: Walker, i: 0 | 1, n: number, u: number, f: number, l: number, out: number, lift: number, pitch = 0, knee = 0): void {
-    const F = this.feet[i], tag = this.serial * 8 + n;
+    const F = this.feet[i], tag = this.serial * 8 + n, k = m.scale, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     if (u <= 0) { if (F.down) { F.pitch *= Math.exp(-12 * this.dt); } return; }
-    if (F.tag !== tag) { F.tag = tag; F.done = false; this.lift(F); if (this.fresh) { F.z0 = 0; F.p0 = 0; } }
+    if (F.tag !== tag) { F.tag = tag; F.done = false; this.lift(F); F.quick = 1 / (0.06 + 0.13 * Math.hypot((c * f - s * l) * k - F.rx, (s * f + c * l) * k - F.ry)); if (this.fresh) { F.z0 = 0; F.p0 = 0; } }
     if (F.done) { F.pitch += (pitch - F.pitch) * (1 - Math.exp(-26 * this.dt)); F.knee += (knee - F.knee) * (1 - Math.exp(-18 * this.dt)); return; }
-    const k = m.scale, c = Math.cos(this.yaw), s = Math.sin(this.yaw), e = clamp01(u), w = e * e * (3 - 2 * e);
+    // a long step takes longer than a short one, and one that is called for late still takes its time
+    if (!this.fresh) u = Math.min(u, F.u + this.dt * F.quick);
+    F.u = u;
+    const e = clamp01(u), w = e * e * (3 - 2 * e);
     this.swing(F, e, (c * f - s * l) * k, (s * f + c * l) * k, 0, 0, c, s);
     F.z = F.z0 * (1 - w) + Math.sin(Math.PI * Math.pow(e, 0.85)) * lift * k; F.hd = F.h0 + wrapAngle(this.yaw + out - F.h0) * w; F.pitch = lerp(F.p0, pitch, w) + 0.4 * Math.sin(Math.PI * e) * Math.min(1, lift * 8) * (1 - Math.abs(knee)); F.knee = lerp(F.k0, knee, w);
     F.down = false;

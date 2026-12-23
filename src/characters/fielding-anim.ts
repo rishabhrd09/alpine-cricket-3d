@@ -266,7 +266,7 @@ function catching(): void {
 /** The ball on the ground, reached at t = 0.22: on the run with one hand, square with two, or with a knee down behind it. */
 function gather(): void {
   const t = m.t, g = local(m.tx, m.ty, 0.055, _c), s = m.side, main: 0 | 1 = s > 0 ? 1 : 0, off = (1 - main) as 0 | 1, down = smooth(0, 0.19, t), rise = smooth(0.24, 0.52, t), k = down * (1 - rise);
-  if (M.memo === 0) M.memo = m.v > 2.4 ? 1 : hash(M.serial * 0.37 + m.seed * 53) > 0.5 ? 2 : 3;
+  if (M.memo === 0) M.memo = m.v > 1.3 ? 1 : hash(M.serial * 0.37 + m.seed * 53) > 0.5 ? 2 : 3;
   const near = 1 - smooth(1.0, 1.6, Math.hypot(g[0], g[1])), gf = lerp(0.42, clamp(g[0], -0.1, 0.62), near), gl = lerp(-0.05 * s, clamp(g[1], -0.5, 0.5), near), run = M.memo === 1, barrier = M.memo === 2;
   if (run) {
     shape(0.24 * k, 0.92 * k, 0.5 * k, 0, gl * 0.5 * k - s * 0.25 * k, 0, -gl * 0.3 * k + s * 0.08 * k, 0);
@@ -280,7 +280,7 @@ function gather(): void {
     M.stride(m, stand(0.13), rise < 1 ? 3 : 0);
     if (rise < 1) { M.step(m, off, 1, t / 0.16, 0.17, s * 0.17, s * 0.3, 0.05); M.step(m, main, 2, (t - 0.02) / 0.17, -0.2, -s * 0.17, -s * 0.55, 0.05, 0.6 * k); }
   }
-  M.body(P, m, 26, 0.86); M.swingArms(P, m);
+  M.body(P, m, 23, 0.88); M.swingArms(P, m);
   // both hands behind the ball, or just the one on that side; then it comes up into the throwing position
   const f = lerp(gf, 0.08, rise), l = lerp(gl, -s * 0.2, rise), z = lerp(lerp(0.5, 0.075, down), 1.18, rise), w = smooth(0, 0.12, t);
   arm(main, w, f, l - s * 0.035, z, -0.35, -s, 0.2, 0.15 + 0.6 * smooth(0.2, 0.27, t)); palm(main, w * (1 - 0.6 * rise), 0.35, s * 0.15, -0.92, 0.92, s * 0.25, 0.32);
