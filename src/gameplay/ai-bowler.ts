@@ -66,7 +66,7 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
   const swing = conventionalStrength(ball) * c.conditions.swing;
   if (b.style === 'pace') {
     add('outswinger', 0.5 + 1.5 * swing); add('inswinger', 0.3 + 0.9 * swing); add('seam', 1 + 1.6 * look.grass + look.damp); add('offcutter', 0.25 + 0.8 * look.dry + 0.4 * sit.tempo); add('legcutter', 0.2 + 0.5 * look.dry);
-    add('slower', sit.limited ? 0.25 + 1.1 * smooth(0.5, 1, sit.tempo) : 0.05); add('yorker', sit.death ? 2.2 : 0.18 + 0.7 * smooth(0.6, 1, sit.tempo));
+    add('slower', sit.limited ? 0.25 + 1.1 * smooth(0.5, 1, sit.tempo) : 0.05); add('knuckle', sit.limited ? 0.05 + 0.4 * smooth(0.5, 1, sit.tempo) : 0); add('wobble', 0.3 + 0.5 * look.grass); add('yorker', sit.death ? 2.2 : 0.18 + 0.7 * smooth(0.6, 1, sit.tempo));
     add('bouncer', c.bouncers >= sit.format.bouncers ? 0 : c.fieldId === 'bouncer' ? 1.6 : 0.36);
     if (ball.overs >= REVERSE.minOvers && b.pace >= REVERSE.minKmh) add('reverse', 3 * contrast(ball));
   } else if (b.style === 'finger') { add('offbreak', 4); add('armball', 0.9 + 0.5 * swing); add('doosra', 0.5 * b.movement); add('topspinner', 0.5); add('carrom', 0.4 * b.movement); add('slider', 0.4); }
@@ -78,7 +78,7 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
   const turnIn = spec.turn * (b.arm === 'right' ? 1 : -1) * os < 0;      // moves towards leg stump off the pitch
   if (b.style === 'pace') {
     line = kind === 'inswinger' ? 0.42 : kind === 'outswinger' ? 0.17 : kind === 'reverse' ? 0.4 : kind === 'yorker' ? (sit.death && rng() < 0.3 ? 0.62 : 0.04) : kind === 'bouncer' ? 0.02 : sit.limited ? 0.25 : 0.3;
-    if (sit.death && kind !== 'yorker' && kind !== 'bouncer' && kind !== 'slower') x = rng() < 0.6 ? lerp(8.4, 9.6, rng()) : x;
+    if (sit.death && kind !== 'yorker' && kind !== 'bouncer' && kind !== 'slower' && kind !== 'knuckle') x = rng() < 0.6 ? lerp(8.4, 9.6, rng()) : x;
     line += gauss(rng) * 0.07;
   } else {
     // spinners pitch it so that it finishes at the stumps or takes the edge

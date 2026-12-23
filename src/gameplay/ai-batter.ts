@@ -120,7 +120,7 @@ type SwungKind = Exclude<Stroke['kind'], 'leave' | 'duck'>;
 /** The share of the time a batter middles a stroke. `mode`: 0 pushed, 1 struck along the ground, 2 lofted. */
 export function cleanStrike(skill: number, threat: number, hard: number, mode: 0 | 1 | 2, bend: number, defend = false): number {
   if (defend) return clamp(lerp(0.66, 0.985, skill) - 0.12 * threat, 0.3, 0.985);
-  const base = mode === 2 ? lerp(0.3, 0.82, skill) - 0.34 * threat : mode === 1 ? lerp(0.48, 1, skill) - 0.24 * threat : lerp(0.6, 1.02, skill) - 0.15 * threat;
+  const base = mode === 2 ? lerp(0.34, 0.86, skill) - 0.34 * threat : mode === 1 ? lerp(0.5, 1.03, skill) - 0.24 * threat : lerp(0.6, 1.02, skill) - 0.15 * threat;
   return clamp(base - 0.16 * (hard - 1) - 0.1 * (bend / 40) ** 2, 0.06, 0.97);
 }
 
@@ -190,7 +190,7 @@ export function decideBat(c: BatContext): BatDecision {
   const clean = rng() < best.clean, wrong = clean ? 0 : lerp(s.loft > 0.4 ? 0.38 : 0.22, 1, Math.pow(rng(), 1.3)), either = (): number => (rng() < 0.5 ? -1 : 1), size = defensive ? 0.6 : 1;
   const timing = gauss(rng) * lerp(0.0095, 0.0055, skill) * lerp(0.95, 1.15, fast) + wrong * either() * 0.06 * size;
   // the change-up: through the shot too soon
-  const fooled = delivery.kind === 'slower' ? Math.max(0, 1 - skill * 0.85 - rng() * 0.6) * 0.085 : delivery.kind === 'flipper' || delivery.kind === 'armball' || delivery.kind === 'slider' ? -Math.max(0, 1 - skill * 0.9 - rng() * 0.6) * 0.05 : 0;
+  const fooled = delivery.kind === 'slower' || delivery.kind === 'knuckle' ? Math.max(0, 1 - skill * 0.85 - rng() * 0.6) * 0.085 : delivery.kind === 'flipper' || delivery.kind === 'armball' || delivery.kind === 'slider' ? -Math.max(0, 1 - skill * 0.9 - rng() * 0.6) * 0.05 : 0;
   // nobody places it to the inch
   const placed: Stroke = { ...s, aim: s.aim + gauss(rng) * lerp(20, 13, skill) * (defensive ? 0.6 : 1), power: defensive ? s.power : clamp(s.power * (1 + 0.15 * gauss(rng)), 0.02, 1), loft: s.loft > 0.4 ? clamp(s.loft + gauss(rng) * 0.32, 0.3, 1.35) : s.loft };
   return {
