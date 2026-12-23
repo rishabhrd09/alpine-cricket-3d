@@ -197,7 +197,11 @@ export class Motion {
       for (let i = 0; i < 2; i++) {
         if (held & (i + 1)) continue;
         const F = this.feet[i], side = i === 0 ? 1 : -1, p = frac(this.phase + i * 0.5), far = Math.hypot(F.x - this.x, F.y - this.y);
-        if (F.down && ((p >= duty && p < 0.95) || ((F.over > lerp(0.055, 0.02, run) * k || far > 0.82 * k) && p > 0.1 && (F.x - this.x) * this.lx + (F.y - this.y) * this.ly < 0))) { F.from = p; this.lift(F); }
+        if (F.down && ((p >= duty && p < 0.95) || ((F.over > lerp(0.055, 0.02, run) * k || far > 0.82 * k) && p > 0.1 && (F.x - this.x) * this.lx + (F.y - this.y) * this.ly < 0))) {
+          F.from = p; this.lift(F);
+          // held down by something else until late in the stride: no leg swings through in what is left of it
+          if (1 - p < 0.13 * f) F.tag = -3;
+        }
         if (F.down) {
           const u = p / duty;
           this.pivot(F, k);
@@ -295,7 +299,8 @@ export class Motion {
     P.px = this.x + c * pf - s * pl; P.py = this.y + s * pf + c * pl;
     P.pz = (HIP_H - 0.008 - this.go * lerp(0.026, 0.05, run) - at[0] + rise * go) * k;
     // turning on the spot, the hips stay with the feet a little
-    const feetYaw = this.walking ? 0 : clamp(wrapAngle((wrapAngle(this.feet[0].hd - this.yaw) + wrapAngle(this.feet[1].hd - this.yaw)) / 2), -0.5, 0.5) * 0.45;
+    // (by sines, because a body that turns past a planted foot must not flip from one side to the other)
+    const feetYaw = this.walking ? 0 : 0.22 * Math.tanh(Math.sin(this.feet[0].hd - this.yaw) + Math.sin(this.feet[1].hd - this.yaw));
     P.hipYaw = at[3] - go * fwd * reach * lerp(0.085, 0.15, run) + feetYaw; P.hipLean = at[4] + leanF * 0.62; P.hipBend = at[5] + go * Math.cos(ph - mid - 0.25) * lerp(0.075, 0.06, run) - leanL * 0.6;
     P.chestYaw = at[6] + go * fwd * Math.cos(ph - 0.22) * lerp(0.17, lerp(0.34, 0.42, fast), run) - feetYaw * 0.8 + this.swayL * 0.12; P.chestLean = at[7] + leanF * 0.38 + this.swayF * 0.1; P.chestBend = at[8] - go * Math.cos(ph - mid - 0.5) * lerp(0.07, 0.05, run) - leanL * 0.3;
     // the hips come down quickly when a leg is at full stretch, and rise again in their own time

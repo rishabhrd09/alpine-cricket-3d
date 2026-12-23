@@ -77,7 +77,7 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
   let x = spec.length + gauss(rng) * 0.45, line = 0.2;
   const turnIn = spec.turn * (b.arm === 'right' ? 1 : -1) * os < 0;      // moves towards leg stump off the pitch
   if (b.style === 'pace') {
-    line = kind === 'inswinger' ? 0.42 : kind === 'outswinger' ? 0.17 : kind === 'reverse' ? 0.4 : kind === 'yorker' ? (sit.death && rng() < 0.3 ? 0.62 : 0.04) : kind === 'bouncer' ? 0.02 : sit.limited ? 0.25 : 0.3;
+    line = kind === 'inswinger' ? 0.42 : kind === 'outswinger' ? 0.17 : kind === 'reverse' ? 0.4 : kind === 'yorker' ? (sit.death && rng() < 0.3 ? 0.62 : 0.04) : kind === 'bouncer' ? 0.02 : rng() < 0.3 ? 0.07 : sit.limited ? 0.25 : 0.3;
     if (sit.death && kind !== 'yorker' && kind !== 'bouncer' && kind !== 'slower' && kind !== 'knuckle') x = rng() < 0.6 ? lerp(8.4, 9.6, rng()) : x;
     line += gauss(rng) * 0.07;
   } else {

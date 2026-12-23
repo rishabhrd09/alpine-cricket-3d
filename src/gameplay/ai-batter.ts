@@ -52,6 +52,22 @@ function natural(line: number, short: boolean): number {
   return lerp(-24, -125, smooth(0.1, 0.42, -line));
 }
 
+/**
+ * How far a stroke goes against the ball, degrees. Straight strokes follow the line; a pull, a sweep or a swing over
+ * midwicket turns nearly any ball that is not wide, which is why so many runs in a short game come on the leg side.
+ * With a day to bat, nobody plays across a straight one.
+ */
+function against(aim: number, nat: number, line: number, short: boolean, spin: boolean, lofted: boolean, tempo: number): number {
+  let bend = Math.abs(wrapAngle((aim - nat) * DEG)) / DEG;
+  if (aim < -20 && aim > -130 && line < 0.6) {
+    const across = short ? -72 : spin ? -60 : -44, give = short ? 0.2 : spin ? 0.12 : 0.06;
+    bend = Math.min(bend, 0.75 * Math.abs(aim - across) + (short ? 4 : 14) + 34 * (1 - smooth(0.1, 0.65, tempo)) + 48 * Math.max(0, line - give));
+  }
+  // over extra cover he has to make room first
+  if (lofted && aim > 20 && aim < 75 && !short) bend += 26 * (1 - smooth(0.25, 0.7, line));
+  return bend;
+}
+
 /** Metres to the rope from the striker in a direction. */
 export function ropeDistance(angle: number, hand: Hand): number {
   const c = Math.cos(angle * DEG), s = Math.sin(angle * DEG) * offSign(hand);
@@ -120,7 +136,7 @@ type SwungKind = Exclude<Stroke['kind'], 'leave' | 'duck'>;
 /** The share of the time a batter middles a stroke. `mode`: 0 pushed, 1 struck along the ground, 2 lofted. */
 export function cleanStrike(skill: number, threat: number, hard: number, mode: 0 | 1 | 2, bend: number, defend = false): number {
   if (defend) return clamp(lerp(0.66, 0.985, skill) - 0.12 * threat, 0.3, 0.985);
-  const base = mode === 2 ? lerp(0.34, 0.86, skill) - 0.34 * threat : mode === 1 ? lerp(0.5, 1.03, skill) - 0.24 * threat : lerp(0.6, 1.02, skill) - 0.15 * threat;
+  const base = mode === 2 ? lerp(0.3, 0.8, skill) - 0.34 * threat : mode === 1 ? lerp(0.5, 1.03, skill) - 0.24 * threat : lerp(0.6, 1.02, skill) - 0.15 * threat;
   return clamp(base - 0.16 * (hard - 1) - 0.1 * (bend / 40) ** 2, 0.06, 0.97);
 }
 
@@ -139,7 +155,7 @@ export function decideBat(c: BatContext): BatDecision {
   const onStumps = Math.abs(end) < 0.19 && over < 0.86;
 
   // what the state of the game asks for: the same ball is left alone on the first morning and hit for six in the last over
-  const urge = { leave: lerp(0.42, -0.5, smooth(0, 0.6, tempo)), defend: lerp(0.5, -0.5, smooth(0, 0.75, tempo)), push: lerp(0.12, 0.05, tempo), strike: lerp(-0.5, 0.57, smooth(0.2, 0.85, tempo)), loft: lerp(-1.9, -0.05, smooth(0.14, 1, tempo)) };
+  const urge = { leave: lerp(0.42, -0.5, smooth(0, 0.6, tempo)), defend: lerp(0.56, -0.5, smooth(0, 0.75, tempo)), push: lerp(0.12, 0.05, tempo), strike: lerp(-0.6, 0.45, smooth(0.28, 0.88, tempo)), loft: lerp(-2.1, -0.35, smooth(0.14, 1, tempo)) };
 
   interface Option { stroke: Stroke | null; duck?: boolean; u: number; clean: number }
   const options: Option[] = [];
@@ -158,7 +174,7 @@ export function decideBat(c: BatContext): BatDecision {
     if (Math.abs(s.aim - aim) > 14) continue;                                        // it cannot be hit there
     if (s.kind === 'scoop' && (tempo < 0.75 || skill < 0.75)) continue;
     if ((s.kind === 'reversesweep' || s.kind === 'sweep') && !spin) continue;
-    const spec = STROKES[s.kind as SwungKind], bend = Math.abs(wrapAngle((aim - nat) * DEG)) / DEG, cross = isCross(s.kind);
+    const spec = STROKES[s.kind as SwungKind], bend = against(aim, nat, o, short, spin, mode === 2, tempo), cross = isCross(s.kind);
     const clean = cleanStrike(skill, threat, HARD[s.kind] ?? 1, mode, bend), exit = exitSpeed(lerp(spec.v0, spec.v1, s.power), inSpeed);
     // a bad stroke that does not find the bat can find the stumps, or the edge
     let risk = (1 - clean) * (mode === 2 ? 0.09 : mode === 1 ? 0.085 : 0.06) * (onStumps ? (cross && !short ? 2.2 : 1.6) : safe ? 0.8 : 1.1), runs: number;
