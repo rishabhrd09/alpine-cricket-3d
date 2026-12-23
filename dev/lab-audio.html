@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audio lab</title>
+<style>
+  body { margin: 0; padding: 20px 24px 60px; background: #10181d; color: #d9e4e8; font: 14px/1.5 system-ui, sans-serif }
+  h1 { font-size: 18px; margin: 0 0 14px } h2 { font-size: 13px; margin: 18px 0 6px; color: #8fb3c0; font-weight: 600 }
+  button { background: #1d2c34; color: inherit; border: 1px solid #33474f; border-radius: 6px; padding: 6px 11px; margin: 0 5px 6px 0; font: inherit; cursor: pointer }
+  button:hover { background: #28404b } label { display: inline-block; margin: 0 18px 6px 0 } input[type=range] { vertical-align: middle; width: 130px }
+  table { border-collapse: collapse; margin-top: 8px } td, th { text-align: right; padding: 3px 12px 3px 0; font-variant-numeric: tabular-nums; border-bottom: 1px solid #1f2d34 }
+  td:first-child, th:first-child { text-align: left } .bad { color: #ff8d7a } .good { color: #8fdc9a } canvas { display: block; background: #0b1114 }
+</style>
+</head>
+<body>
+<h1>Audio lab</h1>
+<div id="board"></div>
+<div id="report"></div>
+<script type="module" src="./lab-audio.ts"></script>
+</body>
+</html>
