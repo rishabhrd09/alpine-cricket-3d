@@ -235,13 +235,15 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   const tv = faceFor(_v, _d, speed, 0.5 * spec.soft, [0, 0, 0]);
 
   // the bat's axis at contact
-  let rv: Vec3;
+  let rv: Vec3, choke = 0;
   const r = spec.r;
   if (spec.plane === 'vertical') {
-    // hands a little ahead of the blade, less so when lifting it; a high ball flattens the bat, since the pivot stays
-    // near the shoulders
+    // hands a little ahead of the blade, less so when lifting it; a high ball is met further up the blade, then flattens
+    // the bat, since the pivot stays near the shoulders
     let beta = lerp(12, 2, loft) * DEG;
-    const cosMax = (1.62 - C[2]) / r;
+    const top = spec.soft < 0.9 ? 1.46 : 1.62;
+    choke = clamp(C[2] + r * Math.cos(beta) - top, 0, spec.soft < 0.9 ? 0.24 : 0.12);
+    const cosMax = (top - C[2]) / (r - choke);
     if (Math.cos(beta) > cosMax) beta = Math.acos(clamp(cosMax, 0.15, 1));
     const l = Math.hypot(tv[0], tv[1]) || 1;
     rv = [(-tv[0] / l) * Math.sin(beta), (-tv[1] / l) * Math.sin(beta), -Math.cos(beta)];
@@ -264,7 +266,7 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   // out of the good window the ball finds the toe, the splice or an edge; past the playable one it beats the bat
   const [, good, playable] = timingWindows(assist), miss = Math.max(0, (Math.abs(early) - good) / (playable - good)) * assist;
   const across = miss > 0 ? clamp((o.edgeBias ?? 0.6) * (0.03 + 0.045 * miss) * Math.min(1, miss * 3), -0.2, 0.2) + (miss > 1 ? 0.13 * Math.sign(o.edgeBias ?? 1) : 0) : 0;
-  const along = miss > 0 ? (early < 0 ? 0.13 : -0.2) * Math.min(1, miss) : 0;
+  const along = (miss > 0 ? (early < 0 ? 0.13 : -0.2) * Math.min(1, miss) : 0) - choke;
   const ax = rv[1] * tv[2] - rv[2] * tv[1], ay = rv[2] * tv[0] - rv[0] * tv[2], az = rv[0] * tv[1] - rv[1] * tv[0];
   const pivot: Vec3 = [
     C[0] - tv[0] * g - rv[0] * (r + along) - ax * across,
@@ -287,13 +289,22 @@ export function swingAngle(sw: Swing, t: number): number {
 }
 
 const _sy: Vec3 = [0, 0, 0], _sz: Vec3 = [0, 0, 0];
-/** Bat pose at a swing angle: +y along the radius away from the pivot, +z (the face) along the direction of travel. */
+/** How far the hands have gone round when the bat is at `alpha`: together through the ball, the wrists cocked at the top
+ *  of the backlift and rolling over in the follow-through. */
+function handAngle(alpha: number): number {
+  const a = Math.abs(alpha), k = a < 0.35 ? 0 : a < 0.85 ? (a - 0.35) * (a - 0.35) : a - 0.6;
+  return alpha < 0 ? -(a - 0.55 * k) : a - 0.55 * k;
+}
+/** Bat pose at a swing angle: +y along the bat away from the hands, +z (the face) along the direction of travel. */
 export function swingPoseAt(sw: Swing, alpha: number, pose: Pose): Pose {
-  const c = Math.cos(alpha), s = Math.sin(alpha);
-  for (let i = 0; i < 3; i++) { _sy[i] = sw.rv[i] * c + sw.tv[i] * s; _sz[i] = -sw.rv[i] * s + sw.tv[i] * c; }
+  const c = Math.cos(alpha), s = Math.sin(alpha), beta = handAngle(alpha), ch = Math.cos(beta), sh = Math.sin(beta), g = sw.r - BAT.sweet;
   // the hands rise and the arc opens after contact: a high front elbow rather than a compass needle
-  const lift = alpha > 0 ? smooth(0, 2, alpha) : 0, g = sw.r - BAT.sweet;
-  pose.p[0] = sw.pivot[0] + _sy[0] * g; pose.p[1] = sw.pivot[1] + _sy[1] * g; pose.p[2] = sw.pivot[2] + _sy[2] * g + 0.1 * lift;
+  const lift = alpha > 0 ? 0.16 * smooth(0.3, 2.2, alpha) : 0;
+  for (let i = 0; i < 3; i++) {
+    _sy[i] = sw.rv[i] * c + sw.tv[i] * s; _sz[i] = -sw.rv[i] * s + sw.tv[i] * c;
+    pose.p[i] = sw.pivot[i] + (sw.rv[i] * ch + sw.tv[i] * sh) * g;
+  }
+  pose.p[2] += lift;
   basisToQuat(_sy, _sz, pose.q);
   return pose;
 }
