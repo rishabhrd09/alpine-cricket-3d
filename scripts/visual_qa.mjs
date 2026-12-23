@@ -6,27 +6,15 @@
 // It serves dist-web/ itself and writes artifacts/*.png and artifacts/report.json. It fails when the page logs an error
 // or a warning, when a shader does not compile, when a step of play does not happen, or when a picture comes out blank.
 // Needs Playwright with Chromium: `npm install --no-save playwright && npx playwright install chromium`.
-import { createServer } from 'node:http';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { extname, join, normalize, resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { browser as launch, serve } from './site.mjs';
 
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const root = resolve(import.meta.dirname, '..'), site = join(root, 'dist-web'), out = join(root, arg.dir ?? 'artifacts');
 const [W, H] = (arg.size ?? '1600x900').split('x').map(Number), quality = arg.quality ?? 'medium', only = arg.only?.split(',');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 /** what a machine without a graphics card, and the pose model, say in passing; none of it is about the game */
 const HARMLESS = [/GPU stall due to ReadPixels/, /OpenGL error checking is disabled/, /XNNPACK delegate/, /Feedback manager requires/, /inference_feedback_manager/, /gl_context/, /Automatic fallback to software WebGL/, /AudioContext was not allowed/];
-
-function serve() {
-  return new Promise((done) => {
-    const server = createServer(async (q, r) => {
-      const path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^([/\\]|\.\.)+/, '');
-      try { const file = join(site, path || 'index.html'), body = await readFile(file); r.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }); r.end(body); }
-      catch { r.writeHead(path === 'favicon.ico' ? 204 : 404); r.end(); }
-    }).listen(0, '127.0.0.1', () => done(server));
-  });
-}
 
 // ---- what is played and photographed -------------------------------------------------------------------------------------
 
@@ -74,8 +62,11 @@ const SCENES = [
   { page: 0, id: 'lake', about: 'Free roam: the jetty and the lake', run: async (pg) => { await walk(pg, [-31, 104, -15, 112]); } },
   { page: 0, id: 'village', about: 'Free roam: the village', run: async (pg) => { await walk(pg, [60, 92, 110, 70]); } },
   { page: 0, id: 'dusk', about: 'Floodlit dusk, from behind the batter', run: async (pg) => { must((await start(pg, 'bat', { tod: 'dusk', seed: 7 }, 'flight')) === 'flight', 'no ball at dusk'); await wait(pg, 0.12); } },
+  { page: 0, id: 'rain', about: 'Drizzle under the floodlights, broadcast camera', run: async (pg) => { await start(pg, 'watch', { tod: 'dusk', sky: 'drizzle', seed: 22 }, 'flight'); await pg.keyboard.press('Digit1'); await wait(pg, 0.3); } },
+  { page: 0, id: 'snow', about: 'Light snow, from behind the batter', run: async (pg) => { await start(pg, 'bat', { tod: 'midday', sky: 'snow', seed: 21 }, 'flight'); await wait(pg, 0.15); } },
   { page: 0, id: 'review', about: 'Decision review with ball tracking', run: async (pg) => { await review(pg); await wait(pg, 7.9); must((await pg.evaluate(() => alpine.game.m.review?.stage)) === 'track', 'ball tracking is not on screen'); } },
   { page: 0, id: 'wheel', about: 'Wagon wheel and charts', run: async (pg) => { await pg.evaluate(() => { const g = alpine.game; g.drawing = false; alpine.loop.advance(8, 1 / 20); g.simulate(48); alpine.loop.advance(0.5, 1 / 30); g.openCard('wheel'); }); } },
+  { page: 1, id: 'film', about: 'The film: the batter waits', run: async (pg) => { await pg.evaluate(async () => { const g = alpine.game; g.drawing = false; await g.playFilm(); g.film.start(g.film.shots.findIndex((s) => s.id === 'eyes')); alpine.loop.advance(1.2, 1 / 30); }); }, after: async (pg) => { await pg.keyboard.press('Escape'); await pg.waitForFunction(() => alpine.game.menus.screen === 'home', null, { timeout: 60000, polling: 200 }); } },
   { page: 1, id: 'cover-drive', about: 'Broadcast camera: cover drive', run: async (pg) => { await start(pg, 'bat', { format: 't5', seed: 7 }, 'setup'); await pg.keyboard.press('Digit1'); return bat(pg, { aim: 40, wanted: /cover drive/i, after: 0.16 }); } },
   { page: 1, id: 'replay', about: 'Replay of a boundary', run: async (pg) => { const on = await pg.evaluate(() => { const g = alpine.game; g.drawing = false; for (let i = 0; i < 6000 && !g.director.onAir.replay; i++) alpine.loop.advance(1 / 30, 1 / 30); alpine.loop.advance(1.5, 1 / 60); return g.director.onAir.replay; }); must(on, 'no replay came'); } },
   { page: 1, id: 'helmet', about: 'Through the grille, with the webcam panel calibrating', run: async (pg) => {
@@ -99,10 +90,9 @@ async function walk(pg, at) {
 
 // ---- the round -------------------------------------------------------------------------------------------------------------
 
-const require = createRequire(import.meta.url), { chromium } = await import('playwright').catch(() => require('playwright'));
 await mkdir(out, { recursive: true });
-const server = arg.url ? null : await serve(), base = arg.url ?? `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+const server = arg.url ? null : await serve(site), base = arg.url ?? `http://127.0.0.1:${server.address().port}`;
+const browser = await launch();
 const report = { quality, size: [W, H], scenes: [], problems: [] }, began = Date.now();
 
 async function round(page) {

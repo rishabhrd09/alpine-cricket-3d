@@ -39,7 +39,7 @@ async function open(): Promise<void> {
     await world.build(tod, (k, text) => page.set(k, text), new Set((q.get('without') ?? '').split(',')));
     const figures = await loadFigures(quality, engine.renderer);
     page.set(0.84, 'Padding up'); await nextFrame();
-    const input = new Input(canvas), game = new Game({ engine, world, figures, audio, input, profile, ui, crowd: null }), loop = new Loop((dt) => game.frame(dt));
+    const input = new Input(canvas), game = new Game({ engine, world, figures, audio, input, profile, ui, crowd: world.crowd }), loop = new Loop((dt) => game.frame(dt));
     loop.onError = (e) => { console.error(e); problem('Bad light stopped play', `Something went wrong: ${(e as Error)?.message ?? String(e)}`); };
     // everybody dressed and every program compiled before the curtain goes up, so that nothing stutters later
     for (let left = 1, all = 0; left > 0;) { left = game.view.dress(game.m, 2); all ||= left + 2; page.set(0.84 + 0.12 * (1 - left / all), 'Padding up'); await nextFrame(); }

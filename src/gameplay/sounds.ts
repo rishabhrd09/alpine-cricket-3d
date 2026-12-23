@@ -1,4 +1,5 @@
 // Turns what happens in a match into what is heard, and keeps the mood of the banks in step with the state of the game.
+import type { Part } from '../core/audio-score.ts';
 import * as THREE from 'three';
 import type { AudioEngine } from '../core/audio.ts';
 import { clamp01, damp, smooth } from '../core/math.ts';
@@ -20,6 +21,7 @@ export class MatchSound {
   private near = 0;
   crowd: Watchers | null = null;
   constructor(audio: AudioEngine) { this.audio = audio; }
+  music(part: Part): void { this.audio.music(part); }
 
   on(e: MatchEvent, m: MatchController): void {
     const a = this.audio, at = (p: { x: number; y: number; z?: number }): THREE.Vector3 => toScene([p.x, p.y, p.z ?? 1], m.end, V), stir = (k: number): void => { this.spark = clamp01(this.spark + k); };
@@ -53,7 +55,7 @@ export class MatchSound {
   }
 
   /** Every frame: where the listener is, how the air sounds there, and how tense things are. */
-  update(dt: number, camera: THREE.PerspectiveCamera, m: MatchController | null, tod: TimeOfDay, crowd: number): void {
+  update(dt: number, camera: THREE.PerspectiveCamera, m: MatchController | null, tod: TimeOfDay, crowd: number, rain = 0): void {
     camera.getWorldDirection(F);
     const p = camera.position;
     this.audio.setListener(p, F);
@@ -70,7 +72,7 @@ export class MatchSound {
     if ((this.near -= dt) > 0) return;
     this.near = 0.25;
     const lake = 1 - smooth(4, 90, shoreDistance(p.x, p.z) + Math.max(0, p.y - 6)), village = 1 - smooth(12, 85, Math.hypot(p.x - 78, p.z - SITE.cafe.z)), ground = 1 - smooth(70, 190, Math.hypot(p.x - 10, p.z));
-    this.audio.setAmbience({ timeOfDay: tod, nearLake: lake, village, crowd: crowd * ground });
+    this.audio.setAmbience({ timeOfDay: tod, nearLake: lake, village, crowd: crowd * ground, rain });
   }
 }
 const V = new THREE.Vector3(), F = new THREE.Vector3();

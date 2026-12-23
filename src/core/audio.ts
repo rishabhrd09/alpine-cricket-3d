@@ -10,6 +10,8 @@ import { loudness, Mixer } from './audio-mixer.ts';
 import type { BusName, Place, Shot } from './audio-mixer.ts';
 import { Places } from './audio-places.ts';
 import type { Ambience } from './audio-places.ts';
+import { Score } from './audio-score.ts';
+import type { Part } from './audio-score.ts';
 import type { SoundName } from './audio-recipes.ts';
 import { clamp, clamp01, invLerp, lerp, mulberry32, smooth } from './math.ts';
 import type { Rng } from './math.ts';
@@ -58,6 +60,7 @@ export class AudioEngine {
   private silent = false;
   private over = false;
   private mixer: Mixer | null = null;
+  private score: Score | null = null;
   private places: Places | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private loaded: () => void = () => {};
@@ -272,6 +275,12 @@ export class AudioEngine {
   }
 
   // Menus
+
+  /** Plays a part of the film's music from this moment on; see audio-score.ts. */
+  music(part: Part): void { if (this.mixer && (this.options.context || this.running)) (this.score ??= new Score(this.mixer)).play(part); }
+  /** Works out the notes beforehand. */
+  rehearse(part: Part): void { if (this.mixer) (this.score ??= new Score(this.mixer)).learn(part); }
+  silence(seconds = 0.8): void { this.score?.stop(seconds); }
 
   ui(kind: UiKind): void {
     const name: SoundName = kind === 'move' ? 'uiMove' : kind === 'select' ? 'uiSelect' : kind === 'back' ? 'uiBack' : 'uiConfirm';

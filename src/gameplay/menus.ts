@@ -6,6 +6,8 @@ import { onDesktop } from '../core/profile.ts';
 import { QUALITY, QUALITY_ORDER } from '../core/quality.ts';
 import type { QualityName } from '../core/quality.ts';
 import { CONDITIONS } from '../physics/conditions.ts';
+import { SKIES } from '../physics/weather-play.ts';
+import type { Sky } from '../physics/weather-play.ts';
 import type { TimeOfDay } from '../physics/conditions.ts';
 import { PITCHES } from '../physics/pitch-surface.ts';
 import type { PitchType } from '../physics/pitch-surface.ts';
@@ -20,8 +22,8 @@ export type Screen = 'home' | 'setup' | 'settings' | 'controls' | 'career' | 'pa
 export type Part = 'both' | 'bat' | 'bowl' | 'two' | 'watch';
 export interface Plan { settings: Partial<MatchSettings>; part: Part }
 export interface MenuActions {
-  start(p: Plan): void; roam(): void; resume(): void; quit(): void; scorecard(): void; webcam(): void; simulate(balls: number | 'innings' | 'wicket'): void; declare(): void; restart(): void;
-  changed(s: Settings): void; fullscreen(): void; time(t: TimeOfDay): void; sound(kind: 'move' | 'select' | 'back' | 'confirm'): void;
+  start(p: Plan): void; roam(): void; film(): void; resume(): void; quit(): void; scorecard(): void; webcam(): void; simulate(balls: number | 'innings' | 'wicket'): void; declare(): void; restart(): void;
+  changed(s: Settings): void; fullscreen(): void; time(t: TimeOfDay, sky: Sky): void; sound(kind: 'move' | 'select' | 'back' | 'confirm'): void;
 }
 
 const PLAYABLE: readonly FormatId[] = ['superover', 't5', 't10', 't20', 'odi', 'test', 'chase', 'nets'];
@@ -85,10 +87,11 @@ export class Menus {
     const f = FORMATS[this.plan.settings.format ?? 't5'], t = (id: string | undefined): string => TEAMS.find((x) => x.id === id)?.name ?? '';
     return h('section.home', {}, h('h1', {}, 'Alpine Cricket'), h('nav.nav', { 'aria-label': 'Main menu' },
       this.go('Play', () => this.act.start(this.plan), `${f.label}: ${t(this.plan.settings.teams?.[0])} and ${t(this.plan.settings.teams?.[1])}`, 'primary-nav'),
-      this.go('Set up a match', () => this.open('setup'), 'Eight formats, five pitches, five skies'),
+      this.go('Set up a match', () => this.open('setup'), 'Eight formats, five pitches, all weathers'),
       this.go('Nets', () => this.act.start({ part: 'bat', settings: { ...this.plan.settings, format: 'nets' } }), 'Bat for as long as you like'),
       this.go('Walk the valley', () => this.act.roam(), 'The ground, the village and the lake'),
       this.go('Webcam batting', () => this.act.webcam(), 'Stand up and play the shots yourself'),
+      this.go('Watch the film', () => this.act.film(), 'A day at the ground, played live'),
       h('div.minor', {}, this.go('Career', () => this.open('career')), this.go('Controls', () => this.open('controls')), this.go('Settings', () => this.open('settings')), this.go('Fullscreen', () => this.act.fullscreen()))));
   }
 
@@ -108,7 +111,7 @@ export class Menus {
           h('h3', {}, 'You play'), this.choice<Part>([['both', 'Everything'], ['bat', 'Batting'], ['bowl', 'Bowling'], ['two', 'Both sides'], ['watch', 'Just watch']], this.plan.part, (v) => { this.act.sound('select'); this.plan.part = v; redraw(); }),
           single ? null : h('div', {}, h('h3', {}, 'First innings'), this.choice<string>([['0', 'Your side bats'], ['1', 'They bat']], String(p.first), (v) => set({ first: Number(v) as 0 | 1 })))),
         h('div', {},
-          h('h3', {}, 'Time and weather'), this.choice<TimeOfDay>((Object.keys(TIME_LABEL) as TimeOfDay[]).map((t) => [t, TIME_LABEL[t]]), p.tod, (v) => { this.act.time(v); set({ tod: v }); }), h('p.note', {}, CONDITIONS[p.tod].note),
+          h('h3', {}, 'Time and weather'), this.choice<TimeOfDay>((Object.keys(TIME_LABEL) as TimeOfDay[]).map((t) => [t, TIME_LABEL[t]]), p.tod, (v) => { this.act.time(v, p.sky ?? 'fair'); set({ tod: v }); }), h('div.gap'), this.choice<Sky>((Object.keys(SKIES) as Sky[]).map((k) => [k, SKIES[k].label]), p.sky ?? 'fair', (v) => { this.act.time(p.tod, v); set({ sky: v }); }), h('p.note', {}, SKIES[p.sky ?? 'fair'].note || CONDITIONS[p.tod].note),
           h('h3', {}, 'Pitch'), this.choice<PitchType>((Object.keys(PITCHES) as PitchType[]).map((t) => [t, PITCHES[t].label]), p.pitch, (v) => set({ pitch: v })), h('p.note', {}, PITCHES[p.pitch].note),
           h('h3', {}, 'Help'), this.choice<AssistLevel>([['arcade', 'Arcade'], ['authentic', 'Authentic'], ['raw', 'Raw 1:1']], p.assist, (v) => { this.profile.settings.assist = v; this.act.changed(this.profile.settings); set({ assist: v }); }), h('p.note', {}, HELP_NOTE[p.assist]),
           this.slider('Opponents', p.difficulty, (v) => { p.difficulty = this.profile.settings.difficulty = v; this.act.changed(this.profile.settings); }, (v) => (v < 0.25 ? 'Club side' : v < 0.6 ? 'First class' : v < 0.85 ? 'International' : 'World beaters')))));

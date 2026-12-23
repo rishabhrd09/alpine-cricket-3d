@@ -11,6 +11,8 @@ import type { Profile, Settings } from '../core/profile.ts';
 import type { FigureFactory } from '../characters/figure.ts';
 import { chaseState, innings, oversText, strikerLine } from '../physics/cricket-rules.ts';
 import type { TimeOfDay } from '../physics/conditions.ts';
+import { SKIES } from '../physics/weather-play.ts';
+import type { Sky } from '../physics/weather-play.ts';
 import { TIMES, timeLabel } from '../world/atmosphere.ts';
 import type { World } from '../world/world.ts';
 import { FreeRoam } from '../world/free-roam.ts';
@@ -20,6 +22,8 @@ import type { CameraId } from './cameras.ts';
 import { Controls } from './controls.ts';
 import { DRIFTS, Director, Drone } from './director.ts';
 import type { MatchEvent } from './events.ts';
+import { Film } from './film.ts';
+import { TurfPlay } from './turf-play.ts';
 import { FieldEditor } from './field-map.ts';
 import { Hud } from './hud.ts';
 import { Marks } from './marks.ts';
@@ -34,7 +38,7 @@ import { TEAMS } from './teams.ts';
 import { MatchView, toScene } from './view.ts';
 import type { Webcam } from './webcam.ts';
 
-export type Mode = 'menu' | 'match' | 'roam';
+export type Mode = 'menu' | 'match' | 'roam' | 'film';
 const DIGIT = /^Digit([1-7])$/;
 
 export interface GameParts { engine: Engine; world: World; figures: FigureFactory; audio: AudioEngine; input: Input; profile: Profile; ui: HTMLElement; crowd: CrowdModule | null }
@@ -43,7 +47,7 @@ export class Game {
   readonly engine: Engine; readonly world: World; readonly audio: AudioEngine; readonly input: Input; readonly profile: Profile;
   readonly view: MatchView; readonly rig: CameraRig; readonly marks = new Marks(); readonly director: Director; readonly drone = new Drone(); readonly controls: Controls;
   readonly hud = new Hud(); readonly card = new Scorecard(); readonly editor = new FieldEditor(); readonly menus: Menus; readonly roam: FreeRoam; readonly sound: MatchSound;
-  readonly crowd: CrowdModule | null;
+  readonly crowd: CrowdModule | null; readonly film = new Film(); readonly turf: TurfPlay;
   m: MatchController;
   mode: Mode = 'menu';
   /** the match stands still under a menu or a sheet */ paused = false;
@@ -55,6 +59,7 @@ export class Game {
   private readonly live = makeStage();
   private readonly tape = new Recorder();
   private readonly fade = h('div.fade');
+  private readonly bars = h('div.bars', { hidden: true }, h('h1', {}, 'Alpine Cricket'));
   private readonly caption = h('div.caption', {}, h('b'), h('span'), h('i'), h('small'));
   private readonly sign = h('div.place', {}, h('b'), h('p'));
   private readonly walk = h('div.roam', { hidden: true }, this.sign, h('ul.hints'));
@@ -70,22 +75,22 @@ export class Game {
   constructor(p: GameParts) {
     this.engine = p.engine; this.world = p.world; this.audio = p.audio; this.input = p.input; this.profile = p.profile; this.ui = p.ui; this.crowd = p.crowd;
     this.view = new MatchView(p.engine, p.figures);
-    this.view.root.add(this.marks.group);
+    this.view.root.add(this.marks.group); this.turf = new TurfPlay(p.world.fx);
     this.rig = new CameraRig({ ground: (x, z) => this.world.ground(x, z) });
     this.director = new Director(this.rig, this.tape);
     this.controls = new Controls(p.input, p.engine.camera);
     this.roam = new FreeRoam(p.world);
     this.sound = new MatchSound(p.audio); this.sound.crowd = p.crowd;
     this.menus = new Menus(p.profile, p.engine.quality.name, {
-      start: (plan) => void this.start(plan), roam: () => void this.enterRoam(), resume: () => this.resume(), quit: () => void this.quit(), scorecard: () => this.openCard(), webcam: () => void this.toggleWebcam(true),
+      start: (plan) => void this.start(plan), roam: () => void this.enterRoam(), film: () => void this.playFilm(), resume: () => this.resume(), quit: () => void this.quit(), scorecard: () => this.openCard(), webcam: () => void this.toggleWebcam(true),
       simulate: (n) => void this.simulate(n), declare: () => { this.resume(); this.m.declare(); }, restart: () => { saveProfile(p.profile); setTimeout(() => location.reload(), 450); },
-      changed: (s) => this.apply(s), fullscreen: () => void toggleFullscreen(), time: (t) => { if (this.demo) void this.changeTime(t); }, sound: (k) => p.audio.ui(k),
+      changed: (s) => this.apply(s), fullscreen: () => void toggleFullscreen(), time: (t, sky) => { if (this.demo) void this.changeTime(t, sky); }, sound: (k) => p.audio.ui(k),
     });
     this.hud.onSide = () => this.m.setSide(this.m.plan.side === 'over' ? 'round' : 'over');
     this.hud.onKind = (k) => this.m.setDelivery(k);
     this.hud.onReview = () => this.m.requestReview();
     this.editor.onClose = () => { this.paused = false; };
-    this.ui.append(this.walk, this.hud.root, this.caption, this.card.root, this.editor.root, this.menus.root, this.fade);
+    this.ui.append(this.bars, this.walk, this.hud.root, this.caption, this.card.root, this.editor.root, this.menus.root, this.fade);
     p.input.onGesture = () => p.audio.unlock();
     p.input.handler = { key: (c, e) => this.key(c, e), mouse: (b) => this.mouse(b), wheel: (n) => { if (this.mode === 'match' && !this.paused) this.controls.wheel(n, this.m); }, pad: (b) => this.pad(b) };
     this.roam.onStep = (on, at, hard) => p.audio.shoes(on, at, hard);
@@ -101,16 +106,17 @@ export class Game {
     this.ready(m, 'watch', true);
     return m;
   }
-  private ready(m: MatchController, part: Part, demo: boolean): void {
+  private ready(m: MatchController, part: Part, demo: boolean, fresh = true): void {
     this.m = m; this.part = part; this.demo = demo; this.saved = false; this.paused = false;
-    this.view.clear(); this.view.root.visible = true;
+    this.view.clear(); this.view.root.visible = true; if (fresh) this.turf.clear();
     this.hud.reset(); this.card.close(); this.editor.close(); this.marks.hide(); this.marks.tracking.close();
     this.director.reset();
     const t = this.world.stadium;
     t.turf.setPitch(m.pitch.look); t.turf.clearMarks(); t.setSightScreens(m.match.format.ball !== 'red' && m.settings.tod === 'dusk');
     this.view.setBall(m); this.tellBoards();
     this.assign();
-    m.start(); m.pose(); capture(m, this.live);
+    if (fresh) m.start();
+    m.pose(); capture(m, this.live);
   }
   /** Which side of the game the player has right now, when he wants only one of them. */
   private assign(): void {
@@ -126,7 +132,7 @@ export class Game {
     const s = plan.settings, humans: [boolean, boolean] = plan.part === 'watch' ? [false, false] : [true, plan.part === 'two'];
     if (plan.part === 'bat' && s.format !== 'nets') s.first = 0;
     const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, assist: this.profile.settings.assist, difficulty: this.profile.settings.difficulty, seed: s.seed && this.fixedSeed ? s.seed : Math.floor(Math.random() * 1e9) });
-    this.world.setTime(m.settings.tod);
+    this.world.setTime(m.settings.tod, m.settings.sky);
     // a side that only bowls bowls first; anything else is up to the toss
     this.ready(m, plan.part, false);
     this.mode = 'match'; this.controls.newBall();
@@ -191,10 +197,10 @@ export class Game {
     await this.dip(false);
   }
   private roamHints(): void {
-    const pad = this.input.last === 'pad', list: [string, string][] = pad ? [['LS', 'Walk'], ['X', 'Read'], ['B', 'Leave']] : [['W A S D', 'Walk, Shift to jog'], ['E', 'Read'], ['T', 'Time of day'], ['M', this.wasMode === 'match' ? 'Back to the match' : 'Menu']];
+    const pad = this.input.last === 'pad', list: [string, string][] = pad ? [['LS', 'Walk'], ['X', 'Read'], ['B', 'Leave']] : [['W A S D', 'Walk, Shift to jog'], ['E', 'Read'], ['T', 'Time of day'], ['Y', 'Weather'], ['M', this.wasMode === 'match' ? 'Back to the match' : 'Menu']];
     this.walk.lastElementChild?.replaceChildren(...(this.profile.settings.hints ? list : []).map(([k, a]) => h('li', {}, ...k.split(' ').map((q) => h('kbd', {}, q)), h('span', {}, a))));
   }
-  async changeTime(t: TimeOfDay): Promise<void> { if (t === this.world.atmosphere.current) return; await this.dip(true); await nextFrame(); this.world.setTime(t); this.engine.shadows.dirty = true; await this.dip(false); }
+  async changeTime(t: TimeOfDay, sky: Sky = this.world.weather.kind): Promise<void> { if (t === this.world.atmosphere.current && sky === this.world.weather.kind) return; await this.dip(true); await nextFrame(); this.world.setTime(t, sky); this.engine.shadows.dirty = true; await this.dip(false); }
 
   pause(): void { if (this.mode !== 'match' || this.paused) return; this.paused = true; this.audio.ui('back'); this.menus.open('pause', { inMatch: true, canDeclare: this.m.match.format.id === 'test' && this.m.humanBats && this.m.phase === 'setup' }); }
   resume(): void { this.menus.close(); this.card.close(); this.paused = false; this.hud.show(this.mode === 'match'); if (this.mode === 'match') this.breaks(true); }
@@ -210,6 +216,30 @@ export class Game {
     const m = this.m, i = innings(m.match);
     this.paused = true; this.menus.close();
     this.card.open(m, { title: `${m.teams[0].name} and ${m.teams[1].name}`, headline: `${m.match.format.label}. ${m.teams[i.side].name} ${m.scoreText()}`, tab, actions: [{ label: 'Back to the match', primary: true, run: () => this.resume() }] });
+  }
+
+  // ---- the film ------------------------------------------------------------------------------------------------------
+
+  /** "A day at the ground", played live; any key ends it. `from` starts at a later shot. */
+  async playFilm(from = 0): Promise<void> {
+    await this.dip(true);
+    this.menus.close(); this.leaveRoam(); this.hud.show(false); this.demo = true; this.before = this.world.atmosphere.current;
+    const m = await this.film.prepare({ seed: this.fixedSeed ? 7 : Math.floor(Math.random() * 1e6) }, nextFrame, (e, x) => this.turf.note(e, x));
+    this.ready(m, 'watch', true, false); this.mode = 'film'; m.hold = true;
+    while (this.view.dress(m, 2) > 0) await nextFrame();
+    this.view.streaks = false;
+    this.film.crowd = this.crowd; this.film.onCue = (e) => this.sound.on(e, m); this.film.onMusic = (p) => this.sound.music(p);
+    for (const x of this.film.shots) if (x.music) { this.audio.rehearse(x.music); await nextFrame(); }
+    this.film.onScene = (tod, sky, wet) => { this.world.setTime(tod, sky, wet); this.engine.shadows.dirty = true; };
+    this.bars.hidden = false; this.fade.style.transition = 'none'; this.fade.style.background = '#000'; this.film.start(from); this.dark = false; toggle(this.fade, 'on', false);
+  }
+  private before: TimeOfDay = 'golden';
+  private endFilm(): void {
+    if (this.mode !== 'film') return;
+    this.film.stop(); this.bars.hidden = true; this.fade.style.opacity = this.fade.style.transition = this.fade.style.background = ''; this.audio.silence(1.2); this.engine.post.setShot({ focus: null, aperture: 5.6, shutter: 90, cinema: 0 });
+    this.view.streaks = this.profile.settings.trail;
+    void this.dip(true).then(() => { this.world.setTime(this.before); return this.quit(); });
+    this.mode = 'menu';
   }
 
   // ---- the breaks ----------------------------------------------------------------------------------------------------
@@ -302,9 +332,11 @@ export class Game {
       if (code === 'KeyV' && this.menus.screen === 'home') { void this.enterRoam(); return true; }
       return false;
     }
+    if (this.mode === 'film') { this.endFilm(); return true; }
     if (this.mode === 'roam') switch (code) {
       case 'KeyM': case 'Escape': void this.toMatch(); return true;
       case 'KeyE': this.read = !this.read; return true;
+      case 'KeyY': { const all = Object.keys(SKIES) as Sky[]; void this.changeTime(this.world.atmosphere.current, all[(all.indexOf(this.world.weather.kind) + 1) % all.length]).then(() => this.say(SKIES[this.world.weather.kind].label)); return true; }
       case 'KeyT': void this.changeTime(TIMES[(TIMES.indexOf(this.world.atmosphere.current) + 1) % TIMES.length]).then(() => this.say(timeLabel(this.world.atmosphere.current))); return true;
       case 'KeyH': this.profile.settings.hints = !this.profile.settings.hints; this.roamHints(); return true;
       default: return /^(Key[WASD]|Arrow|Shift|Space)/.test(code);
@@ -345,6 +377,7 @@ export class Game {
   }
 
   private mouse(button: number): boolean {
+    if (this.mode === 'film') { this.endFilm(); return true; }
     if (this.mode === 'roam') { if (button === 0 && !this.input.locked) this.input.lock(); return true; }
     if (this.mode !== 'match' || this.paused || this.card.shown || this.editor.shown || this.menus.screen) return false;
     if (this.director.busy || this.m.phase === 'dead' || this.m.phase === 'over') { this.skip(); return true; }
@@ -352,6 +385,7 @@ export class Game {
   }
   private pad(b: PadButton): void {
     const m = this.m, sheet = this.card.shown || this.editor.shown;
+    if (this.mode === 'film') { this.endFilm(); return; }
     if (this.menus.screen || sheet) {
       if (b === 'B' || (b === 'Start' && this.menus.screen === 'pause')) { if (this.editor.shown) this.editor.close(); else if (this.card.shown) { if (m.phase !== 'innings' && m.phase !== 'result') this.resume(); } else if (!this.menus.up() && this.mode === 'match') this.resume(); }
       else if (b === 'A') { if (sheet) this.press(); else this.menus.press(); } else if (b === 'Down') { if (sheet) this.tab(1); else this.menus.step(1); } else if (b === 'Up') { if (sheet) this.tab(-1); else this.menus.step(-1); }
@@ -375,7 +409,7 @@ export class Game {
 
   private happen(e: MatchEvent): void {
     const m = this.m, t = this.world.stadium.turf;
-    this.sound.on(e, m); this.director.on(e, m);
+    this.sound.on(e, m); this.director.on(e, m); this.turf.note(e, m);
     if (this.mode === 'match') this.hud.on(e, m);
     switch (e.type) {
       case 'setup': this.controls.newBall(); this.point(); if (this.live.end !== m.end) this.rig.cut(); break;
@@ -409,7 +443,7 @@ export class Game {
     const e = this.engine, cam = e.camera, m = this.m, playing = this.mode === 'match', portrait = clamp(1.25 / Math.max(0.4, cam.aspect), 1, 1.9);
     this.time += dt;
     this.input.poll();
-    const frozen = this.simulating || (playing && (this.paused || this.director.holding));
+    const frozen = this.simulating || this.mode === 'film' || (playing && (this.paused || this.director.holding));
     if (playing && !this.paused && !this.card.shown) { this.controls.update(dt, m); if (this.director.onAir.studio) this.director.scrub(this.input.axis(['ArrowLeft'], ['ArrowRight']) * 0.35 * dt); }
     if (!frozen) {
       const before = m.now;
@@ -427,6 +461,10 @@ export class Game {
     let stage = this.live;
     const rest = playing && (m.phase === 'innings' || m.phase === 'result' || (m.phase === 'over' && this.profile.settings.television && m.phaseT > 0.25));
     if (this.mode === 'roam') this.roam.update(dt, this.input, cam);
+    else if (this.mode === 'film') {
+      const shot = this.film.frame(dt, e, portrait);
+      if (shot) { stage = shot; const k = this.film.dark; this.fade.style.opacity = String(k); (this.bars.firstElementChild as HTMLElement).style.opacity = String(this.film.title); } else this.endFilm();
+    }
     else if (this.mode === 'menu' || rest) { if (rest && !this.resting) this.drone.start(Math.floor(innings(m.match).balls / 6) % DRIFTS.length); toggle(this.fade, 'on', this.drone.update(dt, cam, portrait) || this.dark); }
     else stage = this.director.direct(this.paused ? 0 : dt, m, this.live, cam);
     this.resting = rest;
@@ -437,13 +475,19 @@ export class Game {
 
     const air = this.director.onAir, first = playing && !rest && this.rig.shot === 'helmet' && !air.replay;
     this.controls.paint(m, this.marks, playing && !rest && !air.replay && !this.director.busy && !this.paused);
-    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballPixels: playing ? 2.6 : 1.2 });
+    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballPixels: playing ? 2.6 : this.mode === 'film' ? 0 : 1.2 });
     this.light(stage, rest);
-    this.world.update(dt);
+    // in slow motion the whole world is slow: the dust, the wind in the grass, the hands in the crowd
+    const away = air.replay || (this.mode === 'film' && this.film.taped), pace = away ? clamp((stage.now - this.drawn) / Math.max(1e-4, dt), 0, 1) : 1;
+    this.drawn = stage.now; this.turf.frame(stage);
+    this.world.update(dt * pace);
     if (this.crowd) { toScene(stage.ballOn ? stage.ball : [10, 0, 1], stage.end, _v); this.crowd.watch(_v.x, _v.y, _v.z); }
-    this.sound.update(dt, cam, m, this.world.atmosphere.current, this.crowd ? 1 : 0.7);
+    this.sound.update(dt, cam, m, this.world.atmosphere.current, this.crowd ? 1 : 0.7, this.world.weather.kind === 'drizzle' ? 0.6 : 0);
     this.webcam?.frame(m, dt);
-    e.post.setFocus(playing && !rest && this.director.busy ? this.rig.focus : null);
+    if (this.mode !== 'film') {
+      const show = playing && !rest && this.director.busy, away = this.mode === 'menu' || rest;
+      e.post.setShot({ focus: show ? this.rig.focus : null, aperture: 2.8, shutter: show || away ? 180 : 90, cinema: show ? 1 : away ? 0.6 : 0 });
+    }
 
     // and what is written over it
     if (playing) {
@@ -460,12 +504,13 @@ export class Game {
     if (this.drawing) e.render(dt);
     this.input.endFrame();
   }
-  private tracked = false; private resting = false; private dark = false;
+  private drawn = 0; private tracked = false; private resting = false; private dark = false;
 
   /** Shadows are sharpest where the picture is. */
   private light(s: ReturnType<typeof makeStage>, rest: boolean): void {
     const c = this.engine.camera, f = this.focus;
-    if (this.mode === 'roam') { c.getWorldDirection(_v); f.copy(c.position).addScaledVector(_v.setY(0).normalize(), 9); f.y = this.roam.position.y; }
+    if (this.mode === 'film') f.copy(this.film.heart).setY(0);
+    else if (this.mode === 'roam') { c.getWorldDirection(_v); f.copy(c.position).addScaledVector(_v.setY(0).normalize(), 9); f.y = this.roam.position.y; }
     else if (this.mode === 'menu' || rest) f.set(10, 0, 0);
     else {
       // between the near end of the picture and the ball

@@ -4,7 +4,7 @@ import { TAU, clamp, clamp01, lerp, wrapAngle } from '../core/math.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
 import { makePose, qSlerp } from '../physics/cricket-ball.ts';
 import type { Pose } from '../physics/cricket-ball.ts';
-import { BONE_COUNT, makeRig } from '../characters/skeleton.ts';
+import { BONE_COUNT, OFFSET, PARENT, makeRig } from '../characters/skeleton.ts';
 import type { Rig } from '../characters/skeleton.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
@@ -124,6 +124,7 @@ export class Recorder {
       for (let j = 0; j < BONES; j += 4) { slerp(d, p + j, q + j, k, _q); r.lq.set(_q, j); }
       for (let c = 0; c < 3; c++) r.wp[c] = lerp(d[p + BONES + c], d[q + BONES + c], k);
       r.x = lerp(d[p + BONES + 3], d[q + BONES + 3], k); r.y = lerp(d[p + BONES + 4], d[q + BONES + 4], k); r.yaw = d[p + BONES + 5] + wrapAngle(d[q + BONES + 5] - d[p + BONES + 5]) * k;
+      joints(r);
       if (!d[p + BONES + 6]) { act.bat = null; continue; }
       const o = act.bat ??= makePose();
       for (let c = 0; c < 3; c++) o.p[c] = lerp(d[p + BONES + 7 + c], d[q + BONES + 7 + c], k);
@@ -131,6 +132,17 @@ export class Recorder {
     }
     s.rods.forEach((r, i) => { const p = a + RODS_AT + i * POSE, q = b + RODS_AT + i * POSE; for (let c = 0; c < 3; c++) r.p[c] = lerp(d[p + c], d[q + c], k); slerp(d, p + 3, q + 3, k, r.q); });
     return true;
+  }
+}
+/** Joint positions and world rotations from the local rotations kept on the tape: cameras ask where eyes and hands are. */
+function joints(r: Rig): void {
+  const { lq, wq, wp } = r;
+  for (let c = 0; c < 4; c++) wq[c] = lq[c];
+  for (let i = 1; i < BONE_COUNT; i++) {
+    const p = PARENT[i], [a, b, c, w] = wq.subarray(p * 4, p * 4 + 4), [e, f, g, h] = lq.subarray(i * 4, i * 4 + 4), x = OFFSET[i * 3], y = OFFSET[i * 3 + 1], z = OFFSET[i * 3 + 2];
+    wq[i * 4] = w * e + a * h + b * g - c * f; wq[i * 4 + 1] = w * f - a * g + b * h + c * e; wq[i * 4 + 2] = w * g + a * f - b * e + c * h; wq[i * 4 + 3] = w * h - a * e - b * f - c * g;
+    const tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x);
+    wp[i * 3] = wp[p * 3] + x + w * tx + b * tz - c * ty; wp[i * 3 + 1] = wp[p * 3 + 1] + y + w * ty + c * tx - a * tz; wp[i * 3 + 2] = wp[p * 3 + 2] + z + w * tz + a * ty - b * tx;
   }
 }
 const _q: Quat = [0, 0, 0, 1], _a: Quat = [0, 0, 0, 1], _b: Quat = [0, 0, 0, 1];

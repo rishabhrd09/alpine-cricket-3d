@@ -10,8 +10,15 @@ import { buildLakeVillage } from './lake-village.ts';
 import { FIELD, laneDistance, ovalK } from './site-plan.ts';
 import { buildStadium } from './stadium.ts';
 import type { StadiumModule } from './stadium.ts';
-import type { Blocker, Floor, PointOfInterest, WorldContext, WorldModule } from './types.ts';
+import type { Blocker, CrowdModule, Floor, PointOfInterest, WorldContext, WorldModule } from './types.ts';
+import { createAir } from './air.ts';
+import { createBirds } from './birds.ts';
+import { buildCrowd } from './crowd.ts';
+import { createGroundFx } from './ground-fx.ts';
+import type { GroundFx } from './ground-fx.ts';
 import { createLake } from './water.ts';
+import { createWeather } from './weather.ts';
+import type { Weather, WeatherKind } from './weather.ts';
 
 export type Underfoot = 'grass' | 'gravel' | 'stone' | 'wood' | 'pitch';
 type Report = (share: number, doing: string) => void;
@@ -19,7 +26,7 @@ type Report = (share: number, doing: string) => void;
 export class World {
   readonly engine: Engine;
   readonly atmosphere: Atmosphere;
-  stadium!: StadiumModule;
+  stadium!: StadiumModule; fx!: GroundFx; weather!: Weather; crowd: CrowdModule | null = null;
   readonly modules: WorldModule[] = [];
   readonly blockers: Blocker[] = [];
   readonly floors: Floor[] = [];
@@ -38,10 +45,16 @@ export class World {
       if (m) this.add(m);
     };
     await step(0.02, 'Waiting for the light', () => { this.atmosphere.set(tod); return null; });
-    if (!without.has('valley')) await step(0.14, 'Raising the mountains', () => buildAlpineValley(ctx));
+    let valley: ReturnType<typeof buildAlpineValley> | null = null;
+    if (!without.has('valley')) await step(0.14, 'Raising the mountains', () => (valley = buildAlpineValley(ctx)));
     await step(0.36, 'Rolling the pitch', () => (this.stadium = buildStadium(ctx)));
     if (!without.has('lake')) await step(0.52, 'Filling the lake', () => createLake(ctx));
-    if (!without.has('village')) await step(0.6, 'Opening the village', () => buildLakeVillage(ctx));
+    if (!without.has('village')) await step(0.58, 'Opening the village', () => buildLakeVillage(ctx));
+    if (!without.has('crowd')) { report(0.66, 'Letting the people in'); await nextFrame(); this.add((this.crowd = await buildCrowd(ctx, this.stadium))); }
+    await step(0.7, 'Looking at the sky', () => (this.fx = createGroundFx(ctx)));
+    if (!without.has('birds')) this.add(createBirds(ctx));
+    if (!without.has('air')) this.add(createAir(ctx, (valley as ReturnType<typeof buildAlpineValley> | null)?.forest));
+    this.add((this.weather = createWeather(ctx)));
     report(0.72, 'Finding the players');
     await nextFrame();
   }
@@ -53,7 +66,7 @@ export class World {
     if (m.places) this.places.push(...m.places);
   }
 
-  setTime(t: TimeOfDay): void { if (t !== this.atmosphere.current) this.atmosphere.set(t); }
+  setTime(t: TimeOfDay, sky: WeatherKind = 'fair', amount = 0.7): void { if (t !== this.atmosphere.current) this.atmosphere.set(t); this.weather.jump(sky, amount); }
 
   update(dt: number): void { this.time += dt; for (const m of this.modules) m.update?.(dt, this.time, this.engine.camera); }
 
