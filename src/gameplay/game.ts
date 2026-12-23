@@ -174,7 +174,7 @@ export class Game {
     await this.dip(true);
     this.menus.close(); this.wasMode = this.demo ? 'menu' : 'match'; this.mode = 'roam'; this.paused = false;
     this.m.hold = !this.demo; this.hud.show(false); this.card.close(); this.editor.close(); this.marks.hide(); this.director.skip();
-    if (!this.walked) { this.walked = true; this.roam.enter(76, 38, 20, -30); }
+    if (!this.walked) { this.walked = true; this.roam.enter(-8, 58, 50, -6); }
     this.engine.shadows.spread = 1.7; this.engine.shadows.dirty = true;
     this.walk.hidden = false; this.roamHints();
     this.input.lock();

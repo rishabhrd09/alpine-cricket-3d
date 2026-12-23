@@ -1,5 +1,6 @@
 // Plays whole matches without a screen and prints what kind of cricket comes out.
 //   node --import tsx scripts/soak.ts [format=t20] [matches=2] [seed=1] [pitch=true] [quick=1]
+//   human=arcade|authentic [sigma=0.045]   the first side is batted by a made-up player who presses keys with that timing error (s)
 import { performance } from 'node:perf_hooks';
 import { MatchController } from '../src/gameplay/match-controller.ts';
 import type { MatchSettings } from '../src/gameplay/match-controller.ts';
@@ -13,11 +14,22 @@ const how: Record<string, number> = {}, ev: Record<string, number> = {}, shots: 
 let longest = 0, steps = 0;
 const started = performance.now();
 for (let k = 0; k < matches; k++) {
-  const m = new MatchController({ format, humans: [false, false], seed: seed0 + k * 17, pitch: (arg.pitch ?? 'true') as MatchSettings['pitch'], tod: (arg.tod ?? 'midday') as MatchSettings['tod'], teams: k % 2 ? ['glaciers', 'tui'] : ['kea', 'falcons'] });
+  const m = new MatchController({ format, humans: [Boolean(arg.human), false], ...(arg.human ? { assist: arg.human as MatchSettings['assist'] } : {}), seed: seed0 + k * 17, pitch: (arg.pitch ?? 'true') as MatchSettings['pitch'], tod: (arg.tod ?? 'midday') as MatchSettings['tod'], teams: k % 2 ? ['glaciers', 'tui'] : ['kea', 'falcons'] });
   m.quick = quick; m.start();
   let guard = 0, balls = 0, since = 0;
+  const sigma = Number(arg.sigma ?? 0.045), any = (): number => Math.random(), bell = (): number => Math.sqrt(-2 * Math.log(1 - any())) * Math.cos(6.2832 * any());
+  let press = Infinity, asked: 'ground' | 'loft' | 'defend' | null = null;
   while (m.phase !== 'result' && guard++ < 9e6) {
-    m.step(1 / 60); steps++; since++;
+    if (arg.human && m.humanBats) {
+      if (m.phase !== 'flight') { press = Infinity; asked = null; }
+      else if (press === Infinity) {
+        const hit = m.path.timeAtX(1.5), u = any();
+        m.aim = [-70, -35, -10, 15, 40, 62, 90][Math.floor(any() * 7)] + bell() * 10;
+        asked = u < 0.14 ? 'loft' : u < 0.3 ? 'defend' : 'ground';
+        press = hit - 0.21 + bell() * sigma * m.timeScale;
+      } else if (asked && m.now >= press) { m.swing(asked, asked === 'ground' && any() < 0.35 ? 0.3 : 0.92); asked = null; }
+    }
+    m.step(1 / 60 * (arg.human && m.humanBats && m.phase === 'flight' ? 0.5 : 1)); steps++; since++;
     for (const e of m.take()) {
       ev[e.type] = (ev[e.type] ?? 0) + 1;
       if (e.type === 'scored') {

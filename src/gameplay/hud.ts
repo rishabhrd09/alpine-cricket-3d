@@ -64,7 +64,7 @@ export class Hud {
   show(on: boolean): void { this.root.hidden = !on; }
   /** The match graphics step aside for a full-screen picture, a replay for instance. */
   quiet(on: boolean): void { toggle(this.root, 'quiet', on); }
-  reset(): void { this.bannerLeft = this.timingLeft = this.cardLeft = 0; this.seen = this.listed = '?'; this.timed = false; this.closeReview(); this.picker.hidden = true; }
+  reset(): void { this.bannerLeft = this.timingLeft = this.cardLeft = this.toastLeft = 0; this.seen = this.listed = '?'; this.timed = false; this.closeReview(); this.picker.hidden = true; }
 
   // ---- every frame ---------------------------------------------------------------------------------------------------
 

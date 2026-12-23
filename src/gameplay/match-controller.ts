@@ -709,7 +709,7 @@ export class MatchController implements PlayHost {
     this.emit({ type: 'review', state: 'done', overturned: r.final !== r.given, kept: r.kept });
     if (a) a.given = r.final;
     if (this.refer) this.refer.out = r.final;
-    this.signal(this.umpires[0], r.final ? 'out' : 'notout');
+    if (this.quick) this.signal(this.umpires[0], r.final ? 'out' : 'notout');
     if (r.given && !r.final && this.play) this.play.runs = 0;
     this.phase = 'play'; this.review = null;
   }
@@ -835,7 +835,7 @@ export class MatchController implements PlayHost {
         break;
       case 'runup': this.runUp(s); break;
       case 'flight': case 'play': this.liveStep(s); break;
-      case 'review': this.now += s; if (stepReview(this.review as Review, dt)) this.closeReview(); break;
+      case 'review': { const r = this.review as Review, was = r.stage; this.now += s; const over = stepReview(r, dt); if (r.stage === 'verdict' && was !== 'verdict') this.signal(this.umpires[0], r.final ? 'out' : 'notout'); if (over) this.closeReview(); break; }
       case 'dead': this.now += s; this.afterStep(s); if (this.phaseT >= this.deadFor) this.next(); break;
       case 'over': this.now += s; if (!this.choosing && this.phaseT > (this.quick ? 0 : 2.6)) this.continue(); else if (this.quick) this.continue(); break;
       case 'innings': this.now += s; if (this.quick || (this.autopilotAll && this.phaseT > 6)) this.continue(); break;

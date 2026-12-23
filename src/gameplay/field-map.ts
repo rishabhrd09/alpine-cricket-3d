@@ -31,7 +31,7 @@ export function drawField(c: HTMLCanvasElement, m: MatchController, ball: readon
     dot(x, y, (o.names ? 3.4 : 2.9) * u + 1.2, p === m.bowler ? '#e8b34b' : p === m.keeper ? '#f2d9a0' : '#ffffff');
   }
   if (o.names) {
-    g.font = `500 ${Math.round(11.5 * Math.max(1, u * 0.62))}px "Barlow Condensed", sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.92)'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4;
+    g.font = `500 ${Math.round(13 * Math.max(1, u * 0.8))}px "Barlow Condensed", sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.92)'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4;
     m.spots.forEach(([x, y], i) => { const near = m.spots.some(([p, q], j) => j < i && Math.abs(Y(p) - Y(x)) < 15 && Math.abs(X(q) - X(y)) < 60); g.fillText(nameOf(x, y, m.hand), X(y), Y(x) + (near ? 7.4 * u + 12 : -5.2 * u - 3)); });
     g.shadowBlur = 0;
   }

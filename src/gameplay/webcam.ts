@@ -47,7 +47,12 @@ export class Webcam {
 
   get batting(): boolean { return this.session.running; }
   open(): void { this.panel.open(); }
-  toggle(hand: Hand): Promise<boolean> { if (!this.session.running) this.panel.setHand(this.panel.settings.hand ?? hand); return this.panel.toggleCamera(); }
+  async toggle(hand: Hand): Promise<boolean> {
+    if (!this.session.running) this.panel.setHand(this.panel.settings.hand ?? hand);
+    const on = await this.panel.toggleCamera();
+    if (!on && this.session.status.state === 'off') this.panel.hide();
+    return on;
+  }
   setAssist(a: AssistLevel): void { this.session.setAssist(a); }
 
   /** The bowler has let go. */

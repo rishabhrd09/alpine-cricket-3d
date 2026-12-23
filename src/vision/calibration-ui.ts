@@ -523,6 +523,7 @@ export class CalibrationUI {
   }
 
   private onStatus(s: VisionStatus): void {
+    if (s.state !== 'on') this.onQuality(this.session.quality);
     const on = s.state === 'on', busy = s.state === 'starting';
     this.root.dataset.state = s.state;
     write(this.cameraText, on ? 'Turn camera off' : busy ? 'Cancel' : 'Turn camera on');

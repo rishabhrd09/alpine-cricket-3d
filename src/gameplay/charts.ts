@@ -69,12 +69,12 @@ const across = (y: number, hand: Hand): number => y * offSign(hand);
 /** Where the balls pitched, seen from the bowler's end with off to the left, as every broadcaster draws it. */
 export function pitchMap(balls: readonly BallRecord[], handOf: (batter: number) => Hand, style: BowlingStyle): HTMLElement {
   const W = 220, H = 380, k = 60, top = 26, m = (x: number): number => top + clamp(x, -0.4, 11.4) * ((H - top - 12) / 11.6), c = W / 2 + 14;
-  const g = s('svg.chart', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Pitch map: ${balls.length} balls` });
+  const g = s('svg.chart', { viewBox: `-22 0 ${W + 22} ${H}`, role: 'img', 'aria-label': `Pitch map: ${balls.length} balls` });
   g.append(s('rect.strip', { x: c - 1.53 * k, y: m(-0.4), width: 3.06 * k, height: H - 6 - m(-0.4), rx: 3 }), s('rect.lane', { x: c - PITCH.halfWicket * k, y: m(0), width: 2 * PITCH.halfWicket * k, height: H - 6 - m(0) }));
   g.append(s('line.crease', { x1: c - 1.53 * k, x2: c + 1.53 * k, y1: m(PITCH.popping), y2: m(PITCH.popping) }), s('line.crease', { x1: c - 1.3 * k, x2: c + 1.3 * k, y1: m(0), y2: m(0) }));
   for (const y of [-1, 0, 1]) g.append(s('circle', { cx: c + y * PITCH.stumpGap * k, cy: m(0), r: 2.6, fill: '#f0e2c0' }));
   let from = 0;
-  for (const [id, to] of style === 'pace' ? PACE_ZONES : SPIN_ZONES) { const a = from; from = to; if (id === 'full-toss' || a > 11) continue; const mid = m((a + Math.min(11.4, to)) / 2); g.append(s('text.zone', { x: 2, y: mid + 4 }, { yorker: 'Yorker', 'half-volley': 'Full', good: 'Good', 'back-of-a-length': 'Back', short: 'Short', bouncer: 'Bouncer' }[id] ?? ''), s('line.grid', { x1: 44, x2: c + 1.53 * k, y1: m(Math.min(11.4, to)), y2: m(Math.min(11.4, to)) })); }
+  for (const [id, to] of style === 'pace' ? PACE_ZONES : SPIN_ZONES) { const a = from; from = to; if (id === 'full-toss' || a > 11) continue; const mid = m((a + Math.min(11.4, to)) / 2); g.append(s('text.zone', { x: -20, y: mid + 4 }, { yorker: 'Yorker', 'half-volley': 'Full', good: 'Good', 'back-of-a-length': 'Back', short: 'Short', bouncer: 'Bouncer' }[id] ?? ''), s('line.grid', { x1: c - 1.53 * k, x2: c + 1.53 * k, y1: m(Math.min(11.4, to)), y2: m(Math.min(11.4, to)) })); }
   for (const b of balls) if (Number.isFinite(b.pitchX) && Number.isFinite(b.pitchY)) g.append(ballMark(b, c - clamp(across(b.pitchY, handOf(b.striker)), -1.5, 1.5) * k, m(b.pitchX), 4.2));
   return h('figure.plot', {}, g, ballKey(balls.filter((b) => Number.isFinite(b.pitchX))));
 }

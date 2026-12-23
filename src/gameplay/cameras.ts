@@ -159,7 +159,7 @@ export class CameraRig {
         break;
       }
       // ---- replays
-      case 'side': { const y = -os * 7.6; set(1.3, y, 1.35, lerp(1.6, b[0], 0.35), 0, 0.95, 25); if (live) { const u = smooth(0.25, 1, hit); w.at[0] = lerp(w.at[0], b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.95, Math.max(0.8, b[2]), u); w.fov = lerp(25, 34, u) * portrait; } w.focus = 7.6; w.head = 0.18; break; }
+      case 'side': { const y = -os * 7.6; set(1.7, y * 1.08, 1.35, clamp(lerp(1.5, b[0], 0.3), 1.1, 3), 0, 0.95, 28); if (live) { const u = smooth(0.25, 1, hit); w.at[0] = lerp(w.at[0], b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.95, Math.max(0.8, b[2]), u); w.fov = lerp(28, 34, u) * portrait; } w.focus = 8.2; w.head = 0.18; break; }
       case 'front': { set(5.6, os * 1.5, 1.1, 0.6, 0.05, 0.85, 25); if (live) { const u = smooth(0.3, 1, hit); w.at[0] = lerp(0.6, b[0], u); w.at[1] = lerp(0.05, b[1], u); w.at[2] = lerp(0.85, Math.max(0.8, b[2]), u); } w.focus = 5; w.head = 0.2; break; }
       case 'keeper': { set(-7.6, os * 1.7, 1.05, 2, 0, 0.9, 30); if (live) { const u = smooth(0.2, 1, hit); w.at[0] = lerp(2, b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.9, Math.max(0.8, b[2]), u); } w.focus = 9; w.head = 0.2; break; }
       case 'replay': case 'arm': { set(L + 13, 0.35, 3.1, 3.4, 0, 0.75, 13); if (live) { const u = smooth(0.2, 0.9, hit), d = Math.max(6, Math.hypot(b[0] - w.eye[0], b[1] - w.eye[1])); w.at[0] = lerp(3.4, b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.75, Math.max(0.8, b[2]), u); w.fov = lerp(13, clamp(700 / d, 13, 50), u) * portrait; } w.head = 0.18; break; }
