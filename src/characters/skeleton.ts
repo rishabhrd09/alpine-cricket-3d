@@ -120,6 +120,7 @@ export interface Rig {
   /** clock at which a blend from this pose began, NaN before, and how far it has got */ since: number; done: number;
   /** what is left of a jump the arms did not make at once, and how fast it is dying away */ slack: Float32Array; slackV: Float32Array; /** the last solution for them, and its speed */ raw: Float32Array; rawV: Float32Array;
   /** height below which a foot may not pull the hips down in this frame */ floor: number;
+  /** metres the trunk has been drawn after a reaching hand */ drawn: number;
   /** a bat in one hand: how far its toe is swung about the palm, how far down the handle the hand is, and when that was */ tilt: number; held: number; heldT: number;
 }
 /** Values per foot in `Rig.feet`. */
@@ -127,7 +128,7 @@ const FOOT = 7;
 export function makeRig(scale = 1): Rig {
   const r: Rig = {
     x: 0, y: 0, yaw: 0, scale, lq: new Float32Array(BONE_COUNT * 4), wq: new Float32Array(BONE_COUNT * 4), wp: Float32Array.from(REST),
-    feet: new Float32Array(FOOT * 2), knees: new Float32Array(6), elbows: new Float32Array(6), time: NaN, vel: new Float32Array(BONE_COUNT * 3 + 3), floor: -1e9, own: false, ax: 0, ay: 0, ayaw: 0, sx: 0, sy: 0, since: NaN, done: 0, slack: new Float32Array(24), slackV: new Float32Array(24), raw: new Float32Array(32), rawV: new Float32Array(24), tilt: 0, held: 0, heldT: NaN,
+    feet: new Float32Array(FOOT * 2), knees: new Float32Array(6), elbows: new Float32Array(6), time: NaN, vel: new Float32Array(BONE_COUNT * 3 + 3), floor: -1e9, drawn: 0, own: false, ax: 0, ay: 0, ayaw: 0, sx: 0, sy: 0, since: NaN, done: 0, slack: new Float32Array(24), slackV: new Float32Array(24), raw: new Float32Array(32), rawV: new Float32Array(24), tilt: 0, held: 0, heldT: NaN,
   };
   for (let i = 0; i < BONE_COUNT; i++) { r.lq[i * 4 + 3] = 1; r.wq[i * 4 + 3] = 1; }
   for (let s = 0; s < 2; s++) { r.feet[s * FOOT + 1] = s ? -0.109 : 0.109; r.feet[s * FOOT + 6] = 1; }
@@ -554,6 +555,8 @@ function head(r: Rig, P: BodyPose): void {
 
 /** The fastest a landing foot draws the hips down after it, m/s. */
 const SINKS = 1.8;
+/** and the fastest a hand reaching for the ball draws the trunk after it, m/s */
+const DRAWS = 2.4;
 /** Planted feet must stay within reach: the pelvis sinks if the stride is too long for it, though never faster than a body can. */
 function sink(r: Rig, feet: readonly FootPose[], at: Vec3): void {
   for (let s = 0; s < 2; s++) {
@@ -603,9 +606,10 @@ export function solveRig(P: BodyPose, r: Rig): Rig {
   sink(r, P.feet, hip);
   trunk(r, P);
   // both hands on the bat, or a hand out for the ball: lean and step the body until they get there
+  let moved = 0;
   if (P.stretch > 0) {
-    let moved = 0;
-    for (let k = 0; k < 4 && moved < P.stretch; k++) {
+    const most = moving && !P.arms[0].fixed && !P.arms[1].fixed ? Math.min(P.stretch, r.drawn + DRAWS * dt) : P.stretch;
+    for (let k = 0; k < 4 && moved < most; k++) {
       let sx = 0, sy = 0, sz = 0;
       for (let s = 0; s < 2; s++) {
         const A = P.arms[s];
@@ -621,12 +625,13 @@ export function solveRig(P: BodyPose, r: Rig): Rig {
       }
       const m = Math.hypot(sx, sy, sz);
       if (m < 0.003) break;
-      const f = Math.min(1, (P.stretch - moved) / m);
+      const f = Math.min(1, (most - moved) / m);
       hip[0] += sx * f; hip[1] += sy * f; hip[2] += sz * f; moved += m * f;
       sink(r, P.feet, hip);
       trunk(r, P);
     }
   }
+  if (moving || !(Math.abs(dt) <= 1e-5)) r.drawn = moved;
   head(r, P);
   legDt = moving ? dt : 0;
   leg(r, 0, P.feet[0]); leg(r, 1, P.feet[1]);

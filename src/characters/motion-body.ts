@@ -204,9 +204,11 @@ export class Motion {
           F.pitch += (land * (1 - smooth(0, 0.2, u)) + off * smooth(lerp(0.5, 0.38, run), 1, u) - F.pitch) * (1 - Math.exp(-38 * dt)); F.z = 0; F.knee = 0;
           continue;
         }
+        // a foot the body has been carrying takes its step from where it is
+        if (F.tag === -2) { F.tag = -3; this.lift(F); }
         const T = (1 - Math.min(F.from < 0 ? duty : F.from, 0.94)) / f, begun = F.from < 0 ? duty : F.from;
         // the step is over when the cycle comes round, not before
-        F.u = p >= begun ? Math.max(F.u, clamp01((p - begun) / (1 - begun))) : p < duty || F.u > 0.6 ? 1 : F.u + dt / T;
+        F.u = F.tag === -3 ? F.u + dt / Math.max(T, 0.16 + 0.3 * Math.hypot(F.rx, F.ry)) : p >= begun ? Math.max(F.u, clamp01((p - begun) / (1 - begun))) : p < duty || F.u > 0.6 ? 1 : F.u + dt / T;
         if (F.u > 1) F.u = 1;
         const u = F.u, w = side * width * k, gx = cd * ahead * k - n * w, gy = sd * ahead * k + c * w;
         this.swing(F, u, gx, gy, -(0.25 + 0.35 * run) * T, -lerp(0.95, 0.8 - 0.15 * fast, run) * T, this.lx, this.ly);
@@ -215,7 +217,7 @@ export class Motion {
         F.z = F.z0 * (1 - smooth(0, 0.5, u)) + up * k * low * smooth(0, 0.3, v + 0.15);
         F.hd = F.h0 + wrapAngle(this.yaw + side * lerp(0.1, 0.02, run) - F.h0) * smooth(0.05, 0.85, u);
         F.pitch = lerp(F.p0, land, smooth(0.12, 0.93, u)) + run * (0.3 + 0.4 * fast) * Math.sin(Math.PI * Math.min(1, u / 0.62)); F.knee = F.k0 * (1 - smooth(0, 0.6, u));
-        if (u >= 1) { F.down = true; F.z = 0; F.since = 0; }
+        if (u >= 1) { F.down = true; F.z = 0; F.since = 0; if (F.tag === -3) F.tag = -1; }
       }
       return;
     }
@@ -233,6 +235,7 @@ export class Motion {
         if (!busy && err > most && Math.min(L.since, R.since) > 0.05) { most = err; worst = i; }
         continue;
       }
+      if (F.tag === -2) { F.tag = -1; F.dur = 0.26; this.lift(F); }
       F.u = Math.min(1, F.u + dt / F.dur);
       const u = F.u, d0 = Math.hypot(gx - F.rx, gy - F.ry);
       this.swing(F, u, gx, gy, 0, 0, cd, sd);

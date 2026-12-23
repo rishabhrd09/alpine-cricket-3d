@@ -297,8 +297,8 @@ function slide(): void {
   shape(0, 0, 0);
   w.low = 0.79 * k * (1 - smooth(0.5, 0.9, t)); w.back = lerp(0, -0.12, k) * (1 - up) + 0.1 * Math.sin(Math.PI * up); w.hipLean = lerp(0, -0.3, d) + 0.45 * Math.sin(Math.PI * up); w.chestLean = 0.62 * d + 0.1 * Math.sin(Math.PI * up); w.hipBend = s * 0.22 * d; w.chestBend = -s * 0.42 * d; w.chestYaw = -s * 0.1 * d;
   M.stride(m, stand(0.13), up < 1 ? 3 : 0);
-  if (t < 0.6) M.carry(m, main, 0.7, -s * 0.1, 0.015, -s * 0.1, -0.45, 0.35, 0.17); else if (up < 1) M.step(m, main, 1, (t - 0.6) / 0.06, 0.34, -s * 0.1, -s * 0.1, 0.01);
-  if (t < 0.66) M.carry(m, off, -0.02, s * 0.2, 0.02, s * 0.75, 0.9, -0.12, 0.17); else if (up < 1) M.step(m, off, 2, (t - 0.66) / 0.24, 0.1, s * 0.16, s * 0.2, 0.06);
+  if (t < 0.6) M.carry(m, main, 0.7, -s * 0.1, 0.015, -s * 0.1, -0.45, 0.35, 0.24); else if (up < 1) M.step(m, main, 1, (t - 0.6) / 0.06, 0.34, -s * 0.1, -s * 0.1, 0.01);
+  if (t < 0.66) M.carry(m, off, -0.02, s * 0.2, 0.02, s * 0.75, 0.9, -0.12, 0.24); else if (up < 1) M.step(m, off, 2, (t - 0.66) / 0.24, 0.1, s * 0.16, s * 0.2, 0.06);
   M.body(P, m, 25, 0.9); M.swingArms(P, m);
   const hit = smooth(0.04, 0.26, t), take = smooth(0.32, 0.6, t);
   arm(main, k, lerp(lerp(0.35, clamp(g[0], 0.1, 0.62), hit), 0.24, take), lerp(lerp(-s * 0.3, clamp(g[1], -0.45, 0.45), hit), -s * 0.2, take), lerp(lerp(0.5, 0.07, hit), lerp(0.32, 1.1, up), take), -0.2, -s, 0.35, 0.15 + 0.6 * smooth(0.28, 0.34, t)); palm(main, k * (1 - take), 0.45, s * 0.2, -0.85, 0.85, s * 0.2, 0.4);

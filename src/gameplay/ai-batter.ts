@@ -109,7 +109,7 @@ export function loftValue(angle: number, carry: number, clean: number, field: re
 
 /** Speed off the middle of the bat, m/s, and how far that carries when lifted. */
 export const exitSpeed = (bat: number, ball: number): number => 1.3 * (bat + ball) - ball;
-export const carryOf = (exit: number): number => Math.max(6, 4.3 * (exit - 14.7));
+export const carryOf = (exit: number): number => Math.max(6, 3.0 * (exit - 8.3));
 
 const AIMS = [-165, -140, -120, -100, -84, -66, -50, -34, -18, -6, 6, 18, 34, 50, 66, 84, 100, 120, 142];
 /** How hard each stroke is to play, 1 for a straight bat to a half-volley. */
@@ -139,7 +139,7 @@ export function decideBat(c: BatContext): BatDecision {
   const onStumps = Math.abs(end) < 0.19 && over < 0.86;
 
   // what the state of the game asks for: the same ball is left alone on the first morning and hit for six in the last over
-  const urge = { leave: lerp(0.42, -0.5, smooth(0, 0.6, tempo)), defend: lerp(0.5, -0.5, smooth(0, 0.75, tempo)), push: lerp(0.12, 0.05, tempo), strike: lerp(-0.62, 0.18, smooth(0.12, 0.7, tempo)), loft: lerp(-1.9, 0.1, smooth(0.14, 1, tempo)) };
+  const urge = { leave: lerp(0.42, -0.5, smooth(0, 0.6, tempo)), defend: lerp(0.5, -0.5, smooth(0, 0.75, tempo)), push: lerp(0.12, 0.05, tempo), strike: lerp(-0.5, 0.57, smooth(0.2, 0.85, tempo)), loft: lerp(-1.9, -0.05, smooth(0.14, 1, tempo)) };
 
   interface Option { stroke: Stroke | null; duck?: boolean; u: number; clean: number }
   const options: Option[] = [];
@@ -153,7 +153,7 @@ export function decideBat(c: BatContext): BatDecision {
 
   const strength = lerp(0.2, 1, player.power), inSpeed = (delivery.kmh / 3.6) * 0.86;
   for (const aim of AIMS) for (const [mode, soft] of [[0, 0.06], [0, 0.24], [1, 1], [2, 1]] as const) {
-    const power = mode === 0 ? soft : mode === 1 ? lerp(0.24, 0.48, strength) + 0.12 * tempo : lerp(0, 0.7, strength);
+    const power = mode === 0 ? soft : mode === 1 ? lerp(0.27, 0.54, strength) + 0.13 * tempo : lerp(0, 0.7, strength);
     const s = chooseStroke({ aim, mode: mode === 2 ? 'loft' : 'ground', foot: 'auto', power }, read);
     if (Math.abs(s.aim - aim) > 14) continue;                                        // it cannot be hit there
     if (s.kind === 'scoop' && (tempo < 0.75 || skill < 0.75)) continue;
