@@ -188,7 +188,9 @@ function groundContact(s: BallState, env: SurfaceEnv | null): void {
     }
   }
   if (strip && s.x > SURFACE.hardBand[0] && s.x < SURFACE.hardBand[1]) e += SURFACE.hardBonus;
-  const vn = -s.vz, jn = (1 + e) * vn;      // normal impulse per unit mass
+  const vn = -s.vz;
+  if (strip && vn > 7) e *= 1 - 0.022 * Math.min(6, vn - 7);      // the harder it is banged in, the less it gives back
+  const jn = (1 + e) * vn;      // normal impulse per unit mass
   s.vz = e * vn;
   // velocity of the contact point: v + w x r with r = (0, 0, -R)
   const cx = s.vx - s.wy * R, cy = s.vy + s.wx * R, slip = Math.sqrt(cx * cx + cy * cy);
@@ -421,10 +423,13 @@ export function bladeRestitution(along: number, across: number): number {
   return 0.5 - 0.27 * k * k - 0.16 * edge;
 }
 
-/** Hitting mass of the bat at a point along it: heaviest near the middle of the blade. */
-export function batEffectiveMass(along: number): number {
-  const d = Math.abs(along - 0.48);
-  return Math.max(0.35, 1 - 1.4 * d * d - 0.5 * d);
+/**
+ * What the ball feels of the bat at a point on its face, kg. In the middle the whole bat stands behind the blow; towards
+ * the toe or the splice it recoils about its balance point, and off to the side it twists in the hands.
+ */
+export function batEffectiveMass(along: number, across = 0): number {
+  const a = along - 0.44;
+  return 1 / (1 / 1.22 + (a * a) / 0.085 + (across * across) / 0.0021);
 }
 
 const _pc = makePose();
@@ -464,11 +469,13 @@ export function collideBat(s: BallState, x0: number, y0: number, z0: number, a: 
     return false;
   }
   const along = Math.max(BAT.handleTop, Math.min(BAT.toe, ly));
-  let e = part === 1 ? bladeRestitution(along, lx - _n[0] * R) : 0.18;
+  const across = lx - _n[0] * R;
+  let e = part === 1 ? bladeRestitution(along, across) : 0.18;
   if (face === -1) e *= 0.7;
   e *= eScale;
-  const r = BALL.mass / (part === 1 ? batEffectiveMass(along) : 0.5);
-  const jn = (-(1 + e) * un) / (1 + r);
+  const r = BALL.mass / (part === 1 ? batEffectiveMass(along, across) : 0.5);
+  // a bat held in two hands is never simply knocked aside: the ball always comes back off it
+  const jn = Math.max((-(1 + e) * un) / (1 + r), -1.05 * un);
   let vx = s.vx + jn * nx, vy = s.vy + jn * ny, vz = s.vz + jn * nz;
   // friction on the slip across the face: puts back-spin on a lofted drive, side-spin on a cut
   const tx = rvx - un * nx, ty = rvy - un * ny, tz = rvz - un * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);

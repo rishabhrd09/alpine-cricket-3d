@@ -8,7 +8,7 @@
 // Written for a right-hander with the off side at -y; a left-hander is the mirror image.
 import { clamp, clamp01, lerp, smooth } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
-import { BAT, copyPose, lerpPose, makeCapsule, makePose, qRotate } from '../physics/cricket-ball.ts';
+import { BALL, BAT, copyPose, lerpPose, makeCapsule, makePose, qRotate } from '../physics/cricket-ball.ts';
 import type { Capsule, Pose } from '../physics/cricket-ball.ts';
 import { basisToQuat, batFromAxis, swingPose } from '../physics/cricket-swing.ts';
 import type { Swing } from '../physics/cricket-swing.ts';
@@ -88,7 +88,7 @@ export class BatterBody {
   private stage = 0;
 
   constructor(scale = 1) {
-    this.rig = makeRig(scale);
+    this.rig = makeRig(scale); this.trial = makeRig(scale);
     const part = (p: BodyPart, front: boolean, r: number): PartShape => ({ part: p, front, shape: makeCapsule(r) });
     this.parts = [part('pad', true, 0.086), part('pad', false, 0.086), part('thigh', true, 0.092), part('thigh', false, 0.092), part('body', true, 0.15), part('helmet', true, 0.135), part('glove', true, 0.05), part('glove', false, 0.05), part('arm', true, 0.045), part('arm', false, 0.045)];
   }
@@ -153,9 +153,9 @@ export class BatterBody {
     const feet: Footwork = back ? 'back' : spec.feet;
     let fx: number, fy: number, bx: number, by: number, fh = -0.95, bh = -1.6, bp = 0, fp = 0, fk = 0, bk = 0;
     if (feet === 'stride') {
-      fx = clamp(cx - 0.1, 1.35 + adv, 2.12 + adv); fy = clamp(cy + (sw.kind === 'defence' ? 0.13 : 0.17), -0.72, 0.42); bx = 0.94 + adv; by = 0.32; bp = sw.kind === 'defence' ? 0.35 : 0.75;
-      fh = clamp(-1.05 - sw.aim * 0.004, -1.35, -0.6);
-    } else if (feet === 'press') { fx = clamp(cx - 0.26, 1.2 + adv, 1.9 + adv); fy = clamp(cy + 0.05, -0.3, 0.42); bx = 0.9 + adv; by = 0.32; bp = 0.55; fh = -0.75; }
+      fx = clamp(cx - (sw.kind === 'defence' ? 0.24 : 0.12), 1.32 + adv, 2.12 + adv); fy = clamp(cy + (sw.kind === 'defence' ? 0.13 : 0.2), -0.72, 0.46); bx = 0.94 + adv; by = 0.32; bp = sw.kind === 'defence' ? 0.35 : 0.75;
+      fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45);
+    } else if (feet === 'press') { fx = clamp(cx - 0.34, 1.05 + adv, 1.9 + adv); fy = clamp(cy + 0.05, -0.3, 0.46); bx = 0.9 + adv; by = 0.32; bp = 0.55; fh = -0.75; }
     else if (feet === 'back') { bx = clamp(cx - 0.42, 0.34, 0.8); by = clamp(cy + 0.13, -0.5, 0.42); fx = bx + 0.26; fy = by + 0.08; bh = -1.55; fh = -1.15; fp = 0.35; }
     else if (feet === 'cut') { bx = clamp(X - 0.24, 0.34, 0.9); by = clamp(Y - 0.1, -0.3, 0.5); fx = bx + 0.5; fy = by + 0.1; bh = -1.95; fh = -1.35; fp = 0.3; }
     else if (feet === 'open') { bx = clamp(X - 0.02, 0.4, 1.0); by = Y - 0.26; fx = bx + 0.14; fy = Y + 0.34; bh = -0.85; fh = -0.1; fp = 0.15; bp = 0.2; }
@@ -164,16 +164,52 @@ export class BatterBody {
     // the shoulders cannot be further from the feet than the body allows
     const w = spec.weight, ax = lerp(bx, fx, w), ay = lerp(by, fy, w), dx = X - ax, dy = Y - ay, r = Math.hypot(dx, dy), lim = feet === 'kneel' ? 0.42 : 0.3;
     if (r > lim) { X = ax + (dx * lim) / r; Y = ay + (dy * lim) / r; }
+    this.body.X = X; this.body.Y = Y; this.body.Z = clamp(Z, 0.8, 1.47 * k); this.body.hx = lerp(bx, fx, w) * 0.82 + X * 0.18; this.body.hy = lerp(by, fy, w) * 0.72 + (Y + 0.06) * 0.28 + 0.03; this.body.yaw = spec.yaw; this.body.turn = spec.turn; this.body.open = feet === 'open';
+    const f = this.room; f[0] = fx; f[1] = fy; f[2] = bx; f[3] = by; f[4] = fh; f[5] = bh;
+    this.makeRoom(sw, fp, bp);
+    [fx, fy, bx, by] = f; X = this.body.X; Y = this.body.Y;
     this.step(0, fx, fy, fh, fp, Math.max(t, land - 0.26), land, fk);
     // the back foot goes first when playing back, and stays until late when going forward
     if (feet === 'back' || feet === 'cut' || feet === 'open') { this.step(1, bx, by, bh, bp, t, Math.max(t + 0.1, land - 0.08)); this.step(0, fx, fy, fh, fp, Math.max(t + 0.04, land - 0.2), land + 0.02); }
     else this.step(1, bx, by, bh, bp, Math.max(t + 0.05, tc - 0.12), Math.max(t + 0.2, tc + 0.05), bk);
-    this.body.X = X; this.body.Y = Y; this.body.Z = clamp(Z, 0.8, 1.47 * k); this.body.hx = lerp(bx, fx, w) * 0.82 + X * 0.18; this.body.hy = lerp(by, fy, w) * 0.72 + (Y + 0.06) * 0.28 + 0.03; this.body.yaw = spec.yaw; this.body.turn = spec.turn; this.body.open = feet === 'open';
     // on the way down: weight moving, shoulders still closed
     this.hx.to = lerp(this.hx.x, this.body.hx, 0.7); this.hy.to = lerp(this.hy.x, this.body.hy, 0.7);
     this.tx.to = lerp(this.tx.x, X, 0.55); this.ty.to = lerp(this.ty.x, Y, 0.55); this.tz.to = lerp(this.tz.x, this.body.Z, 0.5);
     this.yaw.to = lerp(-1.5, spec.yaw, 0.35); this.hipYaw.to = 0.05; this.chestYaw.to = -0.22;
   }
+  /** feet at contact: front x y, back x y, headings */ private readonly room: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
+
+  /** Shifts legs and hips until the ball can reach the bat without meeting a pad first: beside the line of a drive, behind
+   *  the bat for a defensive push, inside a ball on the legs. */
+  private makeRoom(sw: Swing, fp: number, bp: number): void {
+    const m = this.m, f = this.room, b = this.body, R = this.trial, P = this.trialPose, front = m > 0 ? 0 : 1, legs = sw.kind === 'flick' || sw.kind === 'glance' || sw.spec.crouch > 0.6;
+    let moved = 0;
+    swingPose(sw, sw.tContact, this.trialBat); P.stretch = 0.3; P.look = false;
+    for (let n = 0; n < 9 && moved < 0.62; n++) {
+      this.compose(P, b.hx, b.hy, b.X, b.Y, b.Z, b.yaw, 0.1, 0.08);
+      setFoot(P.feet[front], f[0], f[1] * m, f[4] * m, 0, fp, true); setFoot(P.feet[1 - front], f[2], f[3] * m, f[5] * m, 0, bp, true);
+      gripBat(P, this.trialBat, this.hand, 1);
+      solveRig(P, R);
+      let worst = 0.002, k = -1, nx = 0, ny = 1;
+      for (let i = 0; i < 5; i++) {
+        this.axis(i, R, _p, _q);
+        const d = approach(sw.C, sw.vin, _p, _q, _n), lack = this.parts[i].shape.r + BALL.radius + (i < 2 ? 0.03 : 0.045) - d;
+        if (lack > worst) { worst = lack; k = i; nx = _n[0]; ny = _n[1] * m; }
+      }
+      if (k < 0) return;
+      const l = Math.hypot(nx, ny);
+      if (l < 0.02 || (ny < 0 && !legs)) { nx = -0.25; ny = 0.97; } else { nx /= l; ny /= l; }
+      // stepping back is easier than stepping aside once the ball is at the body
+      const s = worst * 1.12; moved += s; nx *= s; ny *= s;
+      if (k === 0) { f[0] += nx; f[1] += ny; b.hx += nx * 0.45; b.hy += ny * 0.45; }
+      else if (k === 1) { f[2] += nx; f[3] += ny; b.hx += nx * 0.4; b.hy += ny * 0.4; }
+      else { b.hx += nx; b.hy += ny; b.X += nx * 0.8; b.Y += ny * 0.8; f[0] += nx * 0.55; f[1] += ny * 0.55; f[2] += nx * 0.55; f[3] += ny * 0.55; }
+    }
+  }
+  private readonly trial: Rig;
+  private readonly trialBat: Pose = makePose();
+  private readonly trialPose: BodyPose = makeBodyPose();
+
   private readonly body = { X: 0, Y: 0, Z: 0, hx: 0, hy: 0, yaw: 0, turn: 0, open: false };
 
   /** Lets it go: hands high inside the line, or swaying back from a short one. */
@@ -181,7 +217,8 @@ export class BatterBody {
     this.enter('leave', t, 0.16);
     const y = line * this.m, away = height > 1.25;
     batFromAxis([1.12 + this.guardX + this.advanced, 0.34 * this.m, 1.27], [-0.42, 0.2 * this.m, 0.88], [0.5, -0.75 * this.m, 0.3], this.a);
-    if (away) { this.hx.to -= 0.1; this.hy.to = 0.46; this.tx.to = this.hx.to - 0.2; this.ty.to = 0.4; this.tz.to = 1.2 * this.rig.scale; this.chestYaw.to = 0.1; }
+    // to a short ball the hands drop and the head sways back out of its way
+    if (away) { batFromAxis([0.98, 0.52 * this.m, 0.82], [-0.32, 0.3 * this.m, -0.88], [0.9, -0.3 * this.m, 0], this.a); this.hx.to -= 0.1; this.hy.to = 0.46; this.tx.to = this.hx.to - 0.2; this.ty.to = 0.4; this.tz.to = 1.2 * this.rig.scale; this.chestYaw.to = 0.1; }
     else {
       const fx = 1.62 + this.advanced, fy = clamp(y + 0.32, -0.25, 0.35);
       this.step(0, fx, fy, -1.05, 0, t, t + 0.24); this.hx.to = 1.32 + this.advanced; this.hy.to = 0.36; this.tx.to = 1.4 + this.advanced; this.ty.to = 0.2; this.tz.to = 1.3 * this.rig.scale; this.chestYaw.to = 0.05;
@@ -289,12 +326,7 @@ export class BatterBody {
     const quick = this.mode === 'stroke' || this.mode === 'duck' || this.mode === 'leave', hl = quick ? 0.055 : this.mode === 'raw' ? 0.07 : 0.11;
     const P = this.pose, m = this.m, k = this.rig.scale;
     const hx = this.hx.step(dt, hl), hy = this.hy.step(dt, hl), X = this.tx.step(dt, hl), Y = this.ty.step(dt, hl), Z = this.tz.step(dt, hl), yaw = this.yaw.step(dt, hl), hipYaw = this.hipYaw.step(dt, hl), chestYaw = this.chestYaw.step(dt, hl * 0.8);
-    // lean and bend that carry the shoulders from over the hips to where they are wanted
-    const c = Math.cos(yaw), s = Math.sin(yaw), dx = X - hx, dy = Y - hy, f = dx * c + dy * s, l = -dx * s + dy * c, L = TORSO * k;
-    const plan = Math.min(0.93, Math.hypot(f, l) / L), up = L * Math.sqrt(1 - plan * plan);
-    const lean = Math.atan2(f, up), bend = -Math.atan2(l, Math.hypot(f, up));
-    P.yaw = yaw * m; P.px = hx; P.py = hy * m; P.pz = Math.min(Z - up, 0.955 * k);
-    P.hipYaw = hipYaw * m; P.hipLean = lean * 0.5; P.hipBend = bend * 0.5 * m; P.chestYaw = chestYaw * m; P.chestLean = lean * 0.72; P.chestBend = bend * 0.72 * m;
+    this.compose(P, hx, hy, X, Y, Z, yaw, hipYaw, chestYaw);
     P.look = true; P.lx = this.watch[0]; P.ly = this.watch[1]; P.lz = this.watch[2];
     for (let i = 0; i < 2; i++) {
       const st = this.feet[i], u = clamp01((t - st.t0) / (st.t1 - st.t0)), e = u * u * (3 - 2 * u), dist = Math.hypot(st.x1 - st.x0, st.y1 - st.y0);
@@ -308,20 +340,34 @@ export class BatterBody {
     this.solve(dt);
   }
 
+  /** Lean and bend that carry the shoulders from over the hips to where they are wanted. */
+  private compose(P: BodyPose, hx: number, hy: number, X: number, Y: number, Z: number, yaw: number, hipYaw: number, chestYaw: number): void {
+    const m = this.m, k = this.rig.scale, c = Math.cos(yaw), s = Math.sin(yaw), dx = X - hx, dy = Y - hy, f = dx * c + dy * s, l = -dx * s + dy * c, L = TORSO * k;
+    const plan = Math.min(0.93, Math.hypot(f, l) / L), up = L * Math.sqrt(1 - plan * plan);
+    const lean = Math.atan2(f, up), bend = -Math.atan2(l, Math.hypot(f, up));
+    P.yaw = yaw * m; P.px = hx; P.py = hy * m; P.pz = Math.min(Z - up, 0.955 * k);
+    P.hipYaw = hipYaw * m; P.hipLean = lean * 0.5; P.hipBend = bend * 0.5 * m; P.chestYaw = chestYaw * m; P.chestLean = lean * 0.72; P.chestBend = bend * 0.72 * m;
+  }
+
+  /** Ends of the axis of one of the first five shapes: front pad, back pad, front thigh, back thigh, trunk. */
+  private axis(i: number, r: Rig, a: Vec3, b: Vec3): void {
+    const front = this.m > 0, left = i % 2 === 0 ? front : !front;
+    let ea = 0.02, eb = 0.24;
+    if (i < 2) { jointAt(r, left ? B.FOOT_L : B.FOOT_R, a); jointAt(r, left ? B.SHIN_L : B.SHIN_R, b); }          // pads reach above the knee
+    else if (i < 4) { jointAt(r, left ? B.SHIN_L : B.SHIN_R, a); jointAt(r, left ? B.THIGH_L : B.THIGH_R, b); ea = -0.3; eb = -0.05; }
+    else { jointAt(r, B.HIPS, a); jointAt(r, B.SPINE2, b); ea = -0.1; eb = 0.16; }
+    for (let k = 0; k < 3; k++) { const d = b[k] - a[k]; a[k] -= d * ea; b[k] += d * eb; }
+  }
+
   private solve(dt: number): void {
     solveRig(this.pose, this.rig);
     const r = this.rig, front = this.m > 0 ? 0 : 1, back = 1 - front, h = Math.max(dt, 1e-3);
-    const seg = (i: number, a: number, b: number, extA: number, extB: number): void => {
+    for (let i = 0; i < 5; i++) {
       const c = this.parts[i].shape;
-      jointAt(r, a, _a); jointAt(r, b, _b);
-      const x = _b[0] - _a[0], y = _b[1] - _a[1], z = _b[2] - _a[2];
-      c.vx = clamp((_a[0] - x * extA - c.ax) / h, -30, 30); c.vy = clamp((_a[1] - y * extA - c.ay) / h, -30, 30); c.vz = clamp((_a[2] - z * extA - c.az) / h, -30, 30);
-      c.ax = _a[0] - x * extA; c.ay = _a[1] - y * extA; c.az = _a[2] - z * extA; c.bx = _b[0] + x * extB; c.by = _b[1] + y * extB; c.bz = _b[2] + z * extB;
-    };
-    const F = [B.FOOT_L, B.FOOT_R], K = [B.SHIN_L, B.SHIN_R], T = [B.THIGH_L, B.THIGH_R];
-    seg(0, F[front], K[front], 0.02, 0.24); seg(1, F[back], K[back], 0.02, 0.24);        // pads reach above the knee
-    seg(2, K[front], T[front], -0.3, -0.05); seg(3, K[back], T[back], -0.3, -0.05);
-    seg(4, B.HIPS, B.SPINE2, -0.1, 0.16);
+      this.axis(i, r, _a, _b);
+      c.vx = clamp((_a[0] - c.ax) / h, -30, 30); c.vy = clamp((_a[1] - c.ay) / h, -30, 30); c.vz = clamp((_a[2] - c.az) / h, -30, 30);
+      c.ax = _a[0]; c.ay = _a[1]; c.az = _a[2]; c.bx = _b[0]; c.by = _b[1]; c.bz = _b[2];
+    }
     const hel = this.parts[5].shape;
     jointAt(r, B.HEAD, _a, 0, 0.055, -0.035);
     hel.ax = hel.bx = _a[0]; hel.ay = hel.by = _a[1]; hel.az = _a[2]; hel.bz = _a[2] + 0.04;
@@ -330,12 +376,27 @@ export class BatterBody {
       fistAt(r, sd, _a);
       g.vx = clamp((_a[0] - g.ax) / h, -30, 30); g.vy = clamp((_a[1] - g.ay) / h, -30, 30); g.vz = clamp((_a[2] - g.az) / h, -30, 30);
       g.ax = g.bx = _a[0]; g.ay = g.by = _a[1]; g.az = _a[2] - 0.02; g.bz = _a[2] + 0.02;
-      seg(8 + i, sd ? B.FARM_R : B.FARM_L, sd ? B.HAND_R : B.HAND_L, 0, 0);
+      const f = this.parts[8 + i].shape;
+      jointAt(r, sd ? B.FARM_R : B.FARM_L, _a); jointAt(r, sd ? B.HAND_R : B.HAND_L, _b);
+      f.vx = clamp((_a[0] - f.ax) / h, -30, 30); f.vy = clamp((_a[1] - f.ay) / h, -30, 30); f.vz = clamp((_a[2] - f.az) / h, -30, 30);
+      f.ax = _a[0]; f.ay = _a[1]; f.az = _a[2]; f.bx = _b[0]; f.by = _b[1]; f.bz = _b[2];
     }
   }
 }
 
-const _v: Vec3 = [0, 0, 0], _a: Vec3 = [0, 0, 0], _b: Vec3 = [0, 0, 0], _ax: Vec3 = [0, 0, 0], _fc: Vec3 = [0, 0, 0], _sd: Vec3 = [0, 0, 0];
+const _v: Vec3 = [0, 0, 0], _a: Vec3 = [0, 0, 0], _b: Vec3 = [0, 0, 0], _ax: Vec3 = [0, 0, 0], _fc: Vec3 = [0, 0, 0], _sd: Vec3 = [0, 0, 0], _p: Vec3 = [0, 0, 0], _q: Vec3 = [0, 0, 0], _n: Vec3 = [0, 0, 0];
+
+/** Distance between the last stretch of the ball's way to `to` (velocity v) and the segment a-b; `n` points from the ball to the segment. */
+function approach(to: Vec3, v: Vec3, a: Vec3, b: Vec3, n: Vec3): number {
+  let best = Infinity;
+  for (let i = 0; i <= 14; i++) {
+    const u = i * 0.0033, x = to[0] - v[0] * u, y = to[1] - v[1] * u, z = to[2] - v[2] * u;
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], k = clamp01(((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz || 1));
+    const ex = a[0] + dx * k - x, ey = a[1] + dy * k - y, ez = a[2] + dz * k - z, d = Math.hypot(ex, ey, ez);
+    if (d < best) { best = d; n[0] = ex; n[1] = ey; n[2] = ez; }
+  }
+  return best;
+}
 /** Where each fist sits along the handle, and how the palm lies diagonally across it. */
 const TOP_HAND = -0.078, BOTTOM_HAND = 0.03, SLANT = 0.85;
 

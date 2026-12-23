@@ -42,7 +42,7 @@ export const DELIVERIES: Record<DeliveryKind, DeliverySpec> = {
   reverse: D('Reverse swing', 'Old ball, high pace: late, towards the shiny side', PACE, { swing: -1, top: -1, revs: 20, pace: 1.02, length: 3.6, risk: 1.1 }),
   offcutter: D('Off-cutter', 'Fingers down the off side of the ball: cuts in', PACE, { pace: 0.94, turn: 0.8, top: 0.1, revs: 17, seam: 0.75, seamDir: 1, length: 6.6 }),
   legcutter: D('Leg-cutter', 'Fingers across the seam: cuts away', PACE, { pace: 0.94, turn: -0.8, top: 0.1, revs: 17, seam: 0.75, seamDir: -1, length: 6.6 }),
-  bouncer: D('Bouncer', 'Banged in short to climb at the ribs or the head', PACE, { pace: 1.02, top: -1, revs: 20, seam: 0.3, length: 10.8, risk: 1.15 }),
+  bouncer: D('Bouncer', 'Banged in short to climb at the ribs or the head', PACE, { pace: 1.02, top: -1, revs: 20, seam: 0.3, length: 10.3, risk: 1.15 }),
   yorker: D('Yorker', 'Right in the blockhole', PACE, { pace: 1.01, top: -1, revs: 18, swing: 0, length: 1.35, risk: 1.35 }),
   slower: D('Slower ball', 'Same arm, a fifth less pace: it dips and stops', PACE, { pace: 0.77, turn: 0.35, top: 0.7, revs: 24, length: 5.4, risk: 1.15 }),
   offbreak: D('Off-break', 'Turns in to the right-hander', FINGER, { turn: 1, top: 0.35, revs: 33, length: 4.2 }),
@@ -254,32 +254,39 @@ export const ballBounce = (c: BallCondition): number => hardness(c);
 // ---------------------------------------------------------------------------------------------------------------------
 // The flight ahead
 
-const SAMPLE = 4;                      // physics steps per stored sample
-const MAX = 1440;                      // 6 s at 240 Hz
 
 /**
- * The path a ball will take if nobody touches it, stored at 240 Hz. The batter reads it to plan the stroke, the keeper
- * and slips to position themselves, the umpire to judge a wide. Reused from ball to ball without allocating.
+ * The path a ball will take if nobody touches it, stored at 240 Hz (or as asked). The batter reads it to plan the stroke,
+ * the keeper and the fielders to move to it, the umpire to judge a wide. Reused from ball to ball without allocating.
  */
 export class BallTrack implements BallPath {
-  readonly t = new Float64Array(MAX);
-  readonly x = new Float64Array(MAX);
-  readonly y = new Float64Array(MAX);
-  readonly z = new Float64Array(MAX);
+  readonly t: Float64Array;
+  readonly x: Float64Array;
+  readonly y: Float64Array;
+  readonly z: Float64Array;
   n = 0;
   bounceX = NaN; bounceY = NaN; bounceT = NaN;
+  /** the ball came to rest at the last sample */ stopped = false;
   private readonly s = createBall();
   private hint = 0;
+  private readonly every: number;
+
+  /** `every` is the number of physics steps per stored sample, `max` the number of samples. */
+  constructor(every = 4, max = 1440) {
+    this.every = every;
+    this.t = new Float64Array(max); this.x = new Float64Array(max); this.y = new Float64Array(max); this.z = new Float64Array(max);
+  }
 
   /** Runs a copy of the ball on until it is past `endX`, has stopped, or `maxT` is reached. */
   trace(from: BallState, env: SurfaceEnv | null, endX = -14, maxT = 4): this {
     const s = copyBall(this.s, from), t1 = from.t + maxT;
-    this.n = 0; this.hint = 0;
+    this.n = 0; this.hint = 0; this.stopped = false;
     this.push(s);
-    while (this.n < MAX && s.t < t1) {
-      for (let i = 0; i < SAMPLE; i++) stepBall(s, STEP, env);
+    while (this.n < this.t.length && s.t < t1) {
+      for (let i = 0; i < this.every; i++) stepBall(s, STEP, env);
       this.push(s);
-      if (s.x < endX || (s.rolling && s.vx * s.vx + s.vy * s.vy < 0.01)) break;
+      if (s.rolling && s.vx * s.vx + s.vy * s.vy < 0.01) { this.stopped = true; break; }
+      if (s.x < endX) break;
     }
     this.bounceX = s.bounceX; this.bounceY = s.bounceY; this.bounceT = s.bounceT;
     return this;

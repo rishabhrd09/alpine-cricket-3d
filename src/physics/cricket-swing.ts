@@ -50,22 +50,22 @@ const S = (label: string, plane: Plane, foot: 'front' | 'back', full: number, sh
 export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> = {
   defence: S('Forward defence', 'vertical', 'front', 1.6, 1.3, 0, -35, 40, 1.4, 3.2, { r: 0.86, back: -0.8, through: 0.16, soft: 0.42, e0: -14, e1: -6, crouch: 0.3 }),
   backdefence: S('Back-foot defence', 'vertical', 'back', 1.05, 0.82, 5, -40, 45, 1.2, 2.8, { r: 0.84, back: -0.7, through: 0.14, soft: 0.42, e0: -14, e1: -6, crouch: 0.02 }),
-  drive: S('Straight drive', 'vertical', 'front', 1.7, 1.2, 0, -14, 26, 12, 26, { crouch: 0.26 }),
-  ondrive: S('On drive', 'vertical', 'front', 1.72, 1.15, -24, -50, -8, 11, 24, { crouch: 0.26 }),
-  coverdrive: S('Cover drive', 'vertical', 'front', 1.68, 1.2, 48, 18, 72, 12, 26, { crouch: 0.3 }),
-  squaredrive: S('Square drive', 'vertical', 'front', 1.45, 1.0, 80, 60, 105, 11, 23, { crouch: 0.3 }),
+  drive: S('Straight drive', 'vertical', 'front', 1.7, 1.2, 0, -14, 26, 4.5, 26, { crouch: 0.26 }),
+  ondrive: S('On drive', 'vertical', 'front', 1.72, 1.15, -24, -50, -8, 4.2, 24, { crouch: 0.26 }),
+  coverdrive: S('Cover drive', 'vertical', 'front', 1.68, 1.2, 48, 18, 72, 4.5, 26, { crouch: 0.3 }),
+  squaredrive: S('Square drive', 'vertical', 'front', 1.45, 1.0, 80, 60, 105, 4.5, 23, { crouch: 0.3 }),
   latecut: S('Late cut', 'cross', 'back', 0.5, 0.42, 142, 112, 168, 3, 8, { back: -1.4, through: 0.9, soft: 0.85, r: 0.86 }),
-  cut: S('Square cut', 'cross', 'back', 0.72, 0.62, 88, 48, 118, 12, 25, { back: -2.1, through: 1.9 }),
-  pull: S('Pull', 'cross', 'back', 1.15, 1.02, -84, -122, -38, 13, 26, { back: -2.0, through: 2.5 }),
-  hook: S('Hook', 'cross', 'back', 1.05, 0.95, -122, -158, -92, 12, 24, { back: -1.9, through: 2.5, e0: 2 }),
+  cut: S('Square cut', 'cross', 'back', 0.72, 0.62, 88, 48, 118, 5, 25, { back: -2.1, through: 1.9 }),
+  pull: S('Pull', 'cross', 'back', 1.15, 1.02, -84, -122, -38, 6, 26, { back: -2.0, through: 2.5 }),
+  hook: S('Hook', 'cross', 'back', 1.05, 0.95, -122, -158, -92, 7, 24, { back: -1.9, through: 2.5, e0: 2 }),
   glance: S('Leg glance', 'vertical', 'front', 1.35, 0.95, -142, -170, -112, 2.5, 7, { r: 0.86, back: -1.0, through: 0.8, soft: 0.85, crouch: 0.16 }),
-  flick: S('Flick off the pads', 'vertical', 'front', 1.5, 1.05, -66, -115, -34, 9, 21, { r: 0.92, back: -1.9, through: 2.0, crouch: 0.2 }),
-  sweep: S('Sweep', 'cross', 'front', 1.85, 1.6, -98, -140, -58, 10, 18, { back: -1.8, through: 2.1, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
-  reversesweep: S('Reverse sweep', 'cross', 'front', 1.8, 1.55, 106, 72, 150, 9, 17, { back: -1.6, through: 1.9, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
+  flick: S('Flick off the pads', 'vertical', 'front', 1.5, 1.05, -66, -115, -34, 4, 21, { r: 0.92, back: -1.9, through: 2.0, crouch: 0.2 }),
+  sweep: S('Sweep', 'cross', 'front', 1.85, 1.6, -98, -140, -58, 6, 18, { back: -1.8, through: 2.1, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
+  reversesweep: S('Reverse sweep', 'cross', 'front', 1.8, 1.55, 106, 72, 150, 6, 17, { back: -1.6, through: 1.9, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
   scoop: S('Scoop', 'under', 'front', 1.35, 1.15, -172, -215, -130, 4, 8, { r: 0.8, back: -0.8, through: 1.1, soft: 0.95, e0: 40, e1: 54, zMin: 0.2, zMax: 1.3, crouch: 0.7 }),
-  loft: S('Lofted drive', 'vertical', 'front', 1.75, 1.2, 0, -45, 45, 15, 28, { e0: 24, e1: 40, through: 2.6, crouch: 0.18 }),
-  slogsweep: S('Slog sweep', 'cross', 'front', 1.9, 1.6, -62, -92, -36, 14, 25, { e0: 22, e1: 40, back: -2.0, through: 2.6, zMin: 0.2, zMax: 1.2, crouch: 0.86 }),
-  insideout: S('Inside-out drive', 'vertical', 'front', 1.72, 1.2, 52, 28, 76, 14, 26, { e0: 20, e1: 38, through: 2.5, crouch: 0.22 }),
+  loft: S('Lofted drive', 'vertical', 'front', 1.75, 1.2, 0, -45, 45, 11, 28, { e0: 24, e1: 40, through: 2.6, crouch: 0.18 }),
+  slogsweep: S('Slog sweep', 'cross', 'front', 1.9, 1.6, -62, -92, -36, 11, 25, { e0: 22, e1: 40, back: -2.0, through: 2.6, zMin: 0.2, zMax: 1.2, crouch: 0.86 }),
+  insideout: S('Inside-out drive', 'vertical', 'front', 1.72, 1.2, 52, 28, 76, 10.5, 26, { e0: 20, e1: 38, through: 2.5, crouch: 0.22 }),
 };
 
 export const strokeLabel = (k: StrokeKind): string => (k === 'leave' ? 'Leave' : k === 'duck' ? 'Duck' : STROKES[k].label);
@@ -132,7 +132,7 @@ export function gradeTiming(error: number, assist: number): TimingGrade {
 
 /** The ball's expected flight, as the batter reads it. */
 export interface BallPath {
-  bounceX: number;
+  bounceX: number; bounceT: number;
   at(t: number, out: Vec3): Vec3;
   velocityAt(t: number, out: Vec3): Vec3;
   /** time the ball passes a distance in front of the stumps, NaN if it never does */ timeAtX(x: number): number;
@@ -156,7 +156,7 @@ export interface Swing {
   grade: TimingGrade;
   reachable: boolean;
   /** when the ball arrives, and when the bat comes through */ tArr: number; tContact: number;
-  /** intended contact point */ C: Vec3;
+  /** intended contact point, and the ball's velocity as it gets there */ C: Vec3; vin: Vec3;
   pivot: Vec3; r: number;
   /** unit vectors at contact: grip to toe, and direction of travel */ rv: Vec3; tv: Vec3;
   w: number; alphaB: number; Td: number; k: number; alphaF: number; tau: number; t0: number;
@@ -226,7 +226,7 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   const late = Math.max(0, early), hurried = Math.max(0, -early);
   let aim = stroke.aim;
   if (spec.plane !== 'under') aim += clamp(early * 420, -38, 38) * (spec.soft < 0.6 ? 0.5 : 1);
-  const loft = clamp01(stroke.loft);
+  const loft = clamp(stroke.loft, 0, 1.4);
   const elev = lerp(spec.e0, spec.e1, loft) + clamp(hurried * 260, 0, 16) - clamp(late * 120, 0, 6);
   const power = clamp01(stroke.power), speed = lerp(spec.v0, spec.v1, power);
   const ce = Math.cos(elev * DEG);
@@ -273,10 +273,11 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
     C[1] - tv[1] * g - rv[1] * (r + along) - ay * across,
     C[2] - tv[2] * g - rv[2] * (r + along) - az * across,
   ];
-  const w = speed / r, alphaB = spec.back, Td = clamp((1.35 * -alphaB) / w, 0.16, 0.34);
+  // a push needs little backlift, a big hit all of it
+  const w = speed / r, alphaB = spec.back * (spec.soft < 0.6 ? 1 : lerp(0.42, 1, Math.pow(power, 0.7))), Td = clamp((1.35 * -alphaB) / w, 0.16, 0.34);
   return {
     stroke, kind: stroke.kind, spec, hand, aim, loft, power, early, grade, reachable: Math.abs(yRel - reachY) < 0.02,
-    tArr, tContact: tHit, C, pivot, r, rv, tv, w, alphaB, Td, k: Math.max(1, (w * Td) / -alphaB), alphaF: spec.through, tau: Math.max(0.04, spec.through / w), t0: tHit - Td,
+    tArr, tContact: tHit, C, vin: [_v[0], _v[1], _v[2]], pivot, r, rv, tv, w, alphaB, Td, k: Math.max(1, (w * Td) / -alphaB), alphaF: spec.through, tau: Math.max(0.04, spec.through / w), t0: tHit - Td,
     soft: spec.soft, frontFoot: spec.foot === 'front' && stroke.foot !== 'back',
   };
 }

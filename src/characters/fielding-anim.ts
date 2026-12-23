@@ -16,6 +16,7 @@ export type Signal = 'four' | 'six' | 'out' | 'notout' | 'wide' | 'noball' | 'by
 export interface Mover {
   x: number; y: number;
   /** heading, rad */ hd: number;
+  /** direction of travel, rad: sideways or backwards steps when it differs from the heading */ dir: number;
   /** speed, m/s, and distance covered so far: the stride follows the ground */ v: number; travelled: number;
   act: Action;
   /** seconds into the action */ t: number;
@@ -49,7 +50,7 @@ export const strideLength = (v: number): number => (v < 2.4 ? 0.86 + v * 0.42 : 
 /** Walk, jog and sprint from ground covered: a foot on the ground stays where it is. */
 export function gait(P: BodyPose, m: Mover, crouch = 0, lean = 0): void {
   const v = Math.max(0, m.v), k = m.scale, run = smooth(2.0, 3.8, v), sprint = smooth(4.5, 8, v), L = strideLength(v), ph = (((m.travelled / L + m.seed) % 1) + 1) % 1, go = smooth(0.05, 0.6, v);
-  const duty = lerp(lerp(0.62, 0.36, run), 0.25, sprint), half = (L * duty) / 2, c = Math.cos(m.hd), s = Math.sin(m.hd), width = lerp(0.095, 0.045, run) * k + crouch * 0.13 * k;
+  const duty = lerp(lerp(0.62, 0.36, run), 0.25, sprint), half = (L * duty) / 2, c = Math.cos(m.hd), s = Math.sin(m.hd), cd = Math.cos(m.dir), sd = Math.sin(m.dir), width = lerp(0.095, 0.045, run) * k + crouch * 0.13 * k;
   let bob = 0;
   P.yaw = m.hd; P.stretch = 0; P.blink = 0;
   for (let i = 0; i < 2; i++) {
@@ -65,7 +66,7 @@ export function gait(P: BodyPose, m: Mover, crouch = 0, lean = 0): void {
       z = Math.sin(Math.PI * Math.pow(u, lerp(1, 0.8, run))) * lerp(0.07, lerp(0.24, 0.42, sprint), run); pitch = lerp(lerp(0.6, 1.1, run), -0.18, smooth(0, 0.85, u));
     }
     f *= go; z *= go; pitch *= go;
-    setFoot(P.feet[i], m.x + c * f - s * width * side, m.y + s * f + c * width * side, m.hd + side * (0.09 * (1 - run) + crouch * 0.28), z * k, pitch, down || go < 0.5);
+    setFoot(P.feet[i], m.x + cd * f - s * width * side, m.y + sd * f + c * width * side, m.hd + side * (0.09 * (1 - run) + crouch * 0.28), z * k, pitch, down || go < 0.5);
   }
   const swing = Math.sin(ph * Math.PI * 2) * go;
   P.px = m.x + c * (0.015 + run * 0.05) * k; P.py = m.y + s * (0.015 + run * 0.05) * k; P.pz = (HIP_H - 0.018 - crouch * 0.3 - run * 0.02) * k + bob * k;

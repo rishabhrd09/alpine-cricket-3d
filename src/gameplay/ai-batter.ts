@@ -1,0 +1,203 @@
+// The computer batter. It reads the ball with human error, weighs every stroke it could play against the field and the
+// state of the match, and then has to execute: the bat follows the same planner and the same physics as the player's.
+//
+// Two things decide its fate. The choice: runs on offer minus the price of getting out. And the execution: timing, and how
+// much of the ball's late movement (swing, seam, turn, uneven bounce) it managed to follow.
+import { DEG, clamp, clamp01, gauss, lerp, smooth, wrapAngle } from '../core/math.ts';
+import type { Rng, Vec3 } from '../core/math.ts';
+import { STROKES, chooseStroke, isCross } from '../physics/cricket-swing.ts';
+import type { BallPath, BallRead, Stroke } from '../physics/cricket-swing.ts';
+import type { Delivery } from '../physics/cricket-bowling.ts';
+import { offSign } from '../physics/cricket-rules.ts';
+import type { Hand } from '../physics/cricket-rules.ts';
+import { ROPE } from './fields.ts';
+import type { Spot } from './fields.ts';
+import type { Player } from './teams.ts';
+import type { Situation } from './situation.ts';
+import { setness } from './situation.ts';
+
+export interface BatContext {
+  player: Player; hand: Hand; faced: number;
+  sit: Situation;
+  delivery: Delivery;
+  /** what the ball will do, and what it looks like doing: the difference is the late movement */ path: BallPath; ghost: BallPath;
+  /** fielders, pitch frame */ field: readonly Spot[];
+  keeperUp: boolean; freeHit: boolean;
+  rng: Rng;
+}
+export interface BatDecision {
+  kind: 'leave' | 'duck' | 'stroke';
+  stroke: Stroke | null;
+  /** metres down the pitch */ advance: number;
+  /** execution errors: seconds late (+) or early (-), metres */ timing: number; lateral: number; height: number; edge: number;
+  assist: number;
+  /** he got hold of it as he meant to */ clean: boolean;
+}
+
+const _a: Vec3 = [0, 0, 0], _b: Vec3 = [0, 0, 0];
+
+/** What a batter makes of the ball: where it will pitch and where it will be when it reaches him. */
+export function readBall(path: BallPath, hand: Hand, spin: boolean, noise = 0, rng: Rng | null = null): BallRead {
+  const at = path.bounceX > 7.5 ? 1.0 : 1.5, t = path.timeAtX(at), n = (): number => (rng && noise ? gauss(rng) * noise : 0);
+  if (!Number.isFinite(t)) return { bounceX: path.bounceX, line: 0, height: 0.4, spin };
+  path.at(t, _a);
+  return { bounceX: path.bounceX + n() * 3.2, line: _a[1] * offSign(hand) + n(), height: Math.max(0.05, _a[2] + n() * 0.8), spin };
+}
+
+/** Direction a ball of this line and length wants to go, field degrees. */
+function natural(line: number, short: boolean): number {
+  if (short) return line > 0.22 ? lerp(80, 95, clamp01((line - 0.22) / 0.6)) : line > -0.12 ? lerp(-55, -85, clamp01((0.22 - line) / 0.34)) : -120;
+  if (line > 0.12) return lerp(22, 82, smooth(0.12, 0.85, line));
+  if (line > -0.1) return lerp(-24, 22, (line + 0.1) / 0.22);
+  return lerp(-24, -125, smooth(0.1, 0.42, -line));
+}
+
+/** Metres to the rope from the striker in a direction. */
+export function ropeDistance(angle: number, hand: Hand): number {
+  const c = Math.cos(angle * DEG), s = Math.sin(angle * DEG) * offSign(hand);
+  let lo = 0, hi = 90;
+  for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (ROPE.k(c * m, s * m) < 1) lo = m; else hi = m; }
+  return lo;
+}
+
+/** How a hit ball slows on the grass: metres gone after t seconds. */
+const rolled = (v: number, t: number): number => { const k = v < 15 ? 0.34 : 0.28; return (v * (1 - Math.exp(-k * t))) / k; };
+
+/** Runs from one exact line along the ground: how soon somebody cuts it off, and what can be run before it comes back. */
+function lineValue(dir: number, v: number, field: readonly Spot[], rope: number): number {
+  const c = Math.cos(dir), s = Math.sin(dir);
+  let back = Infinity;
+  for (const [x, y] of field) {
+    const along = x * c + y * s, off = Math.abs(-x * s + y * c);
+    if (along < -6) continue;
+    for (let t = 0.3; t < 6.5; t += 0.18) {
+      const r = rolled(v, t);
+      if (r > rope) break;
+      if (Math.hypot(along - r, off) > 0.7 + 6.1 * Math.max(0, t - 0.45) + (v > 14 ? 0.7 : 0)) continue;
+      const bx = c * r, by = s * r, home = Math.min(Math.hypot(bx, by), Math.hypot(bx - 20.1, by));
+      back = Math.min(back, t + 0.62 + home / 27);
+      break;
+    }
+  }
+  if (rolled(v, 6.5) > rope && back === Infinity) return 4;
+  // a run takes three seconds and a bit; a close one is turned down as often as not
+  const n = (Math.min(back, 11) - 0.35) / 3.0;
+  return Math.min(3, n < 1 ? smooth(0.86, 1.1, n) : 1 + smooth(1.95, 2.2, n) + smooth(3, 3.3, n));
+}
+/** Runs a ground stroke in this direction is worth against the field, allowing for how closely a batter can place it. */
+export function groundValue(angle: number, speed: number, field: readonly Spot[], hand: Hand): number {
+  const os = offSign(hand), rope = ropeDistance(angle, hand);
+  let v = 0;
+  for (const [d, w] of [[-19, 0.28], [0, 0.44], [19, 0.28]] as const) v += w * lineValue((angle + d) * DEG * os, speed, field, rope);
+  return v;
+}
+/** What a lofted stroke is worth: how often it is struck clean (`clean`), how far it then carries, who is waiting. */
+export function loftValue(angle: number, carry: number, clean: number, field: readonly Spot[], hand: Hand): { runs: number; caught: number } {
+  const os = offSign(hand), rope = ropeDistance(angle, hand), dir = angle * DEG * os, poor = 1 - clean;
+  let runs = 0, caught = 0;
+  for (const [k, p] of [[1.06, clean * 0.55], [0.92, clean * 0.45], [0.6, poor * 0.36], [0.34, poor * 0.24]] as const) {
+    const R = carry * k;
+    if (R > rope + 1.5) { runs += 6 * p; continue; }
+    const lx = Math.cos(dir) * R, ly = Math.sin(dir) * R, hang = 1.3 + R / 26;
+    let d = Infinity;
+    for (const [x, y] of field) d = Math.min(d, Math.hypot(x - lx, y - ly) - 4.5 * Math.max(0, hang - 0.75));
+    if (d < 0) caught += p * 0.85;
+    else runs += p * (d > 6 && R > 30 ? 3.4 : d > 2.5 ? 2 : 1);
+  }
+  return { runs, caught };
+}
+
+/** Speed off the middle of the bat, m/s, and how far that carries when lifted. */
+export const exitSpeed = (bat: number, ball: number): number => 1.3 * (bat + ball) - ball;
+export const carryOf = (exit: number): number => Math.max(6, 4.3 * (exit - 14.7));
+
+const AIMS = [-165, -140, -120, -100, -84, -66, -50, -34, -18, -6, 6, 18, 34, 50, 66, 84, 100, 120, 142];
+/** How hard each stroke is to play, 1 for a straight bat to a half-volley. */
+const HARD: Partial<Record<Stroke['kind'], number>> = { defence: 0.5, backdefence: 0.55, drive: 0.9, ondrive: 1.1, coverdrive: 1.05, squaredrive: 1.2, latecut: 1.25, cut: 1.05, pull: 1.15, hook: 1.4, glance: 0.85, flick: 0.95, sweep: 1.2, reversesweep: 1.6, scoop: 1.75, loft: 1.25, slogsweep: 1.45, insideout: 1.4 };
+
+type SwungKind = Exclude<Stroke['kind'], 'leave' | 'duck'>;
+
+/** The share of the time a batter middles a stroke. `mode`: 0 pushed, 1 struck along the ground, 2 lofted. */
+export function cleanStrike(skill: number, threat: number, hard: number, mode: 0 | 1 | 2, bend: number, defend = false): number {
+  if (defend) return clamp(lerp(0.66, 0.985, skill) - 0.12 * threat, 0.3, 0.985);
+  const base = mode === 2 ? lerp(0.3, 0.82, skill) - 0.34 * threat : mode === 1 ? lerp(0.48, 1, skill) - 0.24 * threat : lerp(0.6, 1.02, skill) - 0.15 * threat;
+  return clamp(base - 0.16 * (hard - 1) - 0.1 * (bend / 40) ** 2, 0.06, 0.97);
+}
+
+export function decideBat(c: BatContext): BatDecision {
+  const { player, hand, sit, delivery, rng } = c, set = setness(c.faced), skill = clamp01(player.bat * lerp(0.86, 1.04, set)), spin = delivery.spin;
+  const read = readBall(c.ghost, hand, spin, lerp(0.075, 0.02, skill), rng), fast = smooth(95, 150, delivery.kmh);
+  const tempo = c.freeHit ? 1 : clamp01(sit.tempo + (player.attack - 0.58) * 0.45 - (1 - set) * 0.14 * (1 - sit.tempo)), cost = c.freeHit ? 1.2 : sit.wicketCost * lerp(0.55, 1.12, skill);
+  const o = read.line, h = read.height, short = read.bounceX > 8 || (!spin && h > 1.05) || (spin && read.bounceX > 5.6), fullToss = !(read.bounceX > 0.4);
+  const nat = natural(o, short);
+
+  // how good a ball it is: movement and length that ask questions, or not
+  const ideal = spin ? 4.2 : 6.6, good = Math.exp(-(((read.bounceX - ideal) / (spin ? 1.3 : 1.5)) ** 2)), yorker = read.bounceX > 0.3 && read.bounceX < 2.1 && !fullToss ? 1 - Math.abs(read.bounceX - 1.2) / 1.2 : 0;
+  const threat = clamp01(0.12 + 0.55 * good + 0.75 * yorker + 0.2 * fast - (fullToss ? 0.2 : 0) + (h > 1.35 ? 0.3 : 0));
+  // where he expects it to finish decides whether it can be left
+  const ts = c.ghost.timeAtX(0.1), end = Number.isFinite(ts) ? (c.ghost.at(ts, _a), _a[1] * offSign(hand) + gauss(rng) * lerp(0.07, 0.025, skill)) : o, over = Number.isFinite(ts) ? _a[2] : h;
+  const onStumps = Math.abs(end) < 0.19 && over < 0.86;
+
+  // what the state of the game asks for: the same ball is left alone on the first morning and hit for six in the last over
+  const urge = { leave: lerp(0.42, -0.5, smooth(0, 0.6, tempo)), defend: lerp(0.5, -0.5, smooth(0, 0.75, tempo)), push: lerp(0.12, 0.05, tempo), strike: lerp(-0.62, 0.18, smooth(0.12, 0.7, tempo)), loft: lerp(-1.9, 0.1, smooth(0.14, 1, tempo)) };
+
+  interface Option { stroke: Stroke | null; duck?: boolean; u: number; clean: number }
+  const options: Option[] = [];
+  // leaving it alone
+  const safe = end > 0.26 || end < -0.24 || over > 0.98, wide = o > 0.95 || o < -0.42 || h > 2;
+  if (safe) options.push({ stroke: null, clean: 1, duck: h > 1.3 && Math.abs(o) < 0.32, u: (wide ? 1.1 : 0.02) + urge.leave - (Math.abs(o) < 0.3 ? 0.1 : 0) });
+  // keeping it out
+  const defend = chooseStroke({ aim: clamp(nat * 0.35, -30, 35), mode: 'defend', foot: 'auto', power: 0.4 }, read);
+  const solid = cleanStrike(skill, threat, 0.5, 0, 0, true);
+  options.push({ stroke: defend, clean: solid, u: 0.06 + urge.defend - cost * (1 - solid) * (onStumps ? 0.09 : 0.06) - (safe ? 0.12 : 0) });
+
+  const strength = lerp(0.2, 1, player.power), inSpeed = (delivery.kmh / 3.6) * 0.86;
+  for (const aim of AIMS) for (const [mode, soft] of [[0, 0.06], [0, 0.24], [1, 1], [2, 1]] as const) {
+    const power = mode === 0 ? soft : mode === 1 ? lerp(0.24, 0.48, strength) + 0.12 * tempo : lerp(0, 0.7, strength);
+    const s = chooseStroke({ aim, mode: mode === 2 ? 'loft' : 'ground', foot: 'auto', power }, read);
+    if (Math.abs(s.aim - aim) > 14) continue;                                        // it cannot be hit there
+    if (s.kind === 'scoop' && (tempo < 0.75 || skill < 0.75)) continue;
+    if ((s.kind === 'reversesweep' || s.kind === 'sweep') && !spin) continue;
+    const spec = STROKES[s.kind as SwungKind], bend = Math.abs(wrapAngle((aim - nat) * DEG)) / DEG, cross = isCross(s.kind);
+    const clean = cleanStrike(skill, threat, HARD[s.kind] ?? 1, mode, bend), exit = exitSpeed(lerp(spec.v0, spec.v1, s.power), inSpeed);
+    // a bad stroke that does not find the bat can find the stumps, or the edge
+    let risk = (1 - clean) * (mode === 2 ? 0.09 : mode === 1 ? 0.085 : 0.06) * (onStumps ? (cross && !short ? 2.2 : 1.6) : safe ? 0.8 : 1.1), runs: number;
+    if (mode === 2) { const v = loftValue(aim, carryOf(exit), clean, c.field, hand); runs = v.runs; risk += v.caught; }
+    else runs = groundValue(aim, exit * 0.92, c.field, hand) * clean + 0.2 * (1 - clean);
+    const u = runs * lerp(0.42, 1, tempo) + (mode === 2 ? urge.loft : mode === 1 ? urge.strike : lerp(urge.push, urge.strike, soft > 0.1 ? 0.36 : 0)) - risk * cost - (bend / 60) ** 2 * 0.3 - (safe && o > 0.75 ? 0.3 : 0);
+    options.push({ stroke: s, u, clean });
+  }
+  // not everyone finds the best option; the longer he has been in, the better he chooses
+  const heat = lerp(0.42, 0.16, skill) * (c.freeHit ? 0.6 : 1);
+  let best = options[0], top = -Infinity;
+  for (const q of options) { const v = q.u - heat * Math.log(-Math.log(clamp(rng(), 1e-6, 1 - 1e-6))) * 0.62; if (v > top) { top = v; best = q; } }
+
+  // ---- execution
+  const s = best.stroke;
+  if (!s) return { kind: best.duck ? 'duck' : 'leave', stroke: null, clean: true, advance: 0, timing: 0, lateral: 0, height: 0, edge: 0, assist: 0.5 };
+  const defensive = s.kind === 'defence' || s.kind === 'backdefence', hard = HARD[s.kind] ?? 1;
+  let advance = 0;
+  if (spin && !defensive && s.loft > 0 && !isCross(s.kind) && read.bounceX > 3.4 && rng() < 0.45 * tempo) advance = lerp(0.6, 1.25, rng());
+
+  // late movement: how far the ball ends up from where he expected it when he committed
+  const spec = STROKES[s.kind as SwungKind], xh = (s.foot === 'back' && spec.foot === 'front' ? spec.short : c.path.bounceX > 7.6 ? spec.short : spec.full) + advance;
+  let dy = 0, dz = 0;
+  const t = c.path.timeAtX(xh), tg = c.ghost.timeAtX(xh);
+  if (Number.isFinite(t) && Number.isFinite(tg)) { c.path.at(t, _a); c.ghost.at(tg, _b); dy = _a[1] - _b[1]; dz = _a[2] - _b[2]; }
+  // time after pitching to follow it; soft hands and good players adjust, a big swing cannot
+  const late = Number.isFinite(c.path.bounceT) && Number.isFinite(t) ? clamp(t - c.path.bounceT, 0, 0.4) : 0.3, adapt = clamp01(lerp(0.3, 0.74, skill) + smooth(0.05, 0.28, late) * 0.4 - (defensive ? -0.14 : 0.1 * s.power + 0.06 * (hard - 1)));
+  // he middles it, or he gets it wrong by anything from a little to a lot
+  const clean = rng() < best.clean, wrong = clean ? 0 : lerp(s.loft > 0.4 ? 0.38 : 0.22, 1, Math.pow(rng(), 1.3)), either = (): number => (rng() < 0.5 ? -1 : 1), size = defensive ? 0.6 : 1;
+  const timing = gauss(rng) * lerp(0.0095, 0.0055, skill) * lerp(0.95, 1.15, fast) + wrong * either() * 0.06 * size;
+  // the change-up: through the shot too soon
+  const fooled = delivery.kind === 'slower' ? Math.max(0, 1 - skill * 0.85 - rng() * 0.6) * 0.085 : delivery.kind === 'flipper' || delivery.kind === 'armball' || delivery.kind === 'slider' ? -Math.max(0, 1 - skill * 0.9 - rng() * 0.6) * 0.05 : 0;
+  // nobody places it to the inch
+  const placed: Stroke = { ...s, aim: s.aim + gauss(rng) * lerp(20, 13, skill) * (defensive ? 0.6 : 1), power: defensive ? s.power : clamp(s.power * (1 + 0.15 * gauss(rng)), 0.02, 1), loft: s.loft > 0.4 ? clamp(s.loft + gauss(rng) * 0.32, 0.3, 1.35) : s.loft };
+  return {
+    kind: 'stroke', stroke: placed, advance, clean,
+    timing: timing - fooled,
+    lateral: -dy * (1 - adapt) + gauss(rng) * 0.009 + wrong * either() * 0.05 * size,
+    height: -dz * (1 - adapt) + gauss(rng) * 0.014 + wrong * either() * 0.075 * size,
+    edge: rng() < 0.62 ? lerp(0.4, 1, rng()) : -lerp(0.4, 1, rng()), assist: 0.42,
+  };
+}
