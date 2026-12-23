@@ -18,17 +18,18 @@ How Alpine Cricket 3D is put together, why, and what it asks of a computer.
 
 ```
 index.html, src/main.ts      loading page, builds the world, starts the clock
-src/core/                    engine, shadows, shared shading, film look, quality levels, input, audio, saved profile, loop
-src/physics/                 ball, air, swing, ground contact, bat, pitch, wicket, rules       (no screen, no browser)
-src/gameplay/                the match and its people, AI, umpiring                            (no screen, no browser)
-                             plus view, stage, cameras, director, HUD, menus, controls
+src/core/                    engine, shadows, shared shading, the film chain (film*.ts), quality levels, input,
+                             audio and its score, saved profile, loop
+src/physics/                 ball, air, wind, swing, ground, bat, boundary, pitch, wicket, rules  (no screen, no browser)
+src/gameplay/                the match and its people, AI, umpiring                              (no screen, no browser)
+                             plus view, stage, cameras, director, the opening film, HUD, menus, controls
 src/characters/              skeleton, motion, faces, bodies, kit, bats, balls, stumps
-src/world/                   stadium, turf, crowd, valley, lake, village, sky, times of day, free roam
+src/world/                   stadium, turf, grass blades, crowd, valley, lake, village, sky, weather, birds, air, free roam
 src/vision/                  camera session, pose worker, stroke reader, calibration panel
 src/tests/                   node:test suites for everything that has no screen
 src-tauri/                   desktop shell: window, permissions, saved files, installers
 dev/                         a lab page that shows single parts of the game
-scripts/                     fetch_mediapipe, visual_qa, soak, icons
+scripts/                     fetch_mediapipe, visual_qa, film (exports the opening film as a video), soak, icons
 ```
 
 Dependencies point one way: `physics` knows nothing of `gameplay`, the match knows nothing of the screen, and the screen reads the match.
@@ -47,7 +48,7 @@ Dependencies point one way: `physics` knows nothing of `gameplay`, the match kno
 2. `Controls` turns input into calls on the match: aim, swing, run, target, beat, review.
 3. `MatchController.step(dt)` moves the match on. The ball takes as many 1/960 s steps as fit. People run at the frame rate.
 4. Events that happened (`release`, `bat`, `bounce`, `wicket`, `scored`, …) go to sound, HUD, crowd and director.
-5. `Stage` poses skeletons and places the ball, bats and bails. It also records the last seconds for replays.
+5. `Stage` copies everybody's pose and mood, the ball, bats and bails into one flat block of numbers. The last seconds of these are kept, and a replay is the same block read back.
 6. `Director` chooses the camera; `Engine` draws.
 
 `MatchController` runs in Node as it is. `scripts/soak.ts` plays whole matches in seconds and prints run rates, dismissals and strokes, which is how the balance of the game is kept honest.
@@ -56,19 +57,37 @@ Dependencies point one way: `physics` knows nothing of `gameplay`, the match kno
 
 **Frame.** Metres. Origin on the turf at the striker's middle stump, x towards the bowler, y across, z up. A right-hander's off side is −y. The scene is the same frame with y up: scene (X, Y, Z) = pitch (x, z, −y). Ends change every over by turning the whole match around the pitch, so the striker is always at the origin.
 
-**Ball.** Fixed 960 Hz steps without allocation. A 160 km/h ball moves 4.6 cm in a step. Every contact, with bat, pads, body, stumps or ground, is an exact time-of-impact test along the swept path, so nothing can pass through anything at any speed.
+**Ball.** Fixed 960 Hz steps. A 160 km/h ball moves 4.6 cm in a step. Every contact, with bat, pads, body, stumps or ground, is an exact time-of-impact test along the swept path, so nothing can pass through anything at any speed.
 
 | Effect | Where |
 |---|---|
-| Drag, Magnus lift, wind | `aero.ts`, `wind.ts` |
+| Drag, lift from spin, thinner air at 310 m, gusts that come up the valley | `aero.ts`, `wind.ts` |
 | Conventional and reverse swing, from seam angle, speed, age and which side is polished | `cricket-swing.ts`, `aero.ts` |
-| Bounce, seam movement, turn, skid, rolling | `ground-contact.ts` |
+| Bounce: the ball digs in, slides or grips, and the seam may or may not meet the turf; skid, roll and bobble | `ground-contact.ts` |
+| Foam cushions on the rope, and pickets that give | `boundary.ts` |
 | Wear, cracks, footmarks, dew and grass on the strip | `pitch-surface.ts`, `conditions.ts` |
 | The ball ageing: roughness, shine, softness, colour | `ball-condition.ts` |
-| Blade as a moving, turning body with a sweet spot, edges and a springy face | `bat-impact.ts` |
+| Blade as a moving, turning body that bends: sweet spot, edges, sting in the hands | `bat-impact.ts` |
 | Stumps and bails as rigid bodies | `wicket.ts` |
 | Deliveries, release error, stamina, no-balls | `cricket-bowling.ts` |
+| Rain and snow: what they do to the ball, the pitch and play | `weather-play.ts` |
 | Laws and scoring for every format | `cricket-rules.ts` |
+
+**Against the real thing.** `physics-reference.test.ts` holds a table of measured or observed values and the range the game must stay in. Each row says whether the figure is published, derived, recalled or observed.
+
+| Quantity | Game | Real cricket |
+|---|---|---|
+| Speed lost before pitching, 140 km/h | 10.4% | 10–14% |
+| Average swing | 0.66° | 0.63–1.15° |
+| Average seam movement | 0.51° | 0.53–0.71° (a little low) |
+| Off-break, turns a second | 30.8 | 29.5 ± 1.4 |
+| Peak force on the bat, 45 m/s | 15.5 kN | 13.3–27 kN |
+| Carry, 40 m/s at 38° | 95.5 m | 85–100 m |
+| Dry outfield, roll from 20 m/s | 54 m | 48–70 m |
+
+Swing strength, turf friction and grass resistance are fitted to such results, not measured themselves.
+
+**Balance**, from whole matches played by the computer on both sides with `scripts/soak.ts`: T20 8.3 runs an over and a wicket every 17 balls, one-day 5.6 and 32, Test 3.3 and 30.
 
 **Umpiring** (`gameplay/umpiring.ts`). Leg-before is decided from the simulated path: pitching, impact, and the path carried on past the pad. The umpire on the field sees that with human error, and a review shows the truth with an umpire's-call margin.
 
@@ -76,11 +95,26 @@ Dependencies point one way: `physics` knows nothing of `gameplay`, the match kno
 
 ## Players
 
-One skeleton drives everybody. `batting-anim.ts`, `bowling-anim.ts` and `fielding-anim.ts` write joint angles and use two-bone inverse kinematics for hands on the bat and feet on the ground. Bodies and faces are made from CC0 MakeHuman shapes by a script, packed into `characters/assets/figures.bin`, and dressed in code. Three levels of detail per person, plus shadows.
+One skeleton of 30 bones drives everybody. The poses are written in code, not recorded:
+
+- `batting-anim.ts`, `bowling-anim.ts` and `fielding-anim.ts` say what an action wants: where the hands, the feet and the trunk should go and when.
+- `motion-body.ts` remembers what the body was doing. Weight, lean, sway and stride are springs and footfalls with a memory, so a runner brakes with short steps and a turn begins at the hips. A foot that is down stays where it is.
+- `skeleton.ts` solves the arms and legs and puts limits on how fast hips, hands and shoulders can go.
+- `people.ts` moves a person over the ground and blends from one action to the next.
+
+`continuity.test.ts` plays four overs and fails if anybody's hips or feet jump between two pictures, changes of ends included.
+
+Sixteen invented people have faces of their own. Heads, skin and hands are mixed from CC0 MakeHuman shapes by a script and packed into `characters/assets/` with hair, folds and stubble made for the game ([what each file holds](src/characters/assets/README.md)). `figure-life.ts` keeps them alive: they blink, breathe harder after a run, follow the ball with their eyes, and show strain, joy or disappointment, in replays too. Cloth moves with the wind and the wearer. There are three levels of detail per person.
 
 ## World
 
-Everything outside the figures and nine recorded sounds is made by code when the game starts: height field, turf, trees, houses, water, sky and scoreboard type. `site-plan.ts` holds the positions everything agrees on. Each part is a `WorldModule`:
+Everything outside the figures and nine recorded sounds is made by code when the game starts: height field, turf, trees, houses, water, sky and scoreboard type. `site-plan.ts` holds the positions everything agrees on.
+
+- **Grass** is a mown surface with stripes, wear and footmarks. Near the camera real blades stand on it (`grass-blades.ts`), lean with the wind and lie down under feet and ball (`grass-map.ts`). Dust, clippings, dew trails and spray come from `ground-fx.ts`.
+- **The crowd** sits on rugs, chairs and benches where the stadium has room for them. Movements are baked into a texture when the game starts; people near the camera are drawn in full, those far away as simple shapes, all of them instanced. They applaud, cheer, gasp and turn their heads after the ball.
+- **Weather** (`weather.ts`) adds drizzle or snow to any time of day: drops, wet ground that reflects, whitened slopes, mist on the hills.
+
+Each part is a `WorldModule`:
 
 ```ts
 interface WorldModule {
@@ -92,6 +126,19 @@ interface WorldModule {
 ```
 
 `atmosphere.ts` holds the five times of day. A set of light, sky, haze and film values goes with a set of playing conditions (`physics/conditions.ts`), so the look and the behaviour of the ball change together.
+
+## The picture
+
+*Low* draws the scene straight to the screen. Every other level goes through `core/film.ts`, a chain that imitates a film camera. A stage that a shot does not ask for is skipped.
+
+```
+scene in linear light ─► occlusion ─► wet reflections ─► frames averaged along their motion (High, Ultra)
+  ─► rain, snow, birds ─► focus ─► shutter blur ─► glow, light shafts, mist ─► print: tone, colour, grain ─► sharpen
+```
+
+`post.setShot({ focus, aperture, shutter, cinema })` sets the lens. In play everything stays sharp; replays, close-ups, the menu and the film use a real focus distance and f-number.
+
+**The film** (`gameplay/film.ts`) is a list of shots over one ball bowled by the match engine. Each shot has a camera path, a lens, a speed of time, a time of day and a part of the score. `audio-score.ts` plays that score with a small synthesised piano and strings. `scripts/film.mjs` steps the same film picture by picture and writes a video with sound.
 
 ## Webcam batting
 
@@ -114,15 +161,18 @@ points ─► CricketVision: calibration, smoothing, bat estimate, stroke reader
 | Render scale, at most | 1.0 | 1.25 | 1.5 | 2.0 |
 | Shadow cascades | 1 × 1024² | 2 × 1024² | 3 × 2048² | 4 × 2048² |
 | Ambient occlusion | off | off | half resolution | full resolution |
-| Edges, bloom | – | SMAA | SMAA, bloom | SMAA, bloom, depth of field |
-| Spectators | 80 | 160 | 260 | 380 |
-| Plants | 25% | 50% | 80%, treeline | 100%, treeline |
+| Film chain | – | SMAA, focus, blur, glow, mist, reflections | the same, with frames averaged over time | the same, with more samples |
+| Spectators, about | 120 | 220 | 320 | 440 |
+| Blades of grass near the camera | – | up to 0.2 M triangles | up to 0.8 M | up to 2.8 M |
+| Plants | 25% | 50% | 80% | 100% |
 | Water | plain | waves | waves, foam | waves, foam, mirror |
 | Body tracker | lite, 30 a second | lite, 30 | lite, 60 | full, 60 |
 
 ## Hardware
 
 These are planning figures, worked out from the budgets above. They have not been measured on each of these machines.
+
+One picture of a match at *High* is about 300 draw calls and 3.3 million triangles, shadows included; at *Medium*, about 240 and 2.4 million.
 
 ### Windows
 
@@ -159,7 +209,7 @@ Retina screens have four pixels for every point. The render scale is capped per 
 
 | Check | What it covers |
 |---|---|
-| `npm test` | Ball flight and bounce, swing and reverse swing, wear, fast balls against thin bats, bowling accuracy and no-balls, laws and scoring, every format, leg-before and reviews, whole matches, skeleton and motion, stroke reading, audio |
+| `npm test` | Ball flight and bounce against reference values, swing and reverse swing, wear, wind, weather, fast balls against thin bats, bowling accuracy and no-balls, laws and scoring, every format, leg-before and reviews, whole matches, skeleton and motion, nobody jumping between pictures, stroke reading, audio and score |
 | `npm run typecheck` | TypeScript, strict |
 | `cargo test`, `cargo clippy` in `src-tauri/` | Saved files: names, sizes, damage |
 | `npm run visual:qa` | The built game in Chromium: plays, presses keys, photographs, and fails on any console error, warning, missing file or empty picture |
