@@ -152,7 +152,7 @@ export class LivePlay {
   /** Hands and feet for the last fraction of a second before the ball arrives. */
   private ready(p: Person, c: Cut, catching: boolean): void {
     const left = c.t - this.clock;
-    if (c.dive) { if (left < 0.27 && p.act !== 'dive') { p.do('dive', 0.1); const l = Math.hypot(c.x - p.x, c.y - p.y) || 1; p.hd = p.dir = Math.atan2(c.y - p.y, c.x - p.x); p.v = clamp((l - 0.92) / 0.27, 2, 7.5); p.aim(c.x, c.y, c.z); } return; }
+    if (c.dive) { if (left < 0.27 && !p.busy) { p.do('dive', 0.1); const l = Math.hypot(c.x - p.x, c.y - p.y) || 1; p.hd = p.dir = Math.atan2(c.y - p.y, c.x - p.x); p.v = clamp((l - 0.92) / 0.27, 2, 7.5); p.aim(c.x, c.y, c.z); } return; }
     const keeper = p.role === 'keeper', act = keeper ? 'take' : catching || c.z > 0.55 ? 'catch' : c.speed > 7 && c.margin < 0.25 && p.v > 4 ? 'slide' : 'gather', lead = act === 'gather' ? 0.22 : act === 'slide' ? 0.3 : 0.24;
     if (left < lead && p.act !== act) { p.do(act, 0.2); if (act === 'take' || act === 'catch') p.t = -left; p.aim(c.x, c.y, c.z); p.strafe = keeper; }
   }

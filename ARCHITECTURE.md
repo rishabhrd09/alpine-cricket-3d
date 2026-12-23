@@ -87,7 +87,7 @@ Dependencies point one way: `physics` knows nothing of `gameplay`, the match kno
 
 Swing strength, turf friction and grass resistance are fitted to such results, not measured themselves.
 
-**Balance**, from whole matches played by the computer on both sides with `scripts/soak.ts`: T20 8.3 runs an over and a wicket every 17 balls, one-day 5.6 and 32, Test 3.3 and 30.
+**Balance**, from whole matches played by the computer on both sides with `scripts/soak.ts`: T20 8.9 runs an over and a wicket every 17 balls, one-day 6.1 and 33, Test 2.9 and 27. About half of the runs come on the off side, two in five on the leg side and the rest straight.
 
 **Umpiring** (`gameplay/umpiring.ts`). Leg-before is decided from the simulated path: pitching, impact, and the path carried on past the pad. The umpire on the field sees that with human error, and a review shows the truth with an umpire's-call margin.
 

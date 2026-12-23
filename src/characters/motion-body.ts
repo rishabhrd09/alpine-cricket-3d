@@ -211,8 +211,8 @@ export class Motion {
         // a foot the body has been carrying takes its step from where it is
         if (F.tag === -2) { F.tag = -3; this.lift(F); }
         const T = (1 - Math.min(F.from < 0 ? duty : F.from, 0.94)) / f, begun = F.from < 0 ? duty : F.from;
-        // the step is over when the cycle comes round, not before; and no leg swings through in less than a seventh of a second
-        const most = F.u + dt / 0.14;
+        // the step is over when the cycle comes round, not before; and no leg swings through in a moment
+        const most = F.u + dt / (0.14 + 0.02 * v);
         F.u = F.tag === -3 ? F.u + dt / Math.max(T, 0.16 + 0.3 * Math.hypot(F.rx, F.ry)) : p >= begun ? Math.max(F.u, clamp01((p - begun) / (1 - begun))) : p < duty || F.u > 0.6 ? 1 : F.u + dt / T;
         F.u = Math.min(F.u, most, 1);
         const u = F.u, w = side * width * k, gx = cd * ahead * k - n * w, gy = sd * ahead * k + c * w;

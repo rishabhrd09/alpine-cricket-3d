@@ -556,6 +556,8 @@ function head(r: Rig, P: BodyPose): void {
 
 /** The fastest a landing foot draws the hips down after it, m/s. */
 const SINKS = 1.8;
+/** the fastest legs push them up again from one action into the next, m/s: a good jump */
+const RISES = 3.6;
 /** and the fastest a hand reaching for the ball draws the trunk after it, m/s */
 const DRAWS = 2.6;
 /** Planted feet must stay within reach: the pelvis sinks if the stride is too long for it, though never faster than a body can. */
@@ -794,6 +796,9 @@ export function blendRig(a: Rig, b: Rig, k: number, out: Rig): Rig {
     const u = s ? smooth(0.3, 1, k) : smooth(0, 0.7, k), lift = far > 0.015 ? Math.sin(Math.PI * u) * Math.min(0.11, 0.02 + far * 0.22) : 0;
     setFoot(F, lerp(fx, bx, u), lerp(fy, by, u), a.ayaw + g[o + 3] + wrapAngle(bh - a.ayaw - g[o + 3]) * u, lerp(g[o + 2], f[o + 2], u) + lift, lerp(g[o + 4], f[o + 4], u) + lift * 2, u > 0.93 ? f[o + 6] > 0 : lift < 0.012 && g[o + 6] > 0 && Math.hypot(fx - out.x, fy - out.y) < 0.5 * out.scale, lerp(g[o + 5], f[o + 5], u));
   }
+  // the hips go down and come up no faster than legs can take them, wherever the feet have got to
+  const dt = timed ? b.time - out.time : 0;
+  if (dt > 1e-5 && dt < 0.12) { out.floor = out.wp[1] - SINKS * dt; hip[1] = Math.min(hip[1], out.wp[1] + RISES * dt); } else out.floor = -1e9;
   sink(out, _bf, hip);
   for (let c = 0; c < 3; c++) out.wp[c] = hip[c];
   for (let i = 1; i < BONE_COUNT; i++) fk(out, i);

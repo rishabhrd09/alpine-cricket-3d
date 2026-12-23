@@ -9,8 +9,8 @@ import type { Vec3 } from '../core/math.ts';
 /** Ends change by turning the match round, so places are compared on the ground itself. */
 function onGround(v: Vec3, end: number): Vec3 { if (end) { v[0] = PITCH.length - v[0]; v[1] = -v[1]; } return v; }
 
-test('nobody jumps from one picture to the next, whoever is on strike, and a toss leaves the hand it was in', () => {
-  const m = new MatchController({ format: 't20', humans: [false, false], seed: 41, tod: 'midday' }), was = new Map<Person, Vec3[]>(), jumps: string[] = [], ball: Vec3 = [0, 0, 0], held: Vec3 = [0, 0, 0];
+for (const seed of [41, 77, 2008]) test(`nobody jumps from one picture to the next, whoever is on strike, and a toss leaves the hand it was in: match ${seed}`, () => {
+  const m = new MatchController({ format: 't20', humans: [false, false], seed, tod: 'midday' }), was = new Map<Person, Vec3[]>(), jumps: string[] = [], ball: Vec3 = [0, 0, 0], held: Vec3 = [0, 0, 0];
   let cut = false, overs = 0, tosses = 0, far = 0, seen: unknown = null;
   m.start();
   for (let i = 0; i < 60 * 60 * 18 && overs < 4; i++) {
