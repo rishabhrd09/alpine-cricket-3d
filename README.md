@@ -4,7 +4,15 @@ A cricket ground beside a glacial lake in New Zealand, with a full match to play
 
 It runs in the browser (WebGL 2) and as a native app on macOS and Windows (Tauri v2). Both are built from the same code.
 
-![Decision review, the lake, and a cover drive are all pictures taken by `npm run visual:qa`; run it to get your own in `artifacts/`.](public/icon.svg)
+![Morning on the lake: the jetty, the village and the peaks behind](docs/lake.webp)
+
+| | |
+|---|---|
+| ![The batter waits while the bowler lets go](docs/guard.webp) | ![A batter's eyes through the helmet grille](docs/eyes.webp) |
+| ![The bank rises for a four](docs/crowd.webp) | ![Rain on the promenade at dusk](docs/rain.webp) |
+| ![A drive in golden light](docs/drive.webp) | ![The ground under lights](docs/night.webp) |
+
+All of this is drawn live by the game at the High setting. Nothing is a photograph or a ready-made 3D scene.
 
 ## Play in the browser
 
@@ -139,6 +147,12 @@ On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read
 
 **Watch the film** in the main menu plays "A day at the ground", fifty-odd seconds of it: one ball from the match engine, bowled and driven for four, looked at through a dozen film lenses in slow motion, with the lake at dawn before it and rain on the promenade after. It is drawn live, so the ball is a different one every time and the picture is as sharp as your screen. Any key ends it.
 
+To save it as a video, picture by picture and with its score, build the web version first (needs [ffmpeg](https://ffmpeg.org) and Playwright, [see below](#working-on-it)). `--size=3840x2160 --quality=ultra` makes it 4K:
+
+```bash
+node scripts/film.mjs --size=1920x1080 --quality=high --out=artifacts/alpine-cricket.mp4
+```
+
 ## Webcam batting
 
 Stand up and play the shots yourself. A plastic or tape-ball bat is ideal; a rolled-up magazine works.
@@ -168,7 +182,8 @@ Four readings show how well the camera sees you: distance, light, frames per sec
 - **Physics:** the ball is stepped 960 times a second with drag, Magnus lift, conventional and reverse swing, seam, wear and dew. The bat is swept through space, so a 160 km/h ball cannot pass through it.
 - **Decisions:** run-outs, stumpings, no-balls and leg-before with a review system: an edge detector, ball tracking with umpire's call, and a limited number of reviews.
 - **Pictures:** seven cameras, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
-- **Light:** morning dew, midday, golden hour, floodlit dusk and overcast. Each one changes how the ball swings, seams and bounces.
+- **Light and weather:** morning dew, midday, golden hour, floodlit dusk and overcast, each changing how the ball swings, seams and bounces. Drizzle wets the paving and the grass, and snow whitens the slopes and the trees.
+- **People:** the players have faces of their own, look where the ball is, and show how the game is going. The crowd chats, sips tea, claps, and gets to its feet for a six.
 
 ## What it needs
 
@@ -194,10 +209,11 @@ Browsers: a current Chrome, Edge, Firefox, or Safari 17 and newer. For webcam ba
 | `npm run typecheck` | TypeScript in strict mode |
 | `npm run build:web` | `dist-web/` |
 | `npm run visual:qa` | Plays the built game in Chromium and photographs it into `artifacts/` |
+| `node scripts/film.mjs` | Saves the film as a video; the options are at the top of the file |
 | `node --import tsx scripts/soak.ts format=t20 matches=4` | Plays whole matches without a screen and prints the statistics |
 | `npm run desktop:dev`, `npm run desktop:build` | The desktop app |
 
-`visual:qa` needs Playwright, which is not a dependency of the game:
+`visual:qa` and `film.mjs` need Playwright, which is not a dependency of the game:
 
 ```bash
 npm install --no-save playwright && npx playwright install chromium
