@@ -6,6 +6,7 @@ import { clamp, lerp, smooth, wrapAngle } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { movingPose } from '../characters/fielding-anim.ts';
 import type { Action, Mover, Signal } from '../characters/fielding-anim.ts';
+import { motionOf } from '../characters/motion-body.ts';
 import { B, FIST, PALM, blendRig, copyRig, jointAt, makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
 import type { Rig } from '../characters/skeleton.ts';
 import type { Player } from './teams.ts';
@@ -70,15 +71,25 @@ export class Person implements Mover {
   stop(): void { this.gx = this.x; this.gy = this.y; }
   watch(x: number, y: number, z = 1.4): void { this.lx = x; this.ly = y; this.lz = z; }
   aim(x: number, y: number, z: number): void { this.tx = x; this.ty = y; this.tz = z; }
+  /** Bowling changes ends: the frame turns half a circle about the middle of the pitch and he stays where he is. */
+  turn(length: number): void {
+    this.x = length - this.x; this.y = -this.y; this.gx = length - this.gx; this.gy = -this.gy; this.lx = length - this.lx; this.ly = -this.ly; this.tx = length - this.tx; this.ty = -this.ty;
+    this.hd += Math.PI; this.dir += Math.PI; this.fox = -this.fox; this.foy = -this.foy;
+    for (const r of [this.rig, this.next, this.from]) { r.x = length - r.x; r.y = -r.y; r.yaw += Math.PI; r.ax = length - r.ax; r.ay = -r.ay; r.ayaw += Math.PI; r.sx = length - r.sx; r.sy = -r.sy; }
+    motionOf(this).turn(length);
+  }
   distance(x: number, y: number): number { return Math.hypot(this.x - x, this.y - y); }
   /** True once the goal has been reached. */
   get there(): boolean { return Math.hypot(this.gx - this.x, this.gy - this.y) < 0.25; }
   get busy(): boolean { return STILL.has(this.act) && this.t < LASTS[this.act]; }
 
+  /** Moves the change from one pose to the next along, for somebody whose pose is solved elsewhere. */
+  blend(dt: number): void { if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.mixT); }
+
   step(dt: number): void {
     this.t += dt; this.hold = Math.max(0, this.hold - dt);
     if (this.t > LASTS[this.act]) this.do('idle', 0.3);
-    if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.mixT);
+    this.blend(dt);
     const dx = this.gx - this.x, dy = this.gy - this.y, d = Math.hypot(dx, dy), still = STILL.has(this.act);
     // the last steps are taken under control; a man on the ground slides to a stop
     let want = still ? 0 : this.through ? this.pace : Math.min(this.pace, Math.sqrt(2 * 5.2 * Math.max(0, d - 0.02)));

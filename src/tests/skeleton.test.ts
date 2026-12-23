@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  B, BONE_COUNT, FARM, OFFSET, PARENT, SHIN, THIGH, UARM, aimArm, blendRig, fistAt, jointAt, makeBodyPose, makeRig, orientHand, reachArm, setFoot, solveRig,
+  B, BONE_COUNT, FARM, OFFSET, PARENT, SHIN, THIGH, UARM, aimArm, balance, blendRig, copyRig, footOn, fistAt, jointAt, makeBodyPose, makeRig, orientHand, reachArm, setFoot, shortfall, solveRig,
 } from '../characters/skeleton.ts';
 import type { Vec3 } from '../core/math.ts';
 
@@ -74,4 +74,39 @@ test('blending two poses passes through sensible ones', () => {
   assert.ok(d(at(m, B.HAND_R), at(a, B.HAND_R)) < 1e-3);
   blendRig(a, b, 0.5, m);
   assert.ok(Math.abs(d(at(m, B.UARM_R), at(m, B.FARM_R)) - UARM) < 1e-3 && at(m, B.HEAD)[2] > 1.3);
+});
+
+test('a foot out of reach says how far the hips must come down, and is reached when they do', () => {
+  const P = makeBodyPose(), r = makeRig(1);
+  P.px = P.py = P.yaw = 0; P.pz = 0.95; setFoot(P.feet[0], 0.75, 0.09, 0); setFoot(P.feet[1], -0.1, -0.09, 0);
+  const need = shortfall(P, 0, 1);
+  assert.ok(need > 0.1 && need < 0.45 && shortfall(P, 1, 1) < 0.02, `${need}`);
+  P.pz -= need + 0.02;
+  assert.ok(shortfall(P, 0, 1) < 0);
+  solveRig(P, r);
+  assert.ok(d(at(r, B.FOOT_L), [0.75, 0.09, 0.098]) < 0.01 && Math.abs(at(r, B.HIPS)[2] - P.pz) < 0.02);
+});
+
+test('a blend carries the body along while the standing foot stays, and a move to another place is not stretched across', () => {
+  const P = makeBodyPose(), a = makeRig(), b = makeRig(), m = makeRig(), foot = { x: 0, y: 0, hd: 0, z: 0, pitch: 0, knee: 0, planted: true };
+  P.px = P.py = P.yaw = 0; P.pz = 0.93; P.time = 1; setFoot(P.feet[0], 0, 0.1, 0); setFoot(P.feet[1], 0, -0.1, 0);
+  solveRig(P, a); copyRig(m, a);
+  for (let i = 1; i <= 3; i++) {
+    P.time = 1 + i / 60; P.px = 0.02 * i; setFoot(P.feet[0], 0.4, 0.1, 0); setFoot(P.feet[1], 0.4, -0.1, 0);
+    solveRig(P, b); a.x = P.px; blendRig(a, b, 0.05 * i, m);
+    footOn(m, 1, foot);
+    assert.ok(Math.hypot(foot.x, foot.y + 0.1) < 0.002 && foot.planted, `right foot at ${foot.x}, ${foot.y}`);
+  }
+  P.time = 2; P.px = 30; setFoot(P.feet[0], 30, 0.1, 0); setFoot(P.feet[1], 30, -0.1, 0);
+  solveRig(P, b); blendRig(a, b, 0.1, m);
+  assert.ok(d(at(m, B.HEAD), at(b, B.HEAD)) < 1e-4);
+});
+
+test('the centre of mass sits in the hips of someone upright and moves with a lean', () => {
+  const P = makeBodyPose(), r = makeRig(1), c: Vec3 = [0, 0, 0];
+  P.px = P.py = P.yaw = 0; P.pz = 0.96; setFoot(P.feet[0], 0, 0.1, 0); setFoot(P.feet[1], 0, -0.1, 0);
+  balance(solveRig(P, r), c);
+  assert.ok(Math.abs(c[0]) < 0.06 && Math.abs(c[1]) < 0.02 && c[2] > 0.85 && c[2] < 1.15, `${c}`);
+  const x = c[0]; P.hipLean = 0.5; balance(solveRig(P, r), c);
+  assert.ok(c[0] > x + 0.08);
 });

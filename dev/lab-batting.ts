@@ -24,12 +24,14 @@ export default function (ctx: LabContext): void {
   body.reset(hand, -1);
   const spec = kind === 'leave' || kind === 'duck' ? null : STROKES[kind];
   const times = (ctx.params.get('times') ?? '-0.9,-0.05,-0.18,-0.06,0,0.07,0.2,0.5').split(',').map(Number), gap = Number(ctx.params.get('gap') ?? 1.9);
+  // the computer's batters decide 0.46 s before the ball arrives; a player at the controls may leave it later
+  const early = Number(ctx.params.get('early') ?? 0.46);
   let i = 0, played = false;
   for (let t = -1; i < times.length; t += 1 / 240) {
     if (t > -0.28 && body.mode === 'guard') body.ready(t);
     track.at(Math.max(0, t), out);
     body.watch[0] = out[0]; body.watch[1] = out[1]; body.watch[2] = out[2];
-    if (!played && t >= tc - 0.24) {
+    if (!played && t >= tc - early) {
       played = true;
       if (kind === 'leave') body.leave(t, ty * m, 0.6); else if (kind === 'duck') body.duck(t);
       else body.play(planSwing({ kind, aim: spec!.aim, power: 0.85, loft: spec!.e0 > 10 ? 0.7 : 0 }, hand, track.timeAtX(spec!.full + (track.bounceX > 6 ? spec!.short - spec!.full : 0)), track, { assist: 1 })!, t);

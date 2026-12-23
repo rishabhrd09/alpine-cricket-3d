@@ -14,8 +14,11 @@ export default function (ctx: LabContext): void {
   const scene = ctx.engine.scene, P = makeBodyPose(), out: Vec3 = [0, 0, 0], gap = Number(ctx.params.get('gap') ?? 1.9);
   scene.add(new THREE.Mesh(new THREE.PlaneGeometry(90, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7d9a55', roughness: 1 })));
   const times = ctx.params.get('run') ? [0, 0.3, 0.6, 1, 1.4, 1.8, 2.2, 2.6] : [r.tGather - 0.3, r.tGather, r.tGather + 0.17, r.tBackFoot, r.tFrontFoot, r.tRelease - 0.04, r.tRelease, r.tRelease + 0.08, r.tRelease + 0.18, r.tRelease + 0.45];
+  // one bowler all the way through: how loose arms hang depends on what came before
+  const rig = makeRig(act.scale);
+  let now = Math.max(0, times[0] - 0.4);
   times.forEach((t, i) => {
-    const rig = makeRig(act.scale);
+    for (; now < t; now += 1 / 120) solveRig(bowlingPose(P, act, now), rig);
     solveRig(bowlingPose(P, act, t), rig);
     ballInHand(rig, arm, out);
     const g = mannequin(rig, { ball: t <= r.tRelease ? [...out] : undefined }), crease = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.004, 1.6), new THREE.MeshStandardMaterial({ color: '#fff' })), box = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.71, 0.23), new THREE.MeshStandardMaterial({ color: '#c9a15a' }));

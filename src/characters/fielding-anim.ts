@@ -1,11 +1,16 @@
 // Everyone who is not batting or bowling at this moment: walking, jogging and sprinting; the ready crouch; gathering,
 // diving, sliding, catching and throwing; the wicketkeeper; the umpires' signals; batters running between the wickets;
-// appeals, applause and celebration. Each pose is a pure function of a little state, so a replay shows exactly what
-// happened.
-import { clamp, lerp, smooth, wrapAngle } from '../core/math.ts';
+// appeals, applause, celebration and dejection.
+//
+// Each action says what the trunk, hands and feet should be doing at a moment; motion-body.ts gives it weight. Places
+// are written in the person's own frame: metres forward, to the left and up, for a person of ordinary size.
+import { TAU, clamp, clamp01, lerp, smooth, wrapAngle } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
-import { ANKLE_H, ARM, FARM, HIP_H, PALM, UARM, aimArm, orientHand, reachArm, setFoot } from './skeleton.ts';
-import type { ArmPose, BodyPose } from './skeleton.ts';
+import { EASY, curve, ease1, hash, motionOf, poise, wander } from './motion-body.ts';
+import type { Motion, Stance } from './motion-body.ts';
+import type { BodyPose, Rig } from './skeleton.ts';
+
+export { strideLength } from './motion-body.ts';
 
 export type Action =
   | 'idle' | 'ready' | 'move' | 'gather' | 'slide' | 'dive' | 'catch' | 'throw' | 'flick' | 'appeal' | 'celebrate' | 'clap' | 'despair' | 'point' | 'crouch' | 'take' | 'stump'
@@ -26,297 +31,522 @@ export interface Mover {
   scale: number;
   /** individual habits */ seed: number;
   /** -1 the left hand, +1 the right */ side: number;
+  /** batters carry a bat, umpires stand like umpires */ role?: string;
+  /** pose last shown: movement carries on from it */ rig?: Rig;
 }
 
-const hv = (m: Mover, f: number, l: number, out: Vec3, z = 0): Vec3 => { const c = Math.cos(m.hd), s = Math.sin(m.hd); out[0] = m.x + (c * f - s * l) * m.scale; out[1] = m.y + (s * f + c * l) * m.scale; out[2] = z * m.scale; return out; };
-const _p: Vec3 = [0, 0, 0], _q: Vec3 = [0, 0, 0];
-const armTo = (P: BodyPose, m: Mover, s: 0 | 1, f: number, l: number, z: number, ef: number, el: number, ez: number, grip = 0.3): ArmPose => {
-  hv(m, f, l, _p, z);
-  const c = Math.cos(m.hd), sn = Math.sin(m.hd);
-  return reachArm(P.arms[s], _p[0], _p[1], _p[2], c * ef - sn * el, sn * ef + c * el, ez, grip);
-};
-const armAim = (P: BodyPose, m: Mover, s: 0 | 1, f: number, l: number, z: number, len: number, ef: number, el: number, ez: number, grip = 0.3): ArmPose => {
-  const c = Math.cos(m.hd), sn = Math.sin(m.hd);
-  return aimArm(P.arms[s], c * f - sn * l, sn * f + c * l, z, len, c * ef - sn * el, sn * ef + c * el, ez, grip);
-};
-const hand = (P: BodyPose, m: Mover, s: 0 | 1, ff: number, fl: number, fz: number, nf: number, nl: number, nz: number): void => {
-  const c = Math.cos(m.hd), sn = Math.sin(m.hd);
-  orientHand(P.arms[s], c * ff - sn * fl, sn * ff + c * fl, fz, c * nf - sn * nl, sn * nf + c * nl, nz);
-};
+// The person being posed. One at a time, so there is nothing to allocate or pass about.
+let P: BodyPose, m: Mover, M: Motion, time = 0;
+const _c: Vec3 = [0, 0, 0], _t: Vec3 = [0, 0, 0];
+const stance: Stance = { ...EASY };
+const stand = (width: number, stagger = 0, out = 0.2, heel = 0): Stance => { stance.width = width; stance.stagger = stagger; stance.out = out; stance.heel = heel; return stance; };
 
-/** Metres covered by a full cycle (two steps) at a speed. */
-export const strideLength = (v: number): number => (v < 2.4 ? 0.86 + v * 0.42 : lerp(1.9, 4.1, smooth(2.4, 8, v)));
-
-/** Walk, jog and sprint from ground covered: a foot on the ground stays where it is. */
-export function gait(P: BodyPose, m: Mover, crouch = 0, lean = 0): void {
-  const v = Math.max(0, m.v), k = m.scale, run = smooth(2.0, 3.8, v), sprint = smooth(4.5, 8, v), L = strideLength(v), ph = (((m.travelled / L + m.seed) % 1) + 1) % 1, go = smooth(0.05, 0.6, v);
-  const duty = lerp(lerp(0.62, 0.36, run), 0.25, sprint), half = (L * duty) / 2, c = Math.cos(m.hd), s = Math.sin(m.hd), cd = Math.cos(m.dir), sd = Math.sin(m.dir), width = lerp(0.095, 0.045, run) * k + crouch * 0.13 * k;
-  let bob = 0;
-  P.yaw = m.hd; P.stretch = 0; P.blink = 0;
-  for (let i = 0; i < 2; i++) {
-    const p = (((ph + i * 0.5) % 1) + 1) % 1, side = i === 0 ? 1 : -1;       // left foot on the +left side
-    let f: number, z = 0, pitch: number, down = true;
-    if (p < duty) {
-      const u = p / duty;
-      f = half - u * 2 * half; pitch = lerp(-0.25 * (1 - run) - 0.05, 0, smooth(0, 0.22, u)) + lerp(0.6, 1.0, run) * smooth(0.52, 1, u);
-      bob -= Math.sin(Math.PI * u) * lerp(-0.012, 0.045, run);
-    } else {
-      const u = (p - duty) / (1 - duty), e = u * u * (3 - 2 * u);
-      f = -half + e * 2 * half - run * lerp(0.16, 0.24, sprint) * Math.sin(Math.PI * Math.min(1, u * 1.35)) * k; down = false;
-      z = Math.sin(Math.PI * Math.pow(u, lerp(1, 0.8, run))) * lerp(0.07, lerp(0.24, 0.42, sprint), run); pitch = lerp(lerp(0.6, 1.1, run), -0.18, smooth(0, 0.85, u));
-    }
-    f *= go; z *= go; pitch *= go;
-    setFoot(P.feet[i], m.x + cd * f - s * width * side, m.y + sd * f + c * width * side, m.hd + side * (0.09 * (1 - run) + crouch * 0.28), z * k, pitch, down || go < 0.5);
-  }
-  const swing = Math.sin(ph * Math.PI * 2) * go;
-  P.px = m.x + c * (0.015 + run * 0.05) * k; P.py = m.y + s * (0.015 + run * 0.05) * k; P.pz = (HIP_H - 0.018 - crouch * 0.3 - run * 0.02) * k + bob * k;
-  P.hipYaw = swing * lerp(0.07, 0.16, run); P.hipBend = 0; P.hipLean = lerp(0.015, lerp(0.12, 0.2, sprint), run) + crouch * 0.42 + lean * 0.5;
-  P.chestYaw = -swing * lerp(0.13, 0.34, run); P.chestBend = 0; P.chestLean = lerp(0.03, lerp(0.12, 0.18, sprint), run) + crouch * 0.26 + lean * 0.5;
-  for (let i = 0; i < 2; i++) {
-    const side = i === 0 ? 1 : -1, sw = Math.sin((ph + (i === 0 ? 0.5 : 0)) * Math.PI * 2) * lerp(0.36, lerp(0.66, 0.82, sprint), run) * go, el = lerp(0.24, 1.5, run) + Math.max(0, sw) * 0.2 * run;
-    const f = Math.sin(sw) * UARM + Math.sin(sw + el) * (FARM + PALM), z = -Math.cos(sw) * UARM - Math.cos(sw + el) * (FARM + PALM), l = side * (0.075 + run * 0.02 - run * Math.max(0, sw) * 0.12);
-    armAim(P, m, i as 0 | 1, f, l, z, Math.hypot(f, z, l) / ARM, -1, side * 0.35, -0.1, lerp(0.22, 0.62, run));
-  }
-  P.look = true; P.lx = m.lx; P.ly = m.ly; P.lz = m.lz;
+/** Wanted trunk: sink, hip lean, chest lean, with the weight kept over the feet; the rest square and upright. */
+function shape(low = 0, hipLean = 0, chestLean = 0, hipYaw = 0, chestYaw = 0, hipBend = 0, chestBend = 0, side = 0): void {
+  const w = M.want;
+  w.low = low; w.hipLean = hipLean; w.chestLean = chestLean; w.hipYaw = hipYaw; w.chestYaw = chestYaw; w.hipBend = hipBend; w.chestBend = chestBend; w.side = side;
+  w.back = poise(hipLean, chestLean, low) - poise(0, 0, 0);
 }
-
-/** Feet apart, weight forward, still. */
-function plant(P: BodyPose, m: Mover, width: number, low: number, lean: number, chest: number, heel = 0, stagger = 0): void {
-  const k = m.scale;
-  P.yaw = m.hd; P.stretch = 0.25; P.blink = 0;
-  for (let i = 0; i < 2; i++) { const side = i === 0 ? 1 : -1; hv(m, side * stagger, side * width, _p); setFoot(P.feet[i], _p[0], _p[1], m.hd + side * (0.12 + low * 0.3), 0, heel); }
-  hv(m, 0.02 - low * 0.12, 0, _p);
-  P.px = _p[0]; P.py = _p[1]; P.pz = lerp(HIP_H - 0.02, 0.38, low) * k;
-  P.hipYaw = 0; P.hipLean = lean; P.hipBend = 0; P.chestYaw = 0; P.chestLean = chest; P.chestBend = 0;
-  P.look = true; P.lx = m.lx; P.ly = m.ly; P.lz = m.lz;
+const arm = (i: 0 | 1, w: number, f: number, l: number, z: number, ef: number, el: number, ez: number, grip = 0.3): void => M.armTo(P, m, i, w, f, l, z, ef, el, ez, grip);
+const aim = (i: 0 | 1, w: number, f: number, l: number, z: number, len: number, ef: number, el: number, ez: number, grip = 0.3): void => M.aim(P, m, i, w, f, l, z, len, ef, el, ez, grip);
+const palm = (i: 0 | 1, w: number, ff: number, fl: number, fz: number, nf: number, nl: number, nz: number): void => M.hand(P, i, w, ff, fl, fz, nf, nl, nz);
+/** A point on the pitch in the person's own frame. */
+function local(x: number, y: number, z: number, o: Vec3): Vec3 {
+  const c = Math.cos(M.yaw), s = Math.sin(M.yaw), dx = (x - m.x) / m.scale, dy = (y - m.y) / m.scale;
+  o[0] = dx * c + dy * s; o[1] = -dx * s + dy * c; o[2] = z / m.scale;
+  return o;
 }
+/** In and out, -1..1: quick in, slower out. */
+const breathing = (): number => { const b = M.breath; return b < 0.4 ? -Math.cos((b / 0.4) * Math.PI) : Math.cos(((b - 0.4) / 0.6) * Math.PI); };
+/** Rises, holds, falls. */
+const hold = (t: number, up: number, from: number, to: number): number => smooth(0, up, t) * (1 - smooth(from, to, t));
 
-/** Laid out along the heading: used by dives, slides and a batter's last lunge. `h` is the height of the hips. */
-function stretchOut(P: BodyPose, m: Mover, h: number, pitch: number, reach: number, z: number, roll = 0): void {
-  const k = m.scale, c = Math.cos(m.hd), s = Math.sin(m.hd);
-  P.yaw = m.hd; P.stretch = 0; P.px = m.x; P.py = m.y; P.pz = h * k;
-  P.hipLean = pitch; P.hipYaw = 0; P.hipBend = 0; P.chestLean = -0.18 * Math.min(1, pitch); P.chestYaw = 0; P.chestBend = roll;
-  for (let i = 0; i < 2; i++) {
-    const side = i === 0 ? 1 : -1, back = Math.sin(pitch) * 0.855, up = Math.max(0.0, h - Math.cos(pitch) * 0.8 - ANKLE_H * 0.4);
-    setFoot(P.feet[i], m.x - c * back * k - s * 0.1 * side * k, m.y - s * back * k + c * 0.1 * side * k, m.hd, (up + (i ? 0.05 : 0.14) * Math.sin(pitch)) * k, 1.25 * Math.sin(pitch), false, 0);
-  }
-  armTo(P, m, 0, reach, 0.09, z, 0, 0.6, 0.4, 0.2); armTo(P, m, 1, reach, -0.09, z, 0, -0.6, 0.4, 0.2);
-  P.look = true; P.lx = m.lx; P.ly = m.ly; P.lz = m.lz;
-}
-
-/** Fielders, umpires and batters away from the crease. `time` drives breathing and fidgets. */
-export function movingPose(P: BodyPose, m: Mover, time: number): BodyPose {
-  const t = m.t, sd = m.seed, breathe = Math.sin(time * 1.5 + sd * 9) * 0.006;
+/** Fielders, umpires and batters away from the crease. `now` drives breathing and fidgets. */
+export function movingPose(pose: BodyPose, who: Mover, now: number): BodyPose {
+  P = pose; m = who; M = motionOf(who); time = now;
+  M.begin(m, now, m.act, m.t);
   switch (m.act) {
-    case 'ready': {
-      // walking in with the bowler, then low on the balls of the feet as it is bowled
-      const low = smooth(0, 0.35, t);
-      gait(P, m, 0.34 * low);
-      if (m.v < 0.4) plant(P, m, 0.27, 0.2 * low + 0.02, 0.5 * low, 0.3 * low, 0.18 * low);
-      for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armTo(P, m, i, 0.34, s * 0.15, lerp(0.8, 0.6, low), -0.4, s * 0.8, -0.2, 0.15); hand(P, m, i, 0.55, 0, -0.8, 0.8, -s * 0.35, 0.5); }
+    case 'ready': ready(); break;
+    case 'gather': gather(); break;
+    case 'slide': slide(); break;
+    case 'dive': case 'diveIn': dive(); break;
+    case 'getup': getUp(m.t / 0.7); break;
+    case 'catch': catching(); break;
+    case 'throw': throwing(); break;
+    case 'flick': flick(); break;
+    case 'appeal': appeal(); break;
+    case 'celebrate': celebrate(); break;
+    case 'clap': clap(); break;
+    case 'despair': despair(); break;
+    case 'crouch': crouch(); break;
+    case 'take': case 'stump': take(); break;
+    case 'watch': watching(); break;
+    case 'signal': signal(); break;
+    case 'lean': leanOnBat(); break;
+    case 'ground': case 'run': case 'raise': batsman(); break;
+    case 'point': {
+      upright(9);
+      const i = m.side > 0 ? 1 : 0, k = hold(m.t, 0.25, 1.05, 1.4);
+      aim(i, k, 1, -m.side * 0.35, 0.08, 0.97, 0, -m.side * 0.4, -1, 0.7); palm(i, k, 1, -m.side * 0.35, 0.05, 0, m.side * 0.3, -1);
       break;
     }
-    case 'move': case 'run': gait(P, m, 0, 0); break;
-    case 'gather': {
-      // down on the ball with both hands, a knee behind it, and up again into the throw
-      const k = smooth(0, 0.2, t) * (1 - smooth(0.34, 0.6, t));
-      gait(P, m, 0.2 * k);
-      if (m.v < 1.6) { plant(P, m, 0.2, 0.08 + 0.42 * k, 0.12 + 0.62 * k, 0.1 + 0.45 * k, 0.35 * k, -0.17 * m.side); }
-      else { P.pz -= 0.25 * k * m.scale; P.hipLean += 0.7 * k; P.chestLean += 0.5 * k; }
-      armTo(P, m, 0, 0.42, 0.06, lerp(1.0, 0.07, k), -0.3, 0.8, 0.2, 0.35 + 0.4 * (1 - k)); armTo(P, m, 1, 0.42, -0.06, lerp(1.0, 0.07, k), -0.3, -0.8, 0.2, 0.35 + 0.4 * (1 - k));
-      hand(P, m, 0, 0.3, -0.1, -0.95, 0.9, -0.3, 0.3); hand(P, m, 1, 0.3, 0.1, -0.95, 0.9, 0.3, 0.3);
+    case 'sip': {
+      upright(9);
+      const k = hold(m.t, 0.4, 1.5, 2);
+      arm(1, k, 0.2, -0.05, 1.56, 0.3, -1, -0.5, 0.75); P.headPitch = -0.3 * k;
       break;
     }
-    case 'slide': {
-      // along the turf on hip and thigh, arm out, then up out of the slide
-      const k = smooth(0, 0.16, t) * (1 - smooth(0.62, 1.0, t)), s = m.side;
-      stretchOut(P, m, lerp(HIP_H, 0.17, k), lerp(0.25, 0.75, k), lerp(0.4, 0.72, k), lerp(0.8, 0.09, k), 0);
-      const c = Math.cos(m.hd), sn = Math.sin(m.hd), kk = m.scale;
-      setFoot(P.feet[s > 0 ? 1 : 0], m.x + (c * 0.62) * kk, m.y + (sn * 0.62) * kk, m.hd, 0.02, -0.5 * k, false, 0.4);
-      setFoot(P.feet[s > 0 ? 0 : 1], m.x - c * 0.35 * kk + -sn * s * 0.2 * kk, m.y - sn * 0.35 * kk + c * s * 0.2 * kk, m.hd + s * 0.9, 0.02, 0.9 * k, false, 0);
-      P.hipBend = -s * 0.2 * k;
-      break;
-    }
-    case 'dive': case 'diveIn': {
-      // take-off, full stretch, landing on the forearms, a short slide
-      const up = smooth(0, 0.14, t), land = smooth(0.26, 0.42, t), rise = smooth(1.15, 1.75, t), far = m.act === 'diveIn' ? 0.95 : 0.88;
-      const h = lerp(lerp(HIP_H * 0.86, lerp(0.52, clamp(m.tz * 0.75, 0.2, 1.0), m.act === 'dive' ? 1 : 0), up), 0.16, land), z = lerp(clamp(m.tz, 0.1, 1.9), 0.07, land);
-      if (rise <= 0) stretchOut(P, m, h, lerp(0.35, 1.46, up), far, lerp(0.7, z, up), 0);
-      else rising(P, m, rise);
-      break;
-    }
-    case 'getup': rising(P, m, smooth(0, 0.7, t)); break;
-    case 'catch': {
-      // hands to the ball, give with it, and hold it in to the chest
-      const give = smooth(0.0, 0.3, t), high = m.tz > 1.35 * m.scale, low = m.tz < 0.7 * m.scale, dip = low ? 1 - give * 0.6 : 0;
-      gait(P, m, 0);
-      if (m.v < 0.6) plant(P, m, 0.2, 0.05 + 0.36 * dip, 0.08 + 0.5 * dip, 0.05 + 0.34 * dip, 0.2 * dip);
-      hv(m, 0.26, 0, _q, 1.12);
-      const x = lerp(m.tx, _q[0], give), y = lerp(m.ty, _q[1], give), z = lerp(m.tz, _q[2], give), c = Math.cos(m.hd), s = Math.sin(m.hd);
-      for (const i of [0, 1] as const) { const sg = i === 0 ? 1 : -1; reachArm(P.arms[i], x - s * 0.045 * sg, y + c * 0.045 * sg, z, -s * 0.8 * sg - c * 0.2, c * 0.8 * sg - s * 0.2, -0.5, 0.55); hand(P, m, i, 0.35 + 0.2 * give, 0, high ? 0.95 : -0.85, high ? 0.5 : 0.75, -sg * 0.4, high ? 0.6 : 0.55); }
-      P.stretch = 0.4; P.lx = m.tx; P.ly = m.ty; P.lz = m.tz;
-      break;
-    }
-    case 'throw': {
-      // crow-hop, front arm at the target, elbow leads, whip through; the ball goes at t = 0.3
-      const back = smooth(0, 0.18, t), whip = smooth(0.18, 0.34, t), rec = smooth(0.42, 0.85, t), s = m.side, side: 0 | 1 = s > 0 ? 1 : 0;
-      plant(P, m, 0.1, 0.05 + 0.08 * whip, lerp(-0.12 * back, 0.34, whip) * (1 - rec), lerp(-0.1 * back, 0.42, whip) * (1 - rec), 0, 0);
-      const c = Math.cos(m.hd), sn = Math.sin(m.hd), k = m.scale, f = lerp(-0.28 * back, 0.5, whip);
-      setFoot(P.feet[side], m.x + c * lerp(-0.3, 0.1 + 0.55 * rec, whip) * k + sn * s * 0.1 * k, m.y + sn * lerp(-0.3, 0.1 + 0.55 * rec, whip) * k - c * s * 0.1 * k, m.hd - s * 1.1 * (1 - whip), 0, 0.9 * whip * (1 - rec));
-      setFoot(P.feet[1 - side], m.x + c * 0.48 * back * k - sn * s * 0.08 * k, m.y + sn * 0.48 * back * k + c * s * 0.08 * k, m.hd, back < 1 && back > 0 ? 0.12 * Math.sin(Math.PI * back) * k : 0, -0.2 * (1 - whip));
-      P.px = m.x + c * f * 0.5 * k; P.py = m.y + sn * f * 0.5 * k;
-      P.hipYaw = -s * lerp(1.05 * back, -0.25, whip) * (1 - rec); P.chestYaw = -s * lerp(0.5 * back, -0.75, whip) * (1 - rec);
-      const a = lerp(lerp(-0.9, -1.95, back), 2.0, whip), len = lerp(lerp(0.6, 0.78, back), 0.98, smooth(0.24, 0.31, t));
-      armAim(P, m, side, Math.sin(a) * 0.94, -s * lerp(0.35, 0.2, whip), Math.cos(a), lerp(len, 0.75, rec), -0.3, -s, 0.35, t < 0.3 ? 0.75 : 0.1);
-      armAim(P, m, (1 - side) as 0 | 1, lerp(0.95, -0.4, whip), s * 0.25, lerp(0.35, -0.55, whip), lerp(0.95, 0.6, whip), -0.4, s, -0.4, 0.25);
-      break;
-    }
-    case 'flick': {
-      // quick underarm at the stumps
-      const s = m.side, side: 0 | 1 = s > 0 ? 1 : 0, u = smooth(0.02, 0.22, t), rec = smooth(0.35, 0.7, t);
-      gait(P, m, 0.35 * (1 - rec)); if (m.v < 0.6) plant(P, m, 0.16, 0.2 * (1 - rec), 0.45 * (1 - rec), 0.3 * (1 - rec), 0, 0.2 * s);
-      const a = lerp(-0.9, 1.35, u) * (1 - rec);
-      armAim(P, m, side, Math.sin(a), -s * 0.12, -Math.cos(a), 0.93, -1, -s * 0.3, 0, t < 0.16 ? 0.7 : 0.1);
-      break;
-    }
-    case 'appeal': {
-      // knees bent, both arms up, everything aimed at the umpire
-      const k = smooth(0, 0.18, t) * (1 - smooth(1.5, 2.0, t)), b = Math.sin(t * 7) * 0.03 * k;
-      plant(P, m, 0.24, 0.16 * k, -0.02, -0.2 * k, 0.15 * k);
-      P.pz += b;
-      for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armAim(P, m, i, lerp(0.2, 0.42, k), s * 0.22, lerp(-0.9, 1, k), lerp(0.8, 0.96, k), -0.5, s, 0, i === 1 ? 0.75 : 0.3); }
-      break;
-    }
-    case 'celebrate': {
-      // running to each other, fists and high fives
-      const k = smooth(0, 0.25, t), style = Math.floor(sd * 7919) % 3, beat = Math.abs(Math.sin(t * 5.2 + sd * 6));
-      gait(P, m, 0);
-      if (m.v < 0.5) { P.pz += 0.09 * beat * k * m.scale; for (const F of P.feet) { F.z += 0.09 * beat * k * m.scale; F.pitch = 0.5 * beat; F.planted = beat < 0.2; } }
-      if (style === 0) for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armAim(P, m, i, 0.18, s * 0.42, 1, lerp(0.7, 0.96, k), -0.6, s, 0, 0.85); }
-      else if (style === 1) { armAim(P, m, 1, 0.35, -0.12, lerp(-0.2, 0.9, beat), 0.72, -0.5, -0.8, -0.4, 1); armAim(P, m, 0, 0.3, 0.3, -0.5, 0.6, -0.8, 0.6, -0.2, 0.8); }
-      else for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armAim(P, m, i, 0.45, s * (0.12 + 0.18 * beat), 0.62, 0.8, -0.4, s, -0.3, 0.1); }
-      break;
-    }
-    case 'clap': {
-      const c = 0.5 + 0.5 * Math.sin(time * 11 + sd * 6);
-      gait(P, m, 0);
-      for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armTo(P, m, i, 0.3, s * (0.015 + 0.09 * c), 1.2, -0.3, s, -0.7, 0.05); hand(P, m, i, 0.5, -s * 0.1, 0.85, 0.05, -s, 0); }
-      break;
-    }
-    case 'despair': {
-      // hands on the head
-      const k = smooth(0, 0.35, t);
-      gait(P, m, 0);
-      P.chestLean -= 0.1 * k;
-      for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armTo(P, m, i, 0.03, s * 0.1, lerp(1.2, 1.76, k), 0.1, s, 0.2, 0.15); }
-      break;
-    }
-    case 'point': { gait(P, m, 0); armAim(P, m, m.side > 0 ? 1 : 0, 1, -m.side * 0.4, 0.05, 0.97, 0, 0, -1, 0.7); break; }
-    case 'crouch': case 'take': case 'stump': keeper(P, m, time); break;
-    case 'watch': {
-      // umpire bent to watch the crease, or a batter backing up
-      const k = smooth(0, 0.4, t);
-      plant(P, m, 0.17, 0.07 * k, 0.32 * k, 0.12 * k);
-      for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armTo(P, m, i, lerp(0.14, 0.24, k), s * lerp(0.05, 0.16, k), lerp(0.93, 0.62, k), -0.5, s, 0, 0.35); }
-      break;
-    }
-    case 'signal': signal(P, m, time); break;
-    case 'lean': {
-      // non-striker resting on his bat, one ankle crossed
-      plant(P, m, 0.09, 0.01, 0.06, 0.05);
-      armTo(P, m, 1, 0.2, -0.24, 0.86, -0.5, -0.8, -0.2, 0.9); armTo(P, m, 0, 0.04, 0.24, 0.98, -0.6, 0.7, 0, 0.4);
-      P.hipBend = 0.07; P.chestBend = -0.05;
-      break;
-    }
-    case 'raise': {
-      // bat to the crowd
-      const k = smooth(0, 0.4, t) * (1 - smooth(2.6, 3.2, t));
-      gait(P, m, 0);
-      armAim(P, m, 1, 0.3, -0.3, lerp(-0.9, 1, k), lerp(0.85, 0.97, k), -0.6, -0.8, 0, 0.95);
-      P.chestLean -= 0.08 * k;
-      break;
-    }
-    case 'ground': {
-      // sliding the bat in at the end of a run
-      const k = smooth(0, 0.16, t) * (1 - smooth(0.42, 0.7, t));
-      gait(P, m, 0.25 * k);
-      P.hipLean += 0.55 * k; P.chestLean += 0.5 * k; P.pz -= 0.12 * k * m.scale;
-      armTo(P, m, 1, lerp(0.3, 0.62, k), -0.16, lerp(0.95, 0.42, k), -0.6, -0.7, 0.3, 0.95);
-      break;
-    }
-    case 'sip': { gait(P, m, 0); break; }
-    default: {
-      // idle: weight on one leg, now and then hands on hips, arms folded or behind the back
-      gait(P, m, 0);
-      if (m.v > 0.3) break;
-      const habit = Math.floor((time * 0.05 + sd * 13) % 4), sway = Math.sin(time * 0.45 + sd * 20);
-      P.pz += breathe; P.chestLean += breathe * 2; P.hipBend = 0.055 * sway; P.chestBend = -0.05 * sway; hv(m, 0.01, -0.035 * sway, _p); P.px = _p[0]; P.py = _p[1];
-      if (habit === 0) for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armTo(P, m, i, 0.04, s * 0.19, 1.0, -0.5, s, -0.1, 0.45); }
-      else if (habit === 1) { armTo(P, m, 0, 0.19, -0.1, 1.17, 0.1, 1, -0.6, 0.5); armTo(P, m, 1, 0.22, 0.1, 1.2, 0.1, -1, -0.6, 0.4); }
-      else if (habit === 2) for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armTo(P, m, i, -0.15, s * 0.035, 0.9, -0.5, s, 0, 0.4); }
-    }
+    default: if (m.role === 'batter') batsman(); else { upright(9); habits(M.calm); }
   }
+  M.fresh = false;
   return P;
 }
 
-/** Getting up off the ground after a dive. */
-function rising(P: BodyPose, m: Mover, u: number): void {
-  const knee = smooth(0, 0.5, u), stand = smooth(0.45, 1, u), k = m.scale, c = Math.cos(m.hd), s = Math.sin(m.hd);
-  if (u >= 1) { gait(P, m, 0); return; }
-  P.yaw = m.hd; P.px = m.x; P.py = m.y; P.stretch = 0.1;
-  P.pz = lerp(lerp(0.16, 0.5, knee), HIP_H - 0.02, stand) * k; P.hipLean = lerp(lerp(1.4, 0.7, knee), 0.03, stand); P.chestLean = lerp(-0.1, 0.15, knee) * (1 - stand); P.hipYaw = P.chestYaw = P.hipBend = P.chestBend = 0;
-  setFoot(P.feet[0], m.x + c * lerp(-0.75, 0.22, knee) * (1 - stand * 0.8) * k - s * 0.1 * k, m.y + s * lerp(-0.75, 0.22, knee) * (1 - stand * 0.8) * k + c * 0.1 * k, m.hd, 0, 0.9 * (1 - knee), knee > 0.8);
-  setFoot(P.feet[1], m.x - c * lerp(0.8, 0.5, knee) * (1 - stand * 0.9) * k + s * 0.1 * k, m.y - s * lerp(0.8, 0.5, knee) * (1 - stand * 0.9) * k - c * 0.1 * k, m.hd, 0, 1.15 * (1 - stand), stand > 0.5, -(1 - stand));
-  for (const i of [0, 1] as const) { const sg = i === 0 ? 1 : -1; armTo(P, m, i, lerp(0.6, 0.15, stand), sg * 0.22, lerp(0.05, 0.85, stand), -0.4, sg, 0.1, 0.2); }
-  P.look = true; P.lx = m.lx; P.ly = m.ly; P.lz = m.lz;
+/** Only the walk or run of someone, crouched or leaning if wanted. `now` in seconds; without it the ground covered tells the time. */
+export function gait(pose: BodyPose, who: Mover, crouch = 0, lean = 0, now = who.v > 0.05 ? who.travelled / who.v : who.t): void {
+  P = pose; m = who; M = motionOf(who); time = now;
+  M.begin(m, now, 'move', m.t);
+  upright(10, 0.3 * crouch, 0.42 * crouch + 0.5 * lean, 0.26 * crouch + 0.5 * lean);
+  M.fresh = false;
 }
 
-/** The wicketkeeper: `act` crouch (waiting), take (moving to the ball), stump (whipping the bails off). (tx,ty,tz) is where the gloves go. */
-function keeper(P: BodyPose, m: Mover, time: number): void {
-  const t = m.t, k = m.scale;
-  if (m.act === 'crouch') {
-    const low = smooth(0, 0.5, t), shift = Math.sin(time * 0.8 + m.seed) * 0.01;
-    plant(P, m, lerp(0.17, 0.25, low), 0.93 * low, lerp(0.05, 0.5, low), lerp(0.02, -0.02, low), 0.95 * low);
-    P.pz += shift * k;
-    for (const i of [0, 1] as const) { const s = i === 0 ? 1 : -1; armTo(P, m, i, lerp(0.2, 0.42, low), s * 0.075, lerp(0.95, 0.24, low), -0.3, s, -0.2, 0.12); hand(P, m, i, 0.3, 0, -0.95, 0.95, -s * 0.15, 0.3); }
+/** Walking, running or standing with nothing else to do. */
+function upright(w: number, low = 0, hip = 0, chest = 0): void {
+  const rest = M.calm, s = m.seed, over = wander(time * 0.33, s, 1) * rest, b = breathing(), deep = lerp(0.008, 0.045, M.puff);
+  // resting on one leg and then the other: the hip on the free side drops
+  shape(low + 0.006 * rest, hip + 0.01 + 0.013 * wander(time * 0.8, s, 5) * rest, chest + 0.025 + b * deep, 0.06 * wander(time * 0.21, s, 2) * rest, 0.05 * wander(time * 0.27, s, 3) * rest, 0.07 * over + 0.012 * wander(time * 0.7, s, 6) * rest, -0.065 * over, 0.036 * over);
+  M.stride(m, stand(0.1 + 0.035 * s, 0.05 * (hash(s * 7 + 1) - 0.5) * rest, 0.16 + 0.14 * hash(s * 5 + 2)));
+  M.body(P, m, w);
+  P.pz += b * 0.0025 * m.scale;
+  M.swingArms(P, m);
+  look();
+}
+function look(w = 11): void { M.watch(P, m, m.lx, m.ly, m.lz, w); }
+
+// ---- standing about ------------------------------------------------------------------------------------------------
+
+type Habit = 'hang' | 'hips' | 'folded' | 'behind' | 'onehip' | 'knees' | 'cap' | 'brow' | 'loosen' | 'polish' | 'rub' | 'front' | 'shade';
+const FIELD: readonly Habit[] = ['hips', 'hang', 'folded', 'cap', 'behind', 'onehip', 'brow', 'loosen', 'rub', 'hang', 'shade'], UMPIRE: readonly Habit[] = ['behind', 'front', 'behind', 'folded', 'hang', 'behind'], BOWLER: readonly Habit[] = ['polish', 'polish', 'hips', 'polish', 'onehip', 'brow'];
+
+/** What each person does with idle hands, for a few seconds at a time. */
+function habits(w: number): void {
+  if (w <= 0) return;
+  const s = m.seed, list = m.role === 'umpire' ? UMPIRE : m.role === 'bowler' ? BOWLER : FIELD, span = 5.5 + 5 * s, u = time / span + s * 13, n = Math.floor(u), t = (u - n) * span, next = smooth(span - 0.8, span, t);
+  const of = (i: number): Habit => (M.puff > 0.42 && m.role !== 'umpire' ? (hash(s * 91 + i) > 0.45 ? 'knees' : 'hips') : list[Math.floor(hash(s * 311 + i * 1.37) * list.length)]);
+  const a = of(n), b = of(n + 1);
+  habit(a, w, t);
+  if (next > 0 && b !== a) habit(b, w * next, t - span);
+}
+/** Hands resting on a knee, hip or shoulder need the trunk to come to them: how much a habit bends the body. */
+function habit(h: Habit, w: number, t: number): void {
+  const J = M.joint;
+  for (let k = 0; k < 2; k++) {
+    const i = k as 0 | 1, s = i ? -1 : 1, H = i ? J.hipR : J.hipL, S = i ? J.shR : J.shL, main = i === (m.side > 0 ? 1 : 0);
+    switch (h) {
+      case 'hips': case 'onehip':
+        if (h === 'onehip' && !main) break;
+        arm(i, w, H[0] - 0.015, H[1] + s * 0.105, H[2] + 0.075, -0.5, s, 0.05, 0.25); palm(i, w, 0.72, -s * 0.25, -0.5, 0.05, -s, 0.1); break;
+      case 'folded': arm(i, w, S[0] * 0.5 + 0.2 + (i ? 0.025 : 0), s * -0.1, 1.2 + (i ? 0.03 : -0.02), -0.1, s, -0.9, 0.35); palm(i, w * 0.8, 0.12, -s, 0.12, -1, -s * 0.1, 0); break;
+      case 'behind': arm(i, w, J.pelvis[0] - 0.185, s * 0.03, J.pelvis[2] - 0.01 + (i ? 0.03 : 0), -0.55, s, 0, 0.45); break;
+      case 'front': arm(i, w, J.pelvis[0] + 0.2, s * 0.03, J.pelvis[2] - 0.03 + (i ? 0.02 : 0), -0.35, s, -0.1, 0.5); break;
+      case 'knees': break;
+      case 'cap': { const g = hold(t - 0.7, 0.5, 1.3, 1.9); if (main && g > 0) { arm(i, w * g, J.head[0] + 0.16, J.head[1] + s * 0.06, J.head[2] + 0.02 + 0.012 * Math.sin(t * 9), 0.25, s, -0.35, 0.35); palm(i, w * g, -0.2, -s * 0.5, 0.75, -0.8, -s * 0.2, -0.2); } break; }
+      case 'brow': { const g = hold(t - 0.6, 0.45, 1.25, 1.8), x = smooth(0.8, 1.7, t); if (main && g > 0) arm(i, w * g, J.head[0] + 0.13, J.head[1] + s * lerp(-0.07, 0.13, x), J.head[2] - 0.0, 0.1, s, 0.1, 0.4); break; }
+      case 'shade': { const g = hold(t - 0.4, 0.5, 2.8, 3.5); if (main && g > 0) { arm(i, w * g, J.head[0] + 0.12, J.head[1] + s * 0.1, J.head[2] + 0.03, 0.1, s, -0.1, 0.05); palm(i, w * g, 0.1, -s, 0.12, -0.1, 0, -1); } break; }
+      case 'loosen': { const g = hold(t - 0.4, 0.5, 2.6, 3.3), a = -t * 3.6; if (main && g > 0) aim(i, w * g, Math.sin(a) * 0.92, s * 0.32, Math.cos(a), 0.88, -0.2, s, -0.3, 0.3); break; }
+      case 'rub': { const g = hold(t - 0.3, 0.5, 2.4, 3.1), x = Math.sin(t * 13) * 0.045; if (g > 0) { arm(i, w * g, 0.26 + s * x, s * 0.028, 1.12, -0.4, s, -0.6, 0.05); palm(i, w * g, 0.75, -s * 0.1, 0.65, 0, -s, 0); } break; }
+      case 'polish':
+        // the shine goes on against the thigh of the bowling hand
+        if (main) { const x = Math.sin(t * 8.5) * smooth(0.3, 0.8, t); arm(i, w, H[0] + 0.115 - Math.abs(x) * 0.01, H[1] + s * 0.05, H[2] - 0.1 + x * 0.075, -0.6, s * 0.8, 0.1, 0.72); palm(i, w, 0.15, 0, -1, -1, -s * 0.15, 0); } break;
+      default:
+    }
+  }
+}
+
+// ---- waiting for the ball ------------------------------------------------------------------------------------------
+
+/** Hands on the knees: resting between balls, or a slip before he gets down. */
+function onKnees(w: number): void {
+  for (const i of [0, 1] as const) { const s = i ? -1 : 1, F = P.feet[i], k = local(F.x, F.y, 0, _t); arm(i, w, k[0] + 0.19, k[1] - s * 0.005, 0.575, -0.7, s, -0.05, 0.12); palm(i, w, 0.35, -s * 0.15, -0.9, -0.75, 0, -0.55); }
+}
+
+/** Close catchers get down and wait; the ring walks in and is on its toes, with a small hop, as the ball is hit. */
+function ready(): void {
+  const t = m.t, close = Math.hypot(m.x, m.y) < 21, s = m.seed;
+  if (close) {
+    const down = smooth(1.9 + 0.7 * s, 2.9 + 0.7 * s, t), first = smooth(0, 0.6, t), rock = wander(time * 0.9, s, 4) * 0.012;
+    shape(lerp(0.045 * first, 0.27 + 0.05 * s, down), lerp(0.52 * first, 0.72, down), lerp(0.3 * first, 0.2, down), 0, rock, 0, 0, rock);
+    M.stride(m, stand(lerp(0.17, 0.27, down), 0, 0.3, 0.2 * down)); M.body(P, m, 9); M.swingArms(P, m);
+    onKnees(first * (1 - down));
+    low(down, 0.46, 0.4 + 0.05 * s);
+    look();
     return;
   }
-  // rising with the bounce of the ball, moving to its line
-  const z = clamp(m.tz, 0.05, 2.5), up = smooth(0.2, 1.15, z / k), give = m.act === 'take' ? smooth(0, 0.22, t) : 0;
-  gait(P, m, 0);
-  if (m.v < 1.2) plant(P, m, 0.24, lerp(0.7, 0.04, up), lerp(0.55, 0.1, up), lerp(0.2, 0, up), lerp(0.4, 0, up));
-  P.stretch = 0.5;
-  const c = Math.cos(m.hd), s = Math.sin(m.hd);
-  let x = m.tx - c * 0.1 * give, y = m.ty - s * 0.1 * give, zz = z - 0.05 * give;
-  if (m.act === 'stump') { const w = smooth(0, 0.12, t); hv(m, 0.35, 0, _q, 0.8); x = lerp(_q[0], m.tx, w); y = lerp(_q[1], m.ty, w); zz = lerp(0.6 * k, m.tz, w); }
-  const over = z > 1.15 * k;
-  for (const i of [0, 1] as const) { const sg = i === 0 ? 1 : -1; reachArm(P.arms[i], x - s * 0.06 * sg, y + c * 0.06 * sg, zz, -s * sg - c * 0.3, c * sg - s * 0.3, -0.3, 0.3); hand(P, m, i, 0.3, 0, over ? 0.95 : -0.95, 0.95, -sg * 0.2, 0.2); }
-  P.lx = m.tx; P.ly = m.ty; P.lz = m.tz;
+  if (!M.walking && M.still > 0.02 && M.memo === 0) M.memo = t;
+  const at = M.memo > 0 ? t - M.memo : 0, hop = smooth(0.12, 0.42, at), set = smooth(0, 0.5, t) * lerp(0.45, 1, hop);
+  shape(0.02 + 0.17 * set - 0.03 * Math.sin(Math.PI * clamp01((at - 0.14) / 0.24)), 0.42 * set, 0.22 * set);
+  if (at > 0.12) {
+    // the split step: both feet leave the ground together and come down wide
+    const u = (at - 0.12) / 0.27;
+    M.stride(m, stand(0.215, 0, 0.26, 0.22), at < 0.42 ? 3 : 0);
+    if (at < 0.42) { M.step(m, 0, 1, u, 0.0, 0.215, 0.26, 0.045, 0.22); M.step(m, 1, 2, u, 0.0, -0.215, -0.26, 0.045, 0.22); }
+  } else M.stride(m, stand(0.17, 0, 0.24, 0.1));
+  M.body(P, m, 14, 0.75); M.swingArms(P, m, 0.7, 0.7);
+  low(set * 0.9, 0.36, 0.68 - 0.06 * hop);
+  look();
+}
+/** Hands open in front, fingers down, waiting. */
+function low(w: number, f: number, z: number): void {
+  const J = M.joint, x = J.chest[0] + f * 0.62;
+  for (const i of [0, 1] as const) { const s = i ? -1 : 1; arm(i, w, x + 0.06, s * 0.1, z, -0.45, s, -0.25, 0.1); palm(i, w, 0.5, -s * 0.12, -0.85, 0.85, -s * 0.3, 0.45); }
 }
 
-function signal(P: BodyPose, m: Mover, time: number): void {
-  const t = m.t, k = smooth(0, 0.35, t) * (1 - smooth(2.3, 2.8, t)), sig = m.signal;
-  gait(P, m, 0);
-  for (const i of [0, 1] as const) armTo(P, m, i, -0.15, (i === 0 ? 1 : -1) * 0.035, 0.9, -0.5, i === 0 ? 1 : -1, 0, 0.4);
-  const swing = (i: 0 | 1, f: number, l: number, z: number, len: number, grip = 0.1): void => {
-    // from hanging, through the side, up to the signal
-    const w = k, s = i === 0 ? 1 : -1;
-    armAim(P, m, i, lerp(0.1, f, w), lerp(s * 0.15, l, w) + s * 0.5 * Math.sin(Math.PI * w), lerp(-1, z, w), lerp(0.9, len, w), -0.4, s, -0.2, grip);
-  };
+/** The keeper: down on his haunches as the bowler runs in, then up on the balls of his feet. */
+function crouch(): void {
+  const t = m.t, back = m.x < -5, down = smooth(0.1, 0.95, t), set = smooth(3.4, 4.5, t), s = m.seed, rock = wander(time * 0.8, s, 4) * 0.01;
+  shape(lerp(0, lerp(0.53, back ? 0.36 : 0.49, set), down) + rock, lerp(0.02, lerp(0.5, 0.66, set), down), lerp(0.02, 0.12, down), 0, rock * 2, 0, 0, rock);
+  M.stride(m, stand(lerp(0.13, lerp(0.19, 0.25, set), down), 0, lerp(0.2, 0.5, down), lerp(0, 0.5, down) * (1 - 0.5 * set))); M.body(P, m, 9, 0.85); M.swingArms(P, m);
+  const J = M.joint;
+  for (const i of [0, 1] as const) {
+    const g = i ? -1 : 1, F = P.feet[i], k = local(F.x, F.y, 0, _t);
+    // elbows on the knees first, then the gloves together on the ground side of the stumps
+    arm(i, down * (1 - set), k[0] + 0.33, g * 0.05, J.pelvis[2] + 0.02, -0.2, g, -0.2, 0.15);
+    arm(i, down * set, J.chest[0] + 0.33, g * 0.075, J.pelvis[2] - (back ? 0.12 : 0.24), -0.3, g, -0.2, 0.1); palm(i, down * set, 0.3, 0, -0.95, 0.95, -g * 0.15, 0.3);
+  }
+  look();
+}
+
+// ---- hands to the ball ---------------------------------------------------------------------------------------------
+
+/** The gloves go to (tx, ty, tz) at t = 0: rising with the bounce, giving with the ball, then up. Stumping: straight across to the bails. */
+function take(): void {
+  const t = m.t, stump = m.act === 'stump', goal = local(m.tx, m.ty, clamp(m.tz, 0.05, 2.5), _c), gl = clamp(goal[1], -1.1, 1.1), gz = goal[2];
+  // someone still on the way past the ball takes it beside him, not through his own back
+  const gf = clamp(goal[0], 0.32 - 0.5 * Math.abs(gl), 1.1);
+  if (stump) {
+    const w = smooth(0, 0.11, t), after = smooth(0.25, 0.65, t);
+    shape(lerp(0.2, 0.02, after), 0.42 * (1 - after), 0.25 * (1 - after), 0.1 * clamp(gl, -1, 1), 0.3 * clamp(gl, -1, 1), 0, -0.25 * clamp(gl, -1, 1) * (1 - after));
+    M.stride(m, stand(0.2, 0, 0.3)); M.body(P, m, 24, 0.85); M.swingArms(P, m);
+    // through the bails and on
+    for (const i of [0, 1] as const) { const g = i ? -1 : 1; arm(i, 1, lerp(lerp(0.3, gf, w) + 0.22 * smooth(0.11, 0.24, t), 0.3, after), lerp(lerp(0, gl, w), 0, after) + g * 0.055, lerp(lerp(0.75, gz, w) + 0.05 * smooth(0.11, 0.24, t), 1.05, after), -0.3, g, -0.4, 0.3); palm(i, 1 - after, 0.6, 0, -0.8, 0.6, -g * 0.5, 0.4); }
+    P.stretch = 0.45 * (1 - after); M.watch(P, m, m.tx, m.ty, m.tz, 20);
+    return;
+  }
+  const rise = smooth(0.25, 1.2, gz), up = smooth(-0.55, -0.08, t), done = smooth(0.28, 0.75, t), give = smooth(-0.01, 0.2, t), over = smooth(1.05, 1.3, gz), side = clamp(gl, -0.7, 0.7);
+  const deep = lerp(0.36, lerp(0.42, 0.03, rise), up) * (1 - done);
+  shape(deep, lerp(0.6, lerp(0.66, 0.06, rise), up) * (1 - done) + 0.02, lerp(0.16, lerp(0.26, -0.02, rise), up) * (1 - done), 0, side * 0.25 * up * (1 - done), -side * 0.2 * up * (1 - done), -side * 0.35 * up * (1 - done), side * 0.22 * up * (1 - done));
+  M.stride(m, stand(0.2, 0, 0.3, 0.2 * (1 - rise))); M.body(P, m, 19, 0.82); M.swingArms(P, m);
+  const J = M.joint, w = smooth(-0.42, -0.05, t);
+  // before the ball the gloves wait in front of the body and rise with it; after it they come back beside the hip, then to the chest
+  const f0 = J.chest[0] + 0.32, z0 = lerp(J.pelvis[2] - 0.12, gz * 0.7 + 0.1, w), f = lerp(lerp(f0, gf, w), lerp(gf - 0.17, 0.27, done), give), l = lerp(lerp(gl * 0.4, gl, w), lerp(gl * 0.8, 0, done), give), z = lerp(lerp(z0, gz, w), lerp(gz - 0.06 - 0.1 * over, 1.1, done), give);
+  for (const i of [0, 1] as const) { const g = i ? -1 : 1; arm(i, 1, f, l + g * 0.052, z, -0.35, g, -0.45, 0.2 + 0.35 * give); palm(i, 1, 0.3 + 0.2 * done, 0, lerp(-0.95, 0.95, Math.max(over, done)), 0.95, -g * lerp(0.2, 0.75, done), 0.25); }
+  P.stretch = 0.5 * smooth(-0.3, -0.1, t) * (1 - done);
+  if (t < 0.3) M.watch(P, m, lerp(m.lx, m.tx, w), lerp(m.ly, m.ty, w), lerp(m.lz, m.tz, w), 22); else look();
+}
+
+/** A catch at t = 0: over the head with the hands turned back, at the chest, or low with the fingers down. The hands give with the ball. */
+function catching(): void {
+  const t = m.t, g = local(m.tx, m.ty, clamp(m.tz, 0.05, 2.7), _c), gf = clamp(g[0], -0.3, 0.75), gl = clamp(g[1], -0.7, 0.7), gz = g[2], high = smooth(1.3, 1.55, gz), knee = 1 - smooth(0.35, 0.95, gz), w = smooth(-0.24, -0.03, t), give = smooth(0, 0.24, t), done = smooth(0.26, 0.62, t), on = (1 - done);
+  const sink = lerp(0.05, 0.4, knee) * lerp(w, 1, 0.3) * on + 0.07 * Math.sin(Math.PI * clamp01(t / 0.35));
+  shape(sink, lerp(0.05, 0.75, knee) * w * on - 0.1 * high * w * on, lerp(0.06, 0.4, knee) * w * on - 0.16 * high * w * on, 0, gl * 0.3 * w * on, -gl * 0.16 * w * on, -gl * 0.35 * w * on, gl * 0.25 * w * on);
+  // up on the toes for one that is only just in reach
+  const tip = smooth(1.85, 2.1, gz) * smooth(-0.24, -0.06, t) * (1 - smooth(0.1, 0.4, t)); M.want.low -= 0.09 * tip;
+  M.stride(m, stand(lerp(0.15, 0.22, knee), 0.05, 0.25, 0.25 * knee * w * on + 0.62 * tip)); M.body(P, m, 20, 0.8); M.swingArms(P, m, 0.6, 0.6);
+  const J = M.joint, f = lerp(lerp(0.3, gf, w), lerp(gf - 0.12, 0.2, done), give), l = lerp(gl * w, lerp(gl * 0.75, 0, done), give), z = lerp(lerp(1.05, gz, w), lerp(gz - lerp(0.12, 0.24, high) + 0.04 * knee, J.chest[2] - 0.12, done), give), reach = smooth(-0.3, -0.12, t);
+  for (const i of [0, 1] as const) {
+    const s = i ? -1 : 1;
+    arm(i, Math.max(reach, w), f - 0.01, l + s * 0.045, z, -0.25, s, lerp(-0.6, -0.15, high), 0.2 + 0.45 * smooth(-0.02, 0.06, t));
+    // fingers up and palms to the sky over the head; a cup with the fingers down below the waist
+    palm(i, Math.max(reach, w), lerp(0.4, -0.35, high) + 0.2 * done, -s * 0.15, lerp(lerp(0.75, -0.8, smooth(0.95, 1.15, 1.95 - gz)), 0.75, Math.max(high, done)), lerp(0.75, 0.55, high), -s * lerp(0.35, 0.7, done), lerp(0.5, 0.85, high) * on);
+  }
+  P.stretch = 0.4 * w * on;
+  if (t < 0.25) M.watch(P, m, m.tx, m.ty, m.tz, 20); else look();
+}
+
+/** The ball on the ground, reached at t = 0.22: on the run with one hand, square with two, or with a knee down behind it. */
+function gather(): void {
+  const t = m.t, g = local(m.tx, m.ty, 0.055, _c), s = m.side, main: 0 | 1 = s > 0 ? 1 : 0, off = (1 - main) as 0 | 1, down = smooth(0, 0.19, t), rise = smooth(0.24, 0.52, t), k = down * (1 - rise);
+  if (M.memo === 0) M.memo = m.v > 2.4 ? 1 : hash(M.serial * 0.37 + m.seed * 53) > 0.5 ? 2 : 3;
+  const near = 1 - smooth(1.0, 1.6, Math.hypot(g[0], g[1])), gf = lerp(0.42, clamp(g[0], -0.1, 0.62), near), gl = lerp(-0.05 * s, clamp(g[1], -0.5, 0.5), near), run = M.memo === 1, barrier = M.memo === 2;
+  if (run) {
+    shape(0.24 * k, 0.92 * k, 0.5 * k, 0, gl * 0.5 * k - s * 0.25 * k, 0, -gl * 0.3 * k + s * 0.08 * k, 0);
+    M.stride(m, stand(0.13));
+  } else if (barrier) {
+    shape(0.5 * k, 0.55 * k, 0.55 * k, -s * 0.25 * k, 0.2 * s * k); M.want.back = -0.08 * k;
+    M.stride(m, stand(0.13), rise < 1 ? 3 : 0);
+    if (rise < 1) { M.step(m, off, 1, t / 0.15, 0.2, s * 0.13, s * 0.3, 0.05); M.step(m, main, 2, (t - 0.02) / 0.17, -0.3, -s * 0.02, -s * 0.9, 0.05, 1.1 * (1 - smooth(0.3, 0.42, t)), -(1 - smooth(0.26, 0.42, t))); }
+  } else {
+    shape(0.36 * k, 0.8 * k, 0.5 * k, 0, 0, 0, 0, gl * 0.3 * k);
+    M.stride(m, stand(0.13), rise < 1 ? 3 : 0);
+    if (rise < 1) { M.step(m, off, 1, t / 0.16, 0.17, s * 0.17, s * 0.3, 0.05); M.step(m, main, 2, (t - 0.02) / 0.17, -0.2, -s * 0.17, -s * 0.55, 0.05, 0.6 * k); }
+  }
+  M.body(P, m, 26, 0.86); M.swingArms(P, m);
+  // both hands behind the ball, or just the one on that side; then it comes up into the throwing position
+  const f = lerp(gf, 0.08, rise), l = lerp(gl, -s * 0.2, rise), z = lerp(lerp(0.5, 0.075, down), 1.18, rise), w = smooth(0, 0.12, t);
+  arm(main, w, f, l - s * 0.035, z, -0.35, -s, 0.2, 0.15 + 0.6 * smooth(0.2, 0.27, t)); palm(main, w * (1 - 0.6 * rise), 0.35, s * 0.15, -0.92, 0.92, s * 0.25, 0.32);
+  if (run) aim(off, w * (1 - 0.7 * rise), -0.5, s * 0.8, -0.2, 0.82, -0.6, s * 0.4, 0.3, 0.2);
+  else { arm(off, w * (1 - 0.35 * rise), f, l + s * (0.045 + 0.02 * rise), z, -0.35, s, 0.2, 0.2); palm(off, w * (1 - rise), 0.35, -s * 0.15, -0.92, 0.92, -s * 0.25, 0.32); }
+  P.stretch = 0.4 * k;
+  if (t < 0.3) M.watch(P, m, m.tx, m.ty, 0.05, 20); else look();
+}
+
+/** Sliding stop, the ball at t = 0.3: down on the folded leg and hip, the other leg out in front, then up over it in one movement. */
+function slide(): void {
+  const t = m.t, s = m.side, main: 0 | 1 = s > 0 ? 1 : 0, off = (1 - main) as 0 | 1, k = smooth(0, 0.2, t), up = smooth(0.52, 0.92, t), d = k * (1 - up), g = local(m.tx, m.ty, 0.06, _c);
+  const w = M.want;
+  shape(0, 0, 0);
+  w.low = 0.79 * k * (1 - smooth(0.5, 0.9, t)); w.back = lerp(0, -0.12, k) * (1 - up) + 0.1 * Math.sin(Math.PI * up); w.hipLean = lerp(0, -0.3, d) + 0.45 * Math.sin(Math.PI * up); w.chestLean = 0.62 * d + 0.1 * Math.sin(Math.PI * up); w.hipBend = s * 0.22 * d; w.chestBend = -s * 0.42 * d; w.chestYaw = -s * 0.1 * d;
+  M.stride(m, stand(0.13), up < 1 ? 3 : 0);
+  if (t < 0.6) M.carry(m, main, 0.7, -s * 0.1, 0.015, -s * 0.1, -0.45, 0.35, 0.17); else if (up < 1) M.step(m, main, 1, (t - 0.6) / 0.06, 0.34, -s * 0.1, -s * 0.1, 0.01);
+  if (t < 0.66) M.carry(m, off, -0.02, s * 0.2, 0.02, s * 0.75, 0.9, -0.12, 0.17); else if (up < 1) M.step(m, off, 2, (t - 0.66) / 0.24, 0.1, s * 0.16, s * 0.2, 0.06);
+  M.body(P, m, 25, 0.9); M.swingArms(P, m);
+  const hit = smooth(0.04, 0.26, t), take = smooth(0.32, 0.6, t);
+  arm(main, k, lerp(lerp(0.35, clamp(g[0], 0.1, 0.62), hit), 0.24, take), lerp(lerp(-s * 0.3, clamp(g[1], -0.45, 0.45), hit), -s * 0.2, take), lerp(lerp(0.5, 0.07, hit), lerp(0.32, 1.1, up), take), -0.2, -s, 0.35, 0.15 + 0.6 * smooth(0.28, 0.34, t)); palm(main, k * (1 - take), 0.45, s * 0.2, -0.85, 0.85, s * 0.2, 0.4);
+  arm(off, k * (1 - smooth(0.62, 0.85, t)), -0.24, s * 0.4, 0.085, -0.6, s, 0.3, 0); palm(off, d, 0.3, s * 0.9, -0.1, 0, 0, -1);
+  if (t < 0.35) M.watch(P, m, m.tx, m.ty, 0.05, 20); else look();
+}
+
+const DIVE_LOW: readonly (readonly [number, number])[] = [[0, 0.06], [0.09, 0.24], [0.2, 0.3], [0.3, 0.52], [0.39, 0.805], [0.47, 0.785], [0.58, 0.81]];
+const DIVE_LEAN: readonly (readonly [number, number])[] = [[0, 0.25], [0.09, 0.85], [0.2, 1.36], [0.3, 1.55], [0.4, 1.58], [0.55, 1.5]];
+/** A dive that gets to the ball at t = 0.27: driven off one leg, stretched out in the air, landing on forearms and chest, sliding, and up again. */
+function dive(): void {
+  const t = m.t, bat = m.act === 'diveIn', s = bat ? 1 : m.side, main: 0 | 1 = s > 0 ? 1 : 0, off = (1 - main) as 0 | 1, rise = bat ? 1.05 : 0.8;
+  if (t > rise) { getUp((t - rise) / 0.62); if (bat) carryBat(1, 0.5, 0, -0.9); return; }
+  const w = M.want, high = bat ? 0 : clamp((m.tz / m.scale - 0.5) * 0.55, 0, 0.4) * (1 - smooth(0.24, 0.4, t)), land = smooth(0.31, 0.42, t), kick = Math.sin(Math.PI * clamp01((t - 0.3) / 0.38));
+  shape(0, 0, 0);
+  w.low = ease1(DIVE_LOW, t) - high; w.hipLean = ease1(DIVE_LEAN, t); w.chestLean = -0.12 - 0.2 * smooth(0.08, 0.3, t) + 0.1 * land; w.chestBend = -s * 0.12 * (1 - land); w.hipYaw = s * 0.16 * smooth(0.05, 0.2, t) * (1 - land); w.back = 0;
+  M.stride(m, stand(0.13), 3);
+  // (a foot on its toes has the ankle 0.2 ahead of and above the place it is given)
+  const lean = w.hipLean, legF = -Math.sin(lean) * 0.84 - 0.2, up = (1 - land) * Math.max(0, 0.93 - w.low - Math.cos(lean) * 0.84 - 0.2);
+  // the driving leg stays on the ground until it is straight; both trail in the air and swing up as the chest lands
+  if (t > 0.1) M.carry(m, main, legF + 0.12 * kick, -s * 0.1, 0.01 + up + 0.16 * kick, 0, 1.45, 0, 0.13); else M.step(m, main, 1, 0, 0, 0, 0, 0);
+  M.carry(m, off, legF + 0.24 * kick - 0.02, s * 0.12, 0.01 + up * 1.15 + 0.3 * kick, 0, 1.4, 0, 0.16);
+  M.body(P, m, 34, 0.92); M.swingArms(P, m);
+  P.level = 0.4;
+  const J = M.joint, g = local(m.tx, m.ty, m.tz, _c), go = smooth(0, 0.22, t), S = J.neck, held = smooth(0.29, 0.42, t), z = lerp(Math.max(0.08, bat ? 0.09 : g[2]), 0.12, held);
+  const f = lerp(clamp(g[0], S[0] + 0.25, S[0] + 0.62), S[0] + (bat ? 0.52 : 0.4), held), l = lerp(clamp(g[1], -0.35, 0.35), -s * 0.14, held);
+  arm(main, go, bat ? S[0] + 0.52 : f, bat ? -0.14 : l, z, 0.1, -s, lerp(-0.4, 0.2, land), bat ? 0.95 : 0.15 + 0.65 * smooth(0.25, 0.32, t));
+  if (bat) carryBat(go, 0.96, -0.02, -0.12); else palm(main, go * (1 - 0.5 * held), 0.9, 0, 0.1, 0.15, s * 0.35, 0.9);
+  // the other hand helps with the ball, or breaks the fall
+  arm(off, go, lerp(S[0] + (bat ? 0.3 : 0.46), S[0] + 0.26, land), s * lerp(0.16, 0.27, land), lerp(z + 0.02, 0.06, land), 0, s, lerp(-0.3, 0.35, land), 0.05); palm(off, go * land, 0.9, s * 0.3, -0.05, 0, 0, -1);
+  P.stretch = 0.12 * (1 - land);
+  if (t < 0.3) M.watch(P, m, bat ? m.tx + Math.cos(m.hd) : m.tx, bat ? m.ty + Math.sin(m.hd) : m.ty, m.tz, 20); else look();
+}
+
+/** Off the ground: hands under the chest, one foot through, then up over it. */
+function getUp(u: number): void {
+  const s = m.side, front: 0 | 1 = s > 0 ? 0 : 1, rear = (1 - front) as 0 | 1, sd = front ? -1 : 1, w = M.want;
+  if (u >= 1) { upright(12); return; }
+  shape(0, 0, 0);
+  w.low = ease1([[0, 0.8], [0.22, 0.62], [0.5, 0.4], [0.8, 0.12], [1, 0.01]], u); w.hipLean = ease1([[0, 1.48], [0.3, 1.25], [0.55, 0.85], [0.8, 0.4], [1, 0.03]], u); w.chestLean = ease1([[0, -0.2], [0.4, 0.05], [0.7, 0.2], [1, 0.03]], u); w.back = ease1([[0, 0], [0.3, -0.12], [0.6, -0.1], [1, 0]], u);
+  M.stride(m, stand(0.12), 3);
+  if (u < 0.14) M.carry(m, front, -0.98, sd * 0.1, 0.01, 0, 1.4, 0, 0.12); else M.step(m, front, 5, (u - 0.14) / 0.32, 0.16, sd * 0.13, sd * 0.15, 0.03);
+  if (u < 0.56) M.carry(m, rear, lerp(-1.0, -0.62, smooth(0.1, 0.5, u)), -sd * 0.1, 0.02, 0, 1.25, -0.8 * smooth(0.1, 0.4, u), 0.12); else M.step(m, rear, 6, (u - 0.56) / 0.36, -0.04, -sd * 0.13, -sd * 0.2, 0.05);
+  M.body(P, m, 20, 0.88); M.swingArms(P, m);
+  const J = M.joint, k = 1 - smooth(0.42, 0.72, u), push = smooth(0, 0.18, u);
+  for (const i of [0, 1] as const) { const g = i ? -1 : 1; arm(i, k, J.neck[0] + lerp(0.2, 0.04, push), g * 0.27, 0.055, -0.6, g, 0.5, 0); palm(i, k, 0.95, g * 0.2, -0.05, 0, 0, -1); }
+  if (u > 0.45) { const h = hold(u - 0.45, 0.2, 0.3, 0.5), F = P.feet[front], q = local(F.x, F.y, 0, _t); arm(front, h, q[0] + 0.2, q[1], 0.58, -0.6, sd, 0, 0.15); }
+  look();
+}
+
+// ---- throwing ------------------------------------------------------------------------------------------------------
+
+/** The throwing hand of a right-hander: up from the gather, down and back, cocked behind the ear, through, and away across the body. Let go at t = 0.3. */
+const THROW: readonly (readonly [number, number, number, number])[] = [[0, 0.1, -0.2, 1.12], [0.07, -0.16, -0.34, 0.98], [0.14, -0.46, -0.3, 1.24], [0.2, -0.42, -0.33, 1.56], [0.25, -0.22, -0.42, 1.76], [0.3, 0.3, -0.36, 1.86], [0.35, 0.66, -0.06, 1.42], [0.43, 0.5, 0.24, 0.84], [0.56, 0.26, 0.26, 0.74], [0.85, 0.08, -0.2, 0.86]];
+/** The front arm: out at the target, then folded into the ribs as the shoulders turn past it. */
+const LEAD: readonly (readonly [number, number, number, number])[] = [[0, 0.2, 0.12, 1.1], [0.1, 0.48, 0.22, 1.36], [0.19, 0.6, 0.12, 1.44], [0.27, 0.32, 0.3, 1.16], [0.34, 0.06, 0.34, 1.04], [0.5, -0.18, 0.36, 0.98], [0.85, 0.02, 0.24, 0.86]];
+/** Crow-hop, front arm at the target, hips then shoulders then elbow then wrist. */
+function throwing(): void {
+  const t = m.t, s = m.side, main: 0 | 1 = s > 0 ? 1 : 0, off = (1 - main) as 0 | 1, rec = smooth(0.5, 0.85, t), hurried = m.v > 3 ? 0.8 : 1, w = M.want;
+  shape(0, 0, 0);
+  w.low = ease1([[0, 0.05], [0.1, 0.07], [0.22, 0.14], [0.32, 0.09], [0.45, 0.13], [0.7, 0.03], [0.85, 0.01]], t); w.back = ease1([[0, 0], [0.12, -0.1], [0.24, 0.08], [0.32, 0.22], [0.5, 0.26], [0.85, 0.2]], t);
+  w.hipYaw = -s * ease1([[0, 0.3], [0.13, 1.05 * hurried], [0.19, 0.85 * hurried], [0.28, -0.12], [0.42, -0.3], [0.85, 0]], t); w.chestYaw = -s * ease1([[0, 0.1], [0.13, 0.35], [0.21, 0.5], [0.3, -0.12], [0.42, -0.62], [0.6, -0.35], [0.85, 0]], t);
+  w.hipLean = ease1([[0, 0.06], [0.14, -0.16], [0.22, -0.1], [0.3, 0.16], [0.42, 0.4], [0.62, 0.22], [0.85, 0.02]], t); w.chestLean = ease1([[0, 0.05], [0.18, -0.16], [0.25, -0.12], [0.3, 0.14], [0.42, 0.5], [0.62, 0.25], [0.85, 0.03]], t);
+  w.chestBend = -s * ease1([[0, 0], [0.18, -0.1], [0.3, 0.3], [0.45, 0.1], [0.7, 0]], t);
+  M.stride(m, stand(0.12), t < 0.8 ? 3 : 0);
+  if (t < 0.8) {
+    // back foot down across the line, a long stride on to the front one, and the back leg swinging through
+    if (t < 0.36) M.step(m, main, 1, t / 0.1, -0.16, -s * 0.05, -s * 1.25, 0.1, 0.75 * smooth(0.2, 0.34, t)); else M.step(m, main, 3, (t - 0.36) / 0.3, 0.66, -s * 0.14, -s * 0.15, 0.12);
+    if (t >= 0.05) M.step(m, off, 2, (t - 0.05) / 0.17, 0.46, s * 0.1, 0, 0.12, 0);
+  }
+  M.body(P, m, 40, 0.86); M.swingArms(P, m);
+  curve(THROW, t, _c); arm(main, 1 - rec, _c[0], s * _c[1], _c[2], ease1([[0.14, -0.5], [0.25, 0.75], [0.34, 0.2]], t), -s, ease1([[0, -0.3], [0.16, 0.3], [0.3, 0.1], [0.4, 0.5]], t), t < 0.3 ? 0.75 : 0.12);
+  curve(LEAD, t, _c); arm(off, 1 - rec, _c[0], s * _c[1], _c[2], -0.4, s, -0.55, 0.25 + 0.3 * smooth(0.2, 0.3, t));
+  look(16);
+}
+
+/** Close in, underarm off the front foot, let go at t = 0.16; from further away an easy return over the shoulder. */
+function flick(): void {
+  const t = m.t, s = m.side, main: 0 | 1 = s > 0 ? 1 : 0, off = (1 - main) as 0 | 1, rec = smooth(0.42, 0.7, t), far = Math.hypot(m.lx - m.x, m.ly - m.y) > 13, k = 1 - rec;
+  if (far) shape(0.03 * k, 0.1 * k * smooth(0.05, 0.2, t), 0.2 * k * smooth(0.06, 0.24, t), 0, -s * ease1([[0, 0.35], [0.16, -0.1], [0.3, -0.4], [0.7, 0]], t));
+  else shape(0.2 * k * smooth(-0.1, 0.12, t), 0.5 * k, 0.3 * k, -s * 0.15 * k, s * ease1([[0, -0.35], [0.16, 0.12], [0.32, 0.35], [0.7, 0]], t));
+  const still = m.v < 1.2 && t < 0.62;
+  M.stride(m, stand(0.12), still ? 3 : 0);
+  if (still) M.step(m, off, 1, t / 0.15, far ? 0.22 : 0.42, s * 0.1, 0, 0.05);
+  M.body(P, m, 26, 0.85); M.swingArms(P, m);
+  if (far) { curve([[0, 0.12, -0.3, 1.42], [0.08, 0.0, -0.36, 1.62], [0.16, 0.42, -0.3, 1.72], [0.26, 0.6, -0.08, 1.24], [0.44, 0.3, -0.02, 0.92]], t, _c); arm(main, k, _c[0], s * _c[1], _c[2], 0.3, -s, -0.1, t < 0.16 ? 0.72 : 0.1); }
+  else { const a = ease1([[0, -0.75], [0.05, -0.85], [0.16, 0.95], [0.28, 1.75], [0.5, 1.5]], t); aim(main, k, Math.sin(a), -s * 0.14, -Math.cos(a), 0.94, -1, -s * 0.3, 0, t < 0.16 ? 0.7 : 0.1); aim(off, k * 0.8, 0.4, s * 0.6, -0.5, 0.75, -0.6, s, -0.2, 0.2); }
+  look(16);
+}
+
+// ---- feelings ------------------------------------------------------------------------------------------------------
+
+/** Everything at the umpire: sprung up out of a crouch, arms aloft, leaning back; some go down on their haunches. */
+function appeal(): void {
+  const t = m.t, style = Math.floor(hash(m.seed * 77 + M.serial) * 4), k = hold(t - 0.1, 0.16, 1.4, 1.9), dip = Math.sin(Math.PI * clamp01(t / 0.24)), plead = Math.sin(t * 9.5 + m.seed * 6) * k, squat = style === 3 ? smooth(0.35, 0.75, t) * (1 - smooth(1.4, 1.95, t)) : 0;
+  shape(0.12 * dip + (style === 2 ? 0.14 : 0.05) * k + 0.38 * squat, -0.06 * k + 0.4 * squat, -0.2 * k + 0.12 * squat, 0, 0.12 * plead * 0.4, 0, 0);
+  M.want.low += 0.012 * plead;
+  M.stride(m, stand(lerp(0.13, 0.22, k), 0, 0.3, 0.25 * k + 0.3 * squat)); M.body(P, m, 17, 0.62); M.swingArms(P, m);
+  const main: 0 | 1 = m.side > 0 ? 1 : 0;
+  for (const i of [0, 1] as const) {
+    const s = i ? -1 : 1, one = style === 1 && i !== main;
+    if (one) arm(i, k, 0.18, s * 0.33, 1.02, -0.5, s, -0.3, 0.7);
+    else { aim(i, k, 0.42 + 0.05 * plead, s * (style === 1 ? 0.05 : 0.3), style === 1 ? 0.75 : 1, 0.95, -0.5, s, -0.05, i === main ? 0.75 : 0.25); palm(i, k * 0.7, 0.35, s * 0.15, 0.9, 0.85, -s * 0.2, -0.3); }
+  }
+  look(15);
+}
+
+/** Running to each other with fists, arms and high fives; jumping, and then arms round shoulders. */
+function celebrate(): void {
+  const t = m.t, s = m.seed, style = Math.floor(hash(s * 41 + M.serial * 0.7) * 5), k = smooth(0.05, 0.4, t), late = smooth(2.3, 3.2, t), still = 1 - smooth(0.4, 1.2, m.v), J = M.joint;
+  // a jump: down, up and off the ground, and the knees take the landing
+  const c = (t * (0.85 + 0.2 * s) + s) % 1, jump = style === 1 || style === 4 ? 0 : still * k * (1 - late), air = c > 0.3 && c < 0.62 ? (c - 0.3) / 0.32 : -1, h = air >= 0 ? 4 * air * (1 - air) * 0.13 * jump : 0, crouched = Math.sin(Math.PI * clamp01(c / 0.3)) + 0.8 * Math.sin(Math.PI * clamp01((c - 0.62) / 0.3));
+  shape(0.02 + 0.13 * crouched * jump, 0.12 * crouched * jump, -0.08 * k * (1 - late) + 0.1 * late, 0, 0.12 * Math.sin(t * 5 + s * 9) * k * (1 - late));
+  M.stride(m, stand(0.14)); M.body(P, m, 15, 0.7);
+  if (h > 0) { P.pz += h * m.scale; for (const F of P.feet) { F.z += h * m.scale; F.pitch = Math.max(F.pitch, 0.75 * Math.sqrt(h / 0.13)); F.planted = false; } M.measure(P, m.scale); }
+  M.swingArms(P, m);
+  const a = k * (1 - late), main: 0 | 1 = m.side > 0 ? 1 : 0, beat = Math.max(0, Math.sin(t * 6.2 + s * 6));
+  for (const i of [0, 1] as const) {
+    const g = i ? -1 : 1;
+    if (style === 0) aim(i, a, 0.15, g * (0.35 + 0.12 * Math.sin(t * 7)), 1, 0.96, -0.6, g, 0, 0.85);
+    else if (style === 1) { if (i === main) arm(i, a, 0.34, g * 0.2, lerp(1.0, 1.5, beat), -0.5, g, -0.5, 1); else arm(i, a, 0.24, g * 0.26, 1.02, -0.8, g * 0.6, -0.3, 0.9); }
+    else if (style === 2) aim(i, a, 0.6, g * 0.12, 0.75 + 0.12 * beat, lerp(0.8, 0.95, beat), -0.4, g, -0.3, 0);
+    else if (style === 3) { if (i === main) aim(i, a, 0.3, g * 0.05, 1, 0.97, -0.4, g, 0, 0.8); }
+    else aim(i, a, -0.12, g, 0.12 + 0.1 * Math.sin(t * 4 + g), 0.93, -0.4, 0, -1, 0);
+    // then close in: a hand on the next man's shoulder, a pat on the back
+    if (late > 0 && still > 0) arm(i, late * still, i === main ? 0.44 : 0.36, g * 0.3, (i === main ? 1.36 : 1.2) + (i === main ? 0.05 * Math.max(0, Math.sin(t * 10)) : 0), -0.2, g, -0.5, 0.05);
+  }
+  void J; look();
+}
+
+function clap(): void {
+  const s = m.seed, k = hold(m.t, 0.35, 2.15, 2.6), rate = 3.1 + 1.4 * s, c = (time * rate + s) % 1, open = Math.pow(Math.abs(Math.sin(Math.PI * c)), 1.4), high = hash(s * 19) > 0.75 ? 0.66 : 0;
+  upright(9);
+  P.chestLean += 0.02 * k * (1 - open);
+  for (const i of [0, 1] as const) {
+    const g = i ? -1 : 1, x = g * (0.012 + 0.095 * open);
+    arm(i, k, 0.29 - high * 0.12 + (i ? 0.02 : 0), x, 1.16 + high + (i ? 0.05 * open : -0.015), -0.3, g, -0.75, 0.02); palm(i, k, 0.62, -g * 0.08, 0.75, -0.05, -g, 0);
+  }
+}
+
+/** It has gone for four, or been put down. */
+function despair(): void {
+  const t = m.t, style = Math.floor(hash(m.seed * 63 + M.serial * 1.9) * 4), k = hold(t, 0.4, 1.35, style === 0 ? 2.15 : 1.8), b = breathing() * 0.02;
+  if (style === 1) { shape(0.05 * k, 0.55 * k, 0.32 * k + b); M.stride(m, stand(0.17)); M.body(P, m, 8); M.swingArms(P, m); onKnees(k); M.watch(P, m, m.x + Math.cos(M.yaw), m.y + Math.sin(M.yaw), 0.1, 6); return; }
+  shape(0.02 * k + (style === 2 ? 0.12 * Math.sin(Math.PI * clamp01(t / 0.5)) : 0), 0.02, (style === 0 ? -0.18 : 0.1) * k + b, 0, style === 3 ? 0.35 * k : 0);
+  M.stride(m, stand(0.13)); M.body(P, m, 10, 0.7); M.swingArms(P, m);
+  const J = M.joint;
+  for (const i of [0, 1] as const) {
+    const g = i ? -1 : 1;
+    if (style === 0) { arm(i, k, J.head[0] - 0.02, J.head[1] + g * 0.085, J.head[2] + 0.1, 0.05, g, 0.05, 0.1); palm(i, k, -0.5, -g * 0.7, 0.3, -0.1, -g * 0.5, -0.9); }
+    else if (style === 2) { const fling = Math.sin(Math.PI * clamp01(t / 0.55)); aim(i, fling, 0.4, g * 0.6, 0.35, 0.85, -0.5, g, -0.4, 0.05); arm(i, k * (1 - fling), J[i ? 'hipR' : 'hipL'][0], J[i ? 'hipR' : 'hipL'][1] + g * 0.105, J.pelvis[2] + 0.075, -0.5, g, 0, 0.3); }
+    else arm(i, k, J.pelvis[0], g * 0.2, J.pelvis[2] + 0.08, -0.5, g, 0, 0.3);
+  }
+  if (style === 2 || style === 3) M.watch(P, m, m.x + Math.cos(M.yaw) * 1.2, m.y + Math.sin(M.yaw) * 1.2, 0.2, 6); else M.watch(P, m, m.x + Math.cos(M.yaw) * 6, m.y + Math.sin(M.yaw) * 6, 3.6, 6);
+}
+
+// ---- umpires and batters away from the crease ----------------------------------------------------------------------
+
+function watching(): void {
+  const t = m.t, k = smooth(0, 0.7, t);
+  if (m.role === 'batter') {
+    // backing up: bat hand by the crease, weight ready to go down the pitch
+    shape(0.09 * k, 0.3 * k, 0.16 * k, 0, 0.2 * k); M.stride(m, stand(0.12, 0.13 * k, 0.35, 0.05)); M.body(P, m, 9); M.swingArms(P, m);
+    // once he is on his way the arms go with the stride
+    const w = k * (1 - 0.75 * M.go);
+    arm(1, w, 0.16, -0.33, 0.78, -0.7, -0.7, 0.1, 0.95); carryBat(1, lerp(0.35, 0.3, k), -0.12, -0.92);
+    arm(0, w, 0.2, 0.2, 0.86, -0.7, 0.8, 0, 0.3); look();
+    return;
+  }
+  // an umpire bends to watch the front foot and the line
+  shape(0.05 * k, 0.4 * k, 0.16 * k); M.stride(m, stand(0.16)); M.body(P, m, 7); M.swingArms(P, m);
+  if (hash(m.seed * 13) > 0.5) onKnees(k * 0.98); else habit('behind', k, t);
+  look();
+}
+
+/** Resting on the bat, ankles nearly crossed. */
+function leanOnBat(): void {
+  const k = smooth(0, 0.6, m.t), sway = wander(time * 0.3, m.seed, 1) * 0.02;
+  shape(0.008, 0.06 * k, 0.06 * k + breathing() * 0.008, 0, 0, 0.09 * k + sway, -0.08 * k - sway, -0.05 * k + sway); M.stride(m, stand(0.095, 0.02, 0.22)); M.body(P, m, 8); M.swingArms(P, m);
+  // the toe of the bat stands on the ground beside the foot and the hand rests on top of the handle
+  arm(1, k, 0.23, -0.3, 0.862, -0.6, -0.8, 0, 0.9); carryBat(1, lerp(0.2, 0.06, k), -0.02, -1);
+  const J = M.joint; arm(0, k, J.hipL[0] - 0.01, J.hipL[1] + 0.105, J.pelvis[2] + 0.075, -0.5, 1, 0, 0.25); palm(0, k, 0.72, -0.25, -0.5, 0.05, -1, 0.1);
+  look();
+}
+
+const SLANT = 0.85;
+/** Turns the right hand so that a bat held in it (see `batFromHand`) points along (f, l, z), blade facing across the body. */
+function carryBat(w: number, f: number, l: number, z: number, tilt = m.act === 'lean' || m.act === 'idle' ? 0.35 : 0): void {
+  const d = Math.hypot(f, l, z) || 1; f /= d; l /= d; z /= d;
+  // the palm looks inwards, square to the bat
+  let nf = 0, nl = 1, nz = 0; const q = nf * f + nl * l + nz * z; nf -= q * f; nl -= q * l; nz -= q * z;
+  const e = Math.hypot(nf, nl, nz) || 1; nf /= e; nl /= e; nz /= e;
+  const s = Math.sin(SLANT + tilt), c = Math.cos(SLANT + tilt);
+  palm(1, w, s * f + c * (nl * z - nz * l), s * l + c * (nz * f - nf * z), s * z + c * (nf * l - nl * f), nf, nl, nz);
+}
+
+/** A batter off the leash: walking with the bat, running with it in one hand, sliding it in, raising it to the crowd. */
+function batsman(): void {
+  const t = m.t, run = smooth(1.9, 3.2, m.v), a = m.act, s = m.seed;
+  // sliding the bat in: down low over the last strides, and up again once he is home
+  const k = a === 'ground' ? hold(t, 0.22, 0.44, 0.78) : 0;
+  upright(k > 0 ? 18 : run > 0.5 ? 13 : 9, 0.03 * run + 0.14 * k, 0.05 * run + 0.57 * k, 0.03 * run + 0.39 * k);
+  if (k > 0) { P.chestYaw += 0.32 * k; M.measure(P, m.scale); }
+  const J = M.joint, S = J.shR, ph = M.phase * TAU - 0.18, go = M.go * (M.walking ? 1 : 0), sw = Math.cos(ph) * go * (1 - k);
+  // the bat arm swings less and stays bent, the bat points ahead; walking, it hangs with the toe forward
+  arm(1, 1, S[0] + lerp(0.1 + 0.1 * sw, 0.2 + 0.15 * sw, run), S[1] - lerp(0.08, 0.075, run), lerp(S[2] - 0.545, S[2] - 0.42 + 0.06 * sw, run), -1, -0.35, -0.2, 0.95);
+  // the toe runs along the turf in front of him: low hand, straight arm
+  if (k > 0) arm(1, k, S[0] + 0.42, -0.2, 0.36, -0.4, -0.9, 0.3, 0.95);
+  carryBat(1, lerp(lerp(0.28 + 0.12 * sw, 0.95, run), 0.93, k), lerp(-0.06, -0.03, k), lerp(lerp(-0.95, -0.25 + 0.22 * sw, run), -0.42, k));
+  if (a === 'ground') return;
+  if (a === 'raise') {
+    const k = hold(t, 0.45, 2.6, 3.2), pump = Math.sin(t * 3.2) * 0.05;
+    P.chestLean -= 0.07 * k; M.measure(P, m.scale);
+    aim(1, k, 0.3, -0.28, 1 + pump, 0.95, -0.5, -0.9, 0, 0.95); carryBat(k, 0.18, -0.1, 1); aim(0, k * 0.6, 0.25, 0.75, -0.35, 0.8, -0.5, 0.6, -0.4, 0.15);
+  } else if (a === 'idle' && m.v < 0.6) {
+    // between balls: a glove to the helmet, a hand on the hip
+    const w = M.calm, span = 6 + 4 * s, u = time / span + s * 9, n = Math.floor(u), tt = (u - n) * span;
+    if (hash(n + s * 50) > 0.5) { const H = J.hipL, g = w * hold(tt - 0.3, 0.6, span - 1.6, span - 0.6); arm(0, g, H[0] - 0.01, H[1] + 0.105, H[2] + 0.075, -0.5, 1, 0, 0.3); }
+    else { const g = w * hold(tt - 0.8, 0.45, 1.3, 1.9); arm(0, g, J.head[0] + 0.15, J.head[1] + 0.09, J.head[2] + 0.02, 0.2, 1, -0.3, 0.3); }
+  }
+}
+
+function signal(): void {
+  const t = m.t, k = hold(t, 0.42, 2.25, 2.8), sig = m.signal;
+  upright(9);
+  habit('behind', 1 - smooth(0, 0.3, t) * (1 - smooth(2.4, 2.8, t)), 1);
   if (k <= 0 || !sig) return;
-  if (sig === 'six') { swing(0, 0.05, 0.16, 1, 0.985); swing(1, 0.05, -0.16, 1, 0.985); }
-  else if (sig === 'four') { const w = Math.sin(time * 7); swing(1, 0.8, 0.55 * w - 0.1, -0.05, 0.93, 0); }
-  else if (sig === 'out') { swing(1, 0.4, -0.12, 1, 0.97, 0.9); P.chestLean -= 0.04; }
-  else if (sig === 'wide') { swing(0, 0.02, 1, 0.02, 0.985, 0); swing(1, 0.02, -1, 0.02, 0.985, 0); }
-  else if (sig === 'noball') swing(1, 0.02, -1, 0.04, 0.985, 0);
+  /** from hanging, out through the side, up to the signal */
+  const swing = (i: 0 | 1, f: number, l: number, z: number, len: number, grip = 0.1): void => {
+    const s = i === 0 ? 1 : -1; aim(i, smooth(0, 0.35, k), lerp(0.1, f, k), lerp(s * 0.15, l, k) + s * 0.55 * Math.sin(Math.PI * k), lerp(-1, z, k), lerp(0.9, len, k), -0.4, s, -0.2, grip);
+  };
+  if (sig === 'six') { swing(0, 0.06, 0.15, 1, 0.985); swing(1, 0.06, -0.15, 1, 0.985); }
+  else if (sig === 'four') { const w = Math.sin((t - 0.4) * 6.6); swing(1, 0.85, 0.6 * w - 0.05, -0.1, 0.93, 0); palm(1, k, 0.8, 0.6 * w, 0, 0, 0, -1); }
+  else if (sig === 'out') { swing(1, 0.42, -0.1, 1, 0.96, 0.9); palm(1, k, 0.1, 0, 1, 0.9, 0.2, 0); }
+  else if (sig === 'wide') { swing(0, 0.04, 1, 0.03, 0.985, 0); swing(1, 0.04, -1, 0.03, 0.985, 0); }
+  else if (sig === 'noball') swing(1, 0.04, -1, 0.05, 0.985, 0);
   else if (sig === 'bye') swing(1, 0.12, -0.12, 1, 0.98, -0.1);
-  else if (sig === 'legbye') { const pat = Math.max(0, Math.sin(time * 9)) * 0.06; armTo(P, m, 1, 0.28, -0.1, lerp(0.9, 0.76 + pat, k), -0.4, -1, 0, 0.1); hv(m, 0.3, -0.1, _p); P.feet[1].x = lerp(P.feet[1].x, _p[0], k); P.feet[1].y = lerp(P.feet[1].y, _p[1], k); P.feet[1].z = 0.34 * k * m.scale; P.feet[1].planted = false; }
-  else if (sig === 'freehit') { const a = time * 5; swing(1, 0.35 * Math.cos(a), -0.3 + 0.25 * Math.sin(a), 1, 0.96, 0.9); }
-  else if (sig === 'review') { armTo(P, m, 0, 0.32, lerp(0.2, 0.17, k), lerp(0.9, 1.42, k), -0.3, 0.8, -0.4, 0.2); armTo(P, m, 1, 0.32, lerp(-0.2, -0.17, k), lerp(0.9, 1.42, k), -0.3, -0.8, -0.4, 0.2); }
-  else if (sig === 'notout') { P.headYaw = Math.sin(time * 5) * 0.35 * k; P.look = false; }
-  else if (sig === 'short') armTo(P, m, 1, 0.12, -0.24, lerp(1, 1.5, k), 0, -1, 0.1, 0.4);
+  else if (sig === 'legbye') {
+    // a hand to the raised knee
+    const pat = Math.max(0, Math.sin(time * 9)) * 0.05, F = P.feet[1], z = 0.33 * k * m.scale;
+    F.z += z; F.planted = k < 0.05; F.pitch = 0.35 * k; P.hipBend -= 0.05 * k; arm(1, k, 0.36, -0.12, 0.92 + pat, -0.4, -1, 0, 0.1); palm(1, k, 0.6, 0.2, -0.6, -0.3, 0, -1);
+  } else if (sig === 'freehit') { const a = time * 5; swing(1, 0.35 * Math.cos(a), -0.25 + 0.25 * Math.sin(a), 1, 0.96, 0.9); }
+  else if (sig === 'review') { for (const i of [0, 1] as const) { const s = i ? -1 : 1, u = smooth(0.35, 0.9, t); arm(i, k, 0.36, s * lerp(0.17, 0.22, Math.sin(Math.PI * u)), lerp(1.12, 1.5, smooth(0.5, 0.9, t)), -0.3, s, -0.4, 0.5); } }
+  else if (sig === 'notout') { const w = Math.sin(t * 6) * 0.32 * k; P.lx = m.x + Math.cos(M.yaw + w) * 9; P.ly = m.y + Math.sin(M.yaw + w) * 9; P.gaze = false; }
+  else if (sig === 'short') arm(1, k, J1(), -0.24, lerp(1, 1.5, k), 0, -1, 0.1, 0.4);
   else { const w = Math.sin(time * 6) * 0.35; swing(0, 0.45, -0.1 + w, -0.75, 0.95); swing(1, 0.45, 0.1 - w, -0.75, 0.95); }
 }
+const J1 = (): number => M.joint.shR[0] + 0.1;
 
 /** Shortest turn towards a heading, limited by a rate. */
 export function turnTowards(hd: number, want: number, rate: number, dt: number): number { return hd + clamp(wrapAngle(want - hd), -rate * dt, rate * dt); }
