@@ -68,8 +68,8 @@ await Promise.all(Array.from({ length: Math.min(pages, queue.length) }, async (_
     // the first step only sets the shot up
     await pg.evaluate((i) => { const g = alpine.game; g.drawing = false; g.film.start(i); }, i);
     for (let n = 0; n < count[i]; n++) {
-      // a picture is made of the few before it as well, so those are drawn even when they are there already
-      const draw = have.slice(n, n + 9).includes(false);
+      // focus and exposure ease from picture to picture, so two seconds of them are drawn again before a missing one
+      const draw = have.slice(n, n + 2 * fps + 1).includes(false);
       await pg.evaluate(([dt, draw]) => { alpine.game.drawing = draw; if (alpine.game.film.t + dt < alpine.game.film.shot.s - 1e-6) alpine.loop.advance(dt, dt); }, [1 / fps, draw]);
       if (!have[n]) await pg.screenshot({ path: name(i, n), type: 'jpeg', quality: 96 });
       if (++drawn % 24 === 0) console.log(`${drawn} of ${total} pictures, ${((Date.now() - began) / 1000 / drawn).toFixed(2)} s each`);

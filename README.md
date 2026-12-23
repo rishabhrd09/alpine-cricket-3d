@@ -38,7 +38,7 @@ npm run fetch:mediapipe
 npm run build:web
 ```
 
-The result is in `dist-web/`: plain files that work from any folder on any static host. `npm run preview` serves it on <http://localhost:4173>. `fetch:mediapipe` puts the body tracker for webcam batting next to the game (about 30 MB, not kept in git). Without it the game fetches the tracker the first time a camera is turned on; see [Webcam batting](#webcam-batting).
+The result is in `dist-web/`: plain files that work from any folder on any static host. `npm run preview` serves it on <http://localhost:4173>. `fetch:mediapipe` puts the body tracker for webcam batting next to the game (about 17 MB, not kept in git). Without it the game fetches the tracker the first time a camera is turned on; see [Webcam batting](#webcam-batting).
 
 ## Play as a desktop app
 
