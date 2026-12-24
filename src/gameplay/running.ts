@@ -68,7 +68,8 @@ export class Runner {
     if (this.short < 1.2 && p.act === 'run' && (tight || this.again)) p.do('ground', 0.12);
     if (this.short > 0) { this.head(); return; }
     this.home = this.to; this.legs++;
-    if (this.again) { this.turning = 0.2; p.go(CREASE[this.to] + (this.to ? -0.35 : 0.35), this.lane, 1); }
+    // (he brakes, turns and pushes off with real legs, which takes the rest of the time a turn costs)
+    if (this.again) { this.turning = 0.05; p.go(CREASE[this.to] + (this.to ? -0.35 : 0.35), this.lane, 1); }
     else { this.running = false; if (p.act !== 'diveIn' && p.act !== 'ground') p.do('idle', 0.4); }
   }
 }

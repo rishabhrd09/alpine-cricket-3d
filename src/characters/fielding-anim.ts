@@ -174,7 +174,7 @@ function onKnees(w: number): void {
 function ready(): void {
   const t = m.t, close = Math.hypot(m.x, m.y) < 19, s = m.seed;
   if (close) {
-    const down = smooth(1.9 + 0.7 * s, 2.9 + 0.7 * s, t), first = smooth(0, 0.6, t), rock = wander(time * 0.9, s, 4) * 0.012;
+    const down = smooth(0.9 + 0.6 * s, 1.7 + 0.6 * s, t), first = smooth(0, 0.6, t), rock = wander(time * 0.9, s, 4) * 0.012;
     shape(lerp(0.045 * first, 0.27 + 0.05 * s, down), lerp(0.52 * first, 0.72, down), lerp(0.3 * first, 0.2, down), 0, rock, 0, 0, rock);
     M.stride(m, stand(lerp(0.17, 0.27, down), 0, 0.3, 0.2 * down)); M.body(P, m, 9); M.swingArms(P, m);
     onKnees(first * (1 - down));
@@ -207,7 +207,7 @@ function low(w: number, f: number, z: number, apart = 0.1): void {
 
 /** The keeper: down on his haunches as the bowler runs in, then up on the balls of his feet. */
 function crouch(): void {
-  const t = m.t, back = m.x < -5, down = smooth(0.1, 0.95, t), set = smooth(3.4, 4.5, t), s = m.seed, rock = wander(time * 0.8, s, 4) * 0.01;
+  const t = m.t, back = m.x < -5, down = smooth(0.1, 0.95, t), set = smooth(1.5, 2.3, t), s = m.seed, rock = wander(time * 0.8, s, 4) * 0.01;
   shape(lerp(0, lerp(0.53, back ? 0.36 : 0.49, set), down) + rock, lerp(0.02, lerp(0.5, 0.66, set), down), lerp(0.02, 0.12, down), 0, rock * 2, 0, 0, rock);
   M.stride(m, stand(lerp(0.13, lerp(0.19, 0.25, set), down), 0, lerp(0.2, 0.5, down), lerp(0, 0.5, down) * (1 - 0.5 * set))); M.body(P, m, 9, 0.85); M.swingArms(P, m);
   const J = M.joint;
