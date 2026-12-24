@@ -98,6 +98,7 @@ Swing strength, turf friction and grass resistance are fitted to such results, n
 One skeleton of 30 bones drives everybody. The poses are written in code, not recorded:
 
 - `batting-anim.ts`, `bowling-anim.ts` and `fielding-anim.ts` say what an action wants: where the hands, the feet and the trunk should go and when.
+- `bowling-style.ts` says how bowlers differ: the rhythm of the run, the gather, how far he turns away, the slot of the arm, what is left of him afterwards. `planRunUp` lays the footfalls to fit. A `signature` in a bowler's profile picks one action by name.
 - `motion-body.ts` remembers what the body was doing. Weight, lean, sway and stride are springs and footfalls with a memory, so a runner brakes with short steps and a turn begins at the hips. A foot that is down stays where it is.
 - `skeleton.ts` solves the arms and legs and puts limits on how fast hips, hands and shoulders can go.
 - `people.ts` moves a person over the ground and blends from one action to the next.
