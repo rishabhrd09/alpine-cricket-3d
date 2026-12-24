@@ -574,7 +574,7 @@ const _proj = createBall();
 
 /**
  * Projects a ball on from the moment of impact to the line of the stumps at the full 960 Hz rate. `trail`, if given,
- * receives [x, y, z] about every 1/120 s for the graphics.
+ * receives [x, y, z] about every 1/120 s for the graphics, and the very place it pitches if it still has to.
  */
 export function projectToStumps(from: BallState, env: SurfaceEnv | null, out: Projection, trail?: number[], sx = 0): Projection {
   const s = copyBall(_proj, from);
@@ -582,8 +582,8 @@ export function projectToStumps(from: BallState, env: SurfaceEnv | null, out: Pr
   out.reached = false; out.bounced = from.bounces > 0; out.call = 'missing'; out.y = NaN; out.z = NaN;
   for (let i = 0; i < 960 * 2; i++) {
     const x0 = s.x, y0 = s.y, z0 = s.z;
-    if (stepBall(s, STEP, env)) out.bounced = true;
-    if (trail && i % 8 === 0) trail.push(s.x, s.y, s.z);
+    if (stepBall(s, STEP, env)) { out.bounced = true; if (trail && s.x > sx) trail.push(s.ground.x, s.ground.y, s.ground.z); }
+    if (trail && i % 8 === 0 && s.x > sx) trail.push(s.x, s.y, s.z);
     if (s.x <= sx && x0 > sx) {
       const f = (x0 - sx) / (x0 - s.x);
       out.y = y0 + (s.y - y0) * f; out.z = z0 + (s.z - z0) * f;

@@ -119,6 +119,23 @@ export class Marks {
   hide(): void { this.setTarget(null); this.setAim(null); this.setLanding(null); }
 }
 
+/** The flight as a line, through every place the ball was: smooth in the air, a corner where it pitched. */
+export class FlightLine extends THREE.Curve<THREE.Vector3> {
+  readonly rings: number;
+  private readonly runs: { c: THREE.CatmullRomCurve3; from: number; to: number }[] = [];
+  constructor(pts: readonly THREE.Vector3[]) {
+    super();
+    const cuts = [0, ...pts.map((_, i) => i).filter((i) => i > 0 && i < pts.length - 1 && pts[i].y < BALL.radius + 0.003 && pts[i - 1].y > pts[i].y && pts[i + 1].y > pts[i].y), pts.length - 1];
+    const c = cuts.slice(1).map((to, i) => new THREE.CatmullRomCurve3(pts.slice(cuts[i], to + 1), false, 'centripetal')), all = c.reduce((s, x) => s + x.getLength(), 0);
+    // a ring of the tube stands exactly at each corner
+    this.rings = Math.max(c.length * 2, Math.min(260, pts.length * 4));
+    let at = 0;
+    c.forEach((x, i) => { const to = i === c.length - 1 ? 1 : Math.max(at + 1 / this.rings, Math.round((at + x.getLength() / all) * this.rings) / this.rings); this.runs.push({ c: x, from: at, to }); at = to; });
+  }
+  override getUtoTmapping(u: number): number { return u; }
+  override getPoint(t: number, out = new THREE.Vector3()): THREE.Vector3 { const r = this.runs.find((x) => t <= x.to) ?? this.runs[this.runs.length - 1]; return r.c.getPointAt(clamp01((t - r.from) / Math.max(1e-6, r.to - r.from)), out); }
+}
+
 /** Ball tracking as television draws it: the real path to the pad, the predicted one to the stumps, and three marks. */
 export class Tracking {
   readonly group = new THREE.Group();
@@ -140,12 +157,14 @@ export class Tracking {
     // from half way down is enough; the whole flight would only clutter the picture
     for (let i = 0; i + 2 < r.flight.length; i += 3) if (r.flight[i] < 16) path.push(new THREE.Vector3(r.flight[i], r.flight[i + 2], -r.flight[i + 1]));
     const pad = new THREE.Vector3(f.pad[0], f.pad[2], -f.pad[1]);
+    // the flight is kept 120 times a second: the place where it pitched falls between two of them
+    if (f.pitch) { const b = new THREE.Vector3(f.pitch[0], f.pitch[2], -f.pitch[1]), i = path.findIndex((q) => q.x < b.x); if (i > 0) path.splice(i, 0, b); }
     if (path.length < 2) path.unshift(new THREE.Vector3(12, 1.6, pad.z), new THREE.Vector3(6, 0.8, pad.z));
     while (path.length > 2 && path[path.length - 1].x < pad.x + 0.02) path.pop();
     path.push(pad);
     this.seen = this.tube(path, '#f4f6f8', 1); this.guess = null;
     const on: THREE.Vector3[] = [pad.clone()];
-    for (let i = 0; i + 2 < f.trail.length; i += 3) { const q = new THREE.Vector3(f.trail[i], f.trail[i + 2], -f.trail[i + 1]); if (q.x < on[on.length - 1].x - 0.02) on.push(q); }
+    for (let i = 0; i + 2 < f.trail.length; i += 3) { const q = new THREE.Vector3(f.trail[i], f.trail[i + 2], -f.trail[i + 1]); if (q.x < on[on.length - 1].x - 0.002 && q.x > 0.002) on.push(q); }
     if (f.stumps) on.push(new THREE.Vector3(0, f.stumps[2], -f.stumps[1]));
     if (on.length > 1) this.guess = this.tube(on, f.wickets === 'hitting' ? '#ff4d3d' : f.wickets === 'umpires-call' ? '#ffb13d' : '#4aa3ff', 0.8);
     this.split = 0.62; this.marks = [];
@@ -159,7 +178,7 @@ export class Tracking {
   }
   private keep(o: THREE.Object3D): void { this.parts.push(o); this.group.add(o); }
   private tube(pts: THREE.Vector3[], color: string, opacity: number): THREE.Mesh {
-    const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), m = new THREE.Mesh(new THREE.TubeGeometry(c, Math.min(220, pts.length * 4), BALL.radius * 0.92, 14, false), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, toneMapped: false, depthTest: opacity === 1 }));
+    const c = new FlightLine(pts), m = new THREE.Mesh(new THREE.TubeGeometry(c, c.rings, BALL.radius * 0.92, 14, false), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, toneMapped: false, depthTest: opacity === 1 }));
     m.renderOrder = 6; this.keep(m);
     return m;
   }

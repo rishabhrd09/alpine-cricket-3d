@@ -10,6 +10,8 @@ import { createBallMesh, createBat, createHelmetView, createStumpSet } from '../
 import type { Figure, FigureFactory, FigureSpec, Headgear, Kit } from '../characters/figure.ts';
 import { BALL, PITCH } from '../physics/cricket-ball.ts';
 import type { Pose } from '../physics/cricket-ball.ts';
+import { groundHeight } from '../world/stadium-bank.ts';
+import { BallShadow, Streak, heldUp } from './ball-look.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
 import { FEELINGS } from './stage.ts';
@@ -53,7 +55,7 @@ function specOf(p: Person, whites: boolean, cool: boolean): FigureSpec {
   };
 }
 
-export interface DrawOptions { /** first person: whose head is not drawn */ eyes?: Person | null; /** smallest radius of the ball on screen, in pixels */ ballPixels?: number; /** false clears the field for the ball tracking */ people?: boolean }
+export interface DrawOptions { /** first person: whose head is not drawn */ eyes?: Person | null; /** radius on screen, in pixels, below which the ball is held up to be seen */ ballPixels?: number; /** a slow-motion camera has a quick shutter: no smear, and the stitches can be counted */ slow?: boolean; /** false clears the field for the ball tracking */ people?: boolean }
 
 export class MatchView {
   readonly root = new THREE.Group();
@@ -66,7 +68,7 @@ export class MatchView {
   private readonly seen = new Set<string>();
   private readonly stumps = [createStumpSet(), createStumpSet()];
   private readonly streak: Streak;
-  private readonly spot: THREE.Mesh;
+  private readonly shade = new BallShadow();
   private whites = false; private cool = false;
   private hidden: Figure | null = null;
   /** match time of the last picture */ private drawn = 0;
@@ -75,8 +77,8 @@ export class MatchView {
   constructor(engine: Engine, factory: FigureFactory) {
     this.engine = engine; this.factory = factory;
     this.root.name = 'match'; this.root.visible = false;
-    this.streak = new Streak(); this.spot = contactShadow();
-    this.root.add(this.ball.object, this.streak.mesh, this.spot);
+    this.streak = new Streak();
+    this.root.add(this.ball.object, this.streak.mesh, this.shade.group);
     for (const s of this.stumps) this.root.add(s.group);
     this.helmet.visible = false;
     engine.camera.add(this.helmet);
@@ -141,18 +143,22 @@ export class MatchView {
     if (eyes !== this.hidden) { this.hidden?.setHeadHidden(false); eyes?.setHeadHidden(true); this.hidden = eyes; }
     this.helmet.visible = eyes !== null;
 
-    // the ball: never smaller than a couple of pixels, so it can be followed from the far gantry
+    // the ball: life-size, but never lost to the eye from the far gantry
     const b = this.ball.object, [x, y, z] = s.ball;
+    let k = 1;
     b.visible = s.ballOn && o.people !== false;
     if (b.visible) {
-      _pose.p[0] = x; _pose.p[1] = y; _pose.p[2] = z; _pose.q = s.spin; placeObject(b, _pose);
       toScene(s.ball, s.end, _v);
-      const r = (BALL.radius * px) / Math.max(0.2, _v.distanceTo(cam.position)), k = Math.min(3.4, Math.max(1, (o.ballPixels ?? 2.2) / r));
+      k = heldUp((BALL.radius * px) / Math.max(0.2, _v.distanceTo(cam.position)), o.ballPixels ?? 1.2);
+      const ground = groundHeight(_v.x, _v.z);
+      _pose.p[0] = x; _pose.p[1] = y; _pose.p[2] = Math.max(z, k > 1.02 ? ground + BALL.radius * k : z); _pose.q = s.spin; placeObject(b, _pose);
       b.scale.setScalar(k);
-      const h = Math.max(0, z - BALL.radius), m = this.spot.material as THREE.MeshBasicMaterial;
-      this.spot.visible = s.live && h < 9; this.spot.position.set(x, 0.008, -y); this.spot.scale.setScalar((0.1 + h * 0.035) * Math.sqrt(k)); m.opacity = 0.5 / (1 + h * 1.5);
-    } else this.spot.visible = false;
-    this.streak.update(s, this.streaks && s.live && s.ballOn, cam, px, s.end);
+      // what the shutter sees of the spin: all of it from one picture to the next, or the two-thousandth of a second of a slow-motion camera
+      const w = Math.hypot(s.turn[0], s.turn[1], s.turn[2]);
+      this.ball.setSpin(_axis.set(s.turn[0], s.turn[2], -s.turn[1]).divideScalar(w || 1).applyQuaternion(_back.copy(b.quaternion).invert()), w * (o.slow ? 0.0005 : Math.min(dt, 1 / 50)));
+      this.shade.update(_v, ground, k, this.engine.shadows, s.end);
+    } else this.shade.hide();
+    this.streak.update(s, this.streaks && !o.slow && s.live && s.ballOn, cam, BALL.radius * k, this.ball.leather);
 
     this.stumps.forEach((set, e) => {
       set.setGlow(s.broken[e as 0 | 1] && !this.whites);
@@ -164,53 +170,4 @@ export class MatchView {
   dispose(): void { this.clear(); this.root.removeFromParent(); this.helmet.removeFromParent(); }
 }
 
-const _v = new THREE.Vector3(), _pose: Pose = { p: [0, 0, 0], q: [0, 0, 0, 1] };
-
-/** A soft dark spot under the ball: the eye reads height from it when the real shadow is too small for the shadow map. */
-function contactShadow(): THREE.Mesh {
-  const n = 64, d = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) { const r = Math.hypot((i % n) - 31.5, Math.floor(i / n) - 31.5) / 31.5; d[i * 4 + 3] = 255 * Math.max(0, 1 - r) ** 1.6; }
-  const t = new THREE.DataTexture(d, n, n); t.needsUpdate = true; t.magFilter = t.minFilter = THREE.LinearFilter;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: '#05080a', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  m.name = 'ball-shadow'; m.renderOrder = 2;
-  return m;
-}
-
-/** What a camera's shutter does to a ball at ninety miles an hour: a short pale streak behind it, wider when it is fast. */
-class Streak {
-  readonly mesh: THREE.Mesh;
-  private readonly n = 14;
-  private readonly pos: Float32Array;
-  private readonly past: number[] = [];
-  private clock = -1;
-  constructor() {
-    const g = new THREE.BufferGeometry(), n = this.n, idx: number[] = [], a = new Float32Array(n * 2);
-    this.pos = new Float32Array(n * 6);
-    for (let i = 0; i < n; i++) { a[i * 2] = a[i * 2 + 1] = (1 - i / (n - 1)) ** 1.7; if (i < n - 1) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } }
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('fade', new THREE.BufferAttribute(a, 1)); g.setIndex(idx);
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { alpha: { value: 0.3 } }, vertexShader: 'attribute float fade; varying float f; void main(){ f = fade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float f; uniform float alpha; void main(){ gl_FragColor = vec4(vec3(1.0, 0.985, 0.94), f * alpha); }' });
-    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.name = 'ball-streak'; this.mesh.renderOrder = 3;
-  }
-  update(s: Stage, on: boolean, cam: THREE.PerspectiveCamera, px: number, end: 0 | 1): void {
-    const P = this.past;
-    if (!on || s.clock < this.clock || s.clock - this.clock > 0.2) P.length = 0;
-    if (on && s.clock > this.clock) { P.unshift(s.ball[0], s.ball[1], s.ball[2], s.clock); while (P.length > 4 && P[P.length - 1] < s.clock - 0.075) P.length -= 4; }
-    this.clock = s.clock;
-    const count = P.length / 4;
-    this.mesh.visible = on && count > 2;
-    if (!this.mesh.visible) return;
-    const len = Math.hypot(P[0] - P[P.length - 4], P[1] - P[P.length - 3], P[2] - P[P.length - 2]), speed = len / Math.max(0.01, P[3] - P[P.length - 1]);
-    (this.mesh.material as THREE.ShaderMaterial).uniforms.alpha.value = Math.min(0.34, Math.max(0, (speed - 9) / 60));
-    // the camera, in the frame of the group the streak lives in
-    _c.copy(cam.position); if (end) { _c.x = L - _c.x; _c.z = -_c.z; }
-    for (let i = 0; i < this.n; i++) {
-      const u = (i / (this.n - 1)) * (count - 1), k = Math.min(count - 2, Math.floor(u)), f = u - k, A = k * 4, B = A + 4;
-      const x = P[A] + (P[B] - P[A]) * f, y = P[A + 1] + (P[B + 1] - P[A + 1]) * f, z = P[A + 2] + (P[B + 2] - P[A + 2]) * f;
-      _p.set(x, z, -y); _d.set(P[A] - P[B], P[A + 2] - P[B + 2], -(P[A + 1] - P[B + 1]));
-      _w.subVectors(_c, _p); const far = _w.length(); _w.cross(_d).normalize().multiplyScalar(Math.max(BALL.radius, (1.6 * far) / px) * 0.9 * (1 - 0.6 * (i / this.n)));
-      this.pos.set([_p.x + _w.x, _p.y + _w.y, _p.z + _w.z, _p.x - _w.x, _p.y - _w.y, _p.z - _w.z], i * 6);
-    }
-    this.mesh.geometry.attributes.position.needsUpdate = true;
-  }
-}
-const _c = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
+const _v = new THREE.Vector3(), _axis = new THREE.Vector3(), _back = new THREE.Quaternion(), _pose: Pose = { p: [0, 0, 0], q: [0, 0, 0, 1] };

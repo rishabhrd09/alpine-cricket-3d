@@ -17,7 +17,7 @@ import { MatchController } from './match-controller.ts';
 import type { MatchEvent } from './events.ts';
 import type { MatchSettings } from './match-controller.ts';
 import type { Person } from './people.ts';
-import { Recorder, capture, makeStage, turnBall } from './stage.ts';
+import { Recorder, capture, letGo, makeStage, turnBall } from './stage.ts';
 import type { Stage } from './stage.ts';
 import { toScene } from './view.ts';
 
@@ -110,14 +110,13 @@ export class Film {
       const before = m.now;
       if (m.phase === 'flight' && !swung) { m.aim = 34; if (m.path.timeAtX(1.5) - m.now <= 0.21) swung = m.swing('ground', 0.98) || true; }
       m.step(dt);
-      if (m.live) turnBall(this.stage.spin, m.ball.wx, m.ball.wy, m.ball.wz, m.now - before);
-      for (const e of m.take()) { note(e, m); this.cues.push({ t: m.now, e }); if (e.type === 'boundary' && e.runs === 4) rope = m.now; if (e.type === 'bat') { this.marks.hit = m.now; this.hit[0] = e.x; this.hit[1] = e.y; this.hit[2] = e.z; good = /cover drive|off drive/i.test(e.shot.name) && !e.lofted; } if (e.type === 'bounce' && phase === 'flight') { this.marks.bounce = m.now; this.bounce[0] = e.x; this.bounce[1] = e.y; this.bounce[2] = 0; } }
+      for (const e of m.take()) { note(e, m); if (e.type === 'release') letGo(m, this.stage.spin); this.cues.push({ t: m.now, e }); if (e.type === 'boundary' && e.runs === 4) rope = m.now; if (e.type === 'bat') { this.marks.hit = m.now; this.hit[0] = e.x; this.hit[1] = e.y; this.hit[2] = e.z; good = /cover drive|off drive/i.test(e.shot.name) && !e.lofted; } if (e.type === 'bounce' && phase === 'flight') { this.marks.bounce = m.now; this.bounce[0] = e.x; this.bounce[1] = e.y; this.bounce[2] = 0; } }
       if (m.phase !== phase) {
         if (m.phase === 'setup' || m.phase === 'over') { this.tape.clear(); this.cues = []; swung = good = false; rope = 0; ball++; }
         if (m.phase === 'flight') { this.marks.release = m.now; this.bowler = m.bowler; this.striker = m.striker; }
         phase = m.phase;
       }
-      if (m.phase !== 'setup' && m.phase !== 'over') { m.pose(); const keep: [number, number, number, number] = [...this.stage.spin]; capture(m, this.stage); this.stage.spin = keep; this.tape.push(this.stage); }
+      if (m.phase !== 'setup' && m.phase !== 'over') { m.pose(); capture(m, this.stage); turnBall(this.stage.spin, ...this.stage.turn, m.now - before); m.seam(this.stage.spin); this.tape.push(this.stage); }
       if (rope && good && m.now > rope + 2.2) { this.marks.rope = rope; break; }
       if (performance.now() - last > 14) { await rest(); last = performance.now(); }
     }

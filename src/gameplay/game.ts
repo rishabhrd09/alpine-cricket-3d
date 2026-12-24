@@ -42,7 +42,7 @@ import type { Part, Plan } from './menus.ts';
 import { Scorecard } from './scorecard.ts';
 import type { Scenario, Verdict } from './scenarios.ts';
 import { MatchSound } from './sounds.ts';
-import { Recorder, capture, holdSeam, makeStage, turnBall } from './stage.ts';
+import { Recorder, capture, letGo, makeStage, turnBall } from './stage.ts';
 import { TEAMS, teamById } from './teams.ts';
 import { stars } from './challenge-menu.ts';
 import { canFollowOn } from '../physics/cricket-rules.ts';
@@ -493,8 +493,8 @@ export class Game {
     if (this.mode === 'match') { this.hud.on(e, m); const told = this.narrator.on(e, m); if (told) this.tell(told); }
     switch (e.type) {
       case 'setup': this.controls.newBall(); this.point(); if (this.live.end !== m.end) this.rig.cut(); break;
-      case 'release': { const b = m.ball; holdSeam(this.live.spin, b.wx, b.wy, b.wz, m.delivery?.spin ? 0.5 : 0.04); this.controls.bowled(m); this.webcam?.released(m); break; }
-      case 'bounce': if (e.first && e.strip) t.addMark(e.gx, -e.gy, 0.034 + Math.min(0.03, e.speed * 0.003), clamp(0.35 + e.speed * 0.05, 0.3, 1)); break;
+      case 'release': { letGo(m, this.live.spin); this.controls.bowled(m); this.webcam?.released(m); break; }
+      case 'bounce': if (e.first && e.strip) t.addMark(e.gx, -e.gy, 0.008 + Math.min(0.012, e.speed * 0.001), clamp(0.35 + e.speed * 0.05, 0.3, 1)); break;
       case 'footfall': if (e.heavy) { const [gx, gy] = m.spotOnGround(e.who.x, e.who.y); t.addFootmark(gx, -gy, m.end ? 0 : Math.PI, 0.3); } break;
       case 'bat': if (m.humanBats) this.input.rumble(Math.min(1, e.speed / 40), 0.4, e.quality > 0.7 ? 60 : 130); break;
       case 'scored': this.view.setBall(m); this.tellBoards(); break;
@@ -530,8 +530,7 @@ export class Game {
       const before = m.now;
       m.step(dt);
       for (const x of m.take()) this.happen(x);
-      if (m.live) { const b = m.ball; turnBall(this.live.spin, b.wx, b.wy, b.wz, m.now - before); }
-      m.pose(); capture(m, this.live); m.seam(this.live.spin);
+      m.pose(); capture(m, this.live); turnBall(this.live.spin, ...this.live.turn, m.now - before); m.seam(this.live.spin);
       if (!m.review && (m.live || m.phase === 'dead' || m.phase === 'runup')) this.tape.push(this.live);
       if (this.demo && m.phase === 'result') this.background();
     }
@@ -556,7 +555,7 @@ export class Game {
 
     const air = this.director.onAir, first = playing && !rest && this.rig.shot === 'helmet' && !air.replay;
     this.controls.paint(m, this.marks, playing && !rest && !air.replay && !this.director.busy && !this.paused);
-    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballPixels: playing ? 2.6 : this.mode === 'film' ? 0 : 1.2 });
+    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballPixels: playing ? 1.4 : this.mode === 'film' ? 0 : 1.2, slow: air.replay || this.mode === 'film' });
     this.light(stage, rest);
     // in slow motion the whole world is slow: the dust, the wind in the grass, the hands in the crowd
     const away = air.replay || (this.mode === 'film' && this.film.taped), pace = away ? clamp((stage.now - this.drawn) / Math.max(1e-4, dt), 0, 1) : 1;

@@ -248,13 +248,14 @@ export function buildDelivery(b: BowlerProfile, plan: DeliveryPlan, rhythm: Rhyt
   const rad = spec.revs * 2 * Math.PI * skill * (0.75 + 0.25 * clean), turn = spec.turn * arm, top = spec.top, l = Math.hypot(turn, top) || 1;
   // spin about the line of flight, about the axis across it, and a little about the vertical from the tilt of the wrist
   const roll = (turn / Math.max(1, l)) * rad, over = (top / Math.max(1, l)) * rad, line = Math.hypot(x - run.release[0], y - run.release[1]), ux = (run.release[0] - x) / line, uy = (run.release[1] - y) / line;
-  const w: Vec3 = [-roll * ux + over * uy, -over * ux - roll * uy, roll * 0.24];
 
   const rev = spec.swing && !spin ? reverseStrength(c.ball, kmh) : 0;
   const wantsReverse = plan.kind === 'reverse';
   // conventional balls are held with the shine opposite the seam; for reverse the bowler turns the shine to the side he wants
   let shiny = seam > 0 ? -1 : 1;
   if (wantsReverse) { shiny = spec.swing * away; seam = -shiny * SEAM_ANGLE * 0.85 * skill * clean; }
+  // the ball turns in the plane of its seam, so the axis across the pitch comes round with it: that is what keeps a swinging seam pointing where it was aimed
+  const cs = Math.cos(seam), sn = Math.sin(seam), w: Vec3 = [-roll * ux + over * (uy * cs - ux * sn), -roll * uy - over * (ux * cs + uy * sn), roll * 0.24];
   // a seam that wobbles as it goes loses part of the push: holding it steady is most of what makes a swing bowler
   const steady = (0.36 + 0.5 * b.movement) * (0.7 + 0.3 * clean);
   const conv = c.conditions.swing * conventionalStrength(c.ball) * (spin ? 0.6 : steady) * (wantsReverse && rev === 0 ? 0.35 : 1);
