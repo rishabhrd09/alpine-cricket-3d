@@ -164,6 +164,7 @@ export class MatchController implements PlayHost {
   private decideAt = Infinity;
   /** when a player's batter shapes up for the stroke he is pointing at */ private shapeAt = Infinity;
   private advanced = 0;
+  /** what he has made up his mind to do and does not show yet */ private later: { at: number; run: () => void } | null = null;
   private rel = 0;
   private acc = 0;
   private bodyAcc = 0;
@@ -346,7 +347,7 @@ export class MatchController implements PlayHost {
     this.lineUp();
     this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
     this.play = null; this.review = null; this.offer = null; this.appeal = null; this.delivery = null; this.result = null;
-    this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
+    this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.later = null; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
     this.pitchedAt = null; this.byes = null; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
@@ -468,10 +469,13 @@ export class MatchController implements PlayHost {
     const r = readBall(this.path, this.hand, false);
     if (r.height > 1.25 && Math.abs(r.line) < 0.45) this.body.duck(this.now); else this.body.leave(this.now, r.line, r.height);
   }
+  /** As far down the pitch as legs can take him before the ball is there; nothing when it is too late to go. */
+  private within(d: number): number { const far = (this.path.timeAtX(1.7 + d) - this.now) * 2.3 - 0.3; return far < 0.35 ? 0 : Math.min(d, far); }
   /** Down the pitch to it. */
   stepOut(distance = 1.1): void {
     if (!this.humanBats || this.swung || this.advanced > 0 || (this.phase !== 'flight' && !(this.phase === 'runup' && this.runT > (this.action as BowlingAction).run.tRelease - 0.25))) return;
-    this.advanced = distance; this.body.advance(this.now, distance);
+    const d = this.phase === 'flight' ? this.within(distance) : distance;
+    if (d > 0.2) { this.advanced = d; this.body.advance(this.now, d); }
   }
   /** One-to-one bat from the camera: the pose in the pitch frame, hips forward 0..1 and sideways. */
   track(pose: Pose, stride: number, sway: number): void {
@@ -518,7 +522,8 @@ export class MatchController implements PlayHost {
     // the keeper moves to where it will arrive
     if (g.crossing(this.keeper.gx + 0.3, _a)) this.keeperTake = { t: g.timeAtX(this.keeper.gx + 0.3), y: _a[1], z: _a[2] };
     this.timeScale = this.humanBats && !this.quick ? HELP[this.settings.assist].scale : 1;
-    if (!this.humanBats) this.decideAt = this.now + (d.spin ? 0.26 : 0.13);
+    // whoever comes down the pitch is on his way as the ball leaves the hand; anything else shows later
+    if (!this.humanBats) this.decideAt = this.now + (d.spin ? 0.04 : SIGNATURE_BATTING[this.striker.player?.signature ?? '']?.chargePace ? 0.02 : 0.13);
     else if (!this.raw) this.shapeAt = Math.max(this.now + (d.spin ? 0.24 : 0.12), this.path.timeAtX(1.5) - 0.44);
     this.body.batAt(this.now, this.batA);
     this.pitch.recordFootmark(a.run.release[1], 1);
@@ -556,10 +561,12 @@ export class MatchController implements PlayHost {
     const p = this.striker.player as Player, line = innings(this.match).batters[innings(this.match).striker], d = this.delivery as Delivery, hard = this.settings.humans[0] === this.settings.humans[1] ? 0.5 : this.settings.difficulty;
     const skill = clamp(p.bat + (hard - 0.5) * 0.22, 0.08, 0.99);
     const c = this.decision = decideBat({ player: skill === p.bat ? p : { ...p, bat: skill }, hand: this.hand, faced: line.balls, sit: this.sit, delivery: d, path: this.path, ghost: this.ghost, field: [...this.posts.values(), [this.keeper.x, this.keeper.y], [16.2, this.bowler.y * 0.5]], keeperUp: this.keeper.x > -3, freeHit: innings(this.match).freeHit, rng: this.rng });
-    if (c.kind === 'leave') { const r = readBall(this.path, this.hand, d.spin); this.body.leave(this.now, r.line, r.height); return; }
-    if (c.kind === 'duck') { this.body.duck(this.now); return; }
-    if (c.advance > 0) { this.advanced = c.advance; this.body.advance(this.now, c.advance); }
-    const o = { assist: c.assist, advance: c.advance, lateralError: this.edgy(c.lateral), heightError: c.height, edgeBias: c.edge }, s = c.stroke as Stroke, probe = planSwing(s, this.hand, this.now + 0.4, this.path, { ...o, assist: 1 });
+    const seen = Math.max(this.now, this.rel + (d.spin ? 0.26 : 0.13));
+    if (c.kind === 'leave') { const r = readBall(this.path, this.hand, d.spin); this.later = { at: seen, run: () => this.body.leave(this.now, r.line, r.height) }; return; }
+    if (c.kind === 'duck') { this.later = { at: seen, run: () => this.body.duck(this.now) }; return; }
+    const advance = c.advance > 0 ? this.within(c.advance) : 0;
+    if (advance > 0) { this.advanced = advance; this.body.advance(this.now, advance); }
+    const o = { assist: c.assist, advance, lateralError: this.edgy(c.lateral), heightError: c.height, edgeBias: c.edge }, s = c.stroke as Stroke, probe = planSwing(s, this.hand, this.now + 0.4, this.path, { ...o, assist: 1 });
     if (!probe) return;
     const sw = planSwing(s, this.hand, probe.tArr + c.timing, this.path, o);
     if (sw) { this.swung = true; this.pending = { swing: sw, at: Math.max(this.now, sw.tContact - 0.46) }; }
@@ -975,6 +982,7 @@ export class MatchController implements PlayHost {
       this.now += STEP; this.bodyAcc += STEP;
       if (this.now >= this.decideAt) this.decide();
       if (this.now >= this.shapeAt) this.shapeUp();
+      if (this.later && this.now >= this.later.at) { const l = this.later; this.later = null; l.run(); }
       if (this.pending && this.now >= this.pending.at) this.commit(this.pending.swing, this.now);
       if (this.atCrease && this.bodyAcc >= 1 / 120) this.moveBody();
       if (this.phase === 'flight' || this.play) this.tick();

@@ -418,7 +418,7 @@ export class BatterBody {
 
   /** Comes down the pitch towards the bowler; returns the time it takes. */
   advance(t: number, distance: number): number {
-    const d = clamp(distance, 0, 1.7), dur = 0.2 + d * 0.16;
+    const d = clamp(distance, 0, 1.7), dur = 0.22 + d * 0.32;
     if (this.mode === 'guard') this.ready(t, 'still');
     this.advanced = d;
     this.feet[1].to(1.42 + d * 0.62, 0.3, -1.5, 0.2, t, t + dur * 0.55); this.feet[0].to(1.45 + d, 0.24, -1.05, 0, t + dur * 0.4, t + dur);
