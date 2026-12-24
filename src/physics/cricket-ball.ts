@@ -134,6 +134,8 @@ const ZERO = [0, 0, 0] as const;
 
 export function speedOf(s: { vx: number; vy: number; vz: number }): number { return Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz); }
 
+/** metres through the air in which spin falls to a third, as measured on baseballs */
+const SPIN_FADES = 1200;
 const _a = new Float64Array(3), _w = new Float64Array(3);
 
 /** Acceleration from gravity, drag, Magnus lift and swing at the current state, into _a. */
@@ -187,6 +189,9 @@ export function stepBall(s: BallState, h: number, env: SurfaceEnv | null = null)
     return true;
   }
   s.x += (ox + s.vx) * 0.5 * h; s.y += (oy + s.vy) * 0.5 * h; s.z = nz;
+  // the air rubs a little of the spin away: next to nothing on its way to the bat, a tenth of it in a ball hit into the clouds
+  const keep = 1 - (h * Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz)) / SPIN_FADES;
+  s.wx *= keep; s.wy *= keep; s.wz *= keep;
   s.t += h;
   return false;
 }

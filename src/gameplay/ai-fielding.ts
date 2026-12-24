@@ -5,6 +5,7 @@
 import { clamp, lerp, smooth } from '../core/math.ts';
 import type { Rng, Vec3 } from '../core/math.ts';
 import { AIR, BALL, G } from '../physics/cricket-ball.ts';
+import { K_AIR, liftSlope } from '../physics/aero.ts';
 import type { BallTrack } from '../physics/cricket-bowling.ts';
 import { ROPE } from './fields.ts';
 import { runTime } from './people.ts';
@@ -138,13 +139,16 @@ export function planField(men: readonly Person[], tr: BallTrack, t0: number, air
 
 const DRAG = (0.5 * AIR.cd * BALL.area * AIR.rho) / BALL.mass;
 
-/** Height of a throw launched at `v` and elevation `a` when it has gone `d` metres, and the time it took. */
-function arc(v: number, a: number, d: number, z0: number, out: { z: number; t: number }): void {
+/** Backspin the fingers leave on a throw, rad/s: it hums, and holds its height a little longer for it. */
+export const throwSpin = (speed: number): number => 2 * Math.PI * (4 + 0.45 * speed);
+
+/** Height of a throw launched at `v` and elevation `a` with backspin `w` when it has gone `d` metres, and the time it took. */
+function arc(v: number, a: number, w: number, d: number, z0: number, out: { z: number; t: number }): void {
   let x = 0, z = z0, vx = Math.cos(a) * v, vz = Math.sin(a) * v, t = 0;
   const h = 1 / 120;
   while (x < d && t < 6 && vx > 0.5) {
-    const s = Math.hypot(vx, vz), k = DRAG * s;
-    const nx = vx - k * vx * h, nz = vz - (k * vz + G) * h, step = (vx + nx) * 0.5 * h;
+    const s = Math.hypot(vx, vz), k = DRAG * s, up = K_AIR * AIR.rho * BALL.radius * liftSlope((BALL.radius * w) / Math.max(1, s)) * w;
+    const nx = vx - (k * vx + up * vz) * h, nz = vz - (k * vz - up * vx + G) * h, step = (vx + nx) * 0.5 * h;
     if (x + step >= d) { const f = (d - x) / step; z += (vz + nz) * 0.5 * h * f; t += h * f; out.z = z; out.t = t; return; }
     x += step; z += (vz + nz) * 0.5 * h; vx = nx; vz = nz; t += h;
   }
@@ -152,17 +156,18 @@ function arc(v: number, a: number, d: number, z0: number, out: { z: number; t: n
 }
 const _arc = { z: 0, t: 0 };
 
-/** Launch velocity that takes a throw from p to q at about `speed` m/s; returns the time of flight. */
+/** Launch velocity that takes a throw with its spin from p to q at about `speed` m/s; returns the time of flight. */
 export function solveThrow(p: ArrayLike<number>, q: ArrayLike<number>, speed: number, out: Vec3): number {
   const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.max(0.3, Math.hypot(dx, dy));
   let v = speed;
+  const w = throwSpin(speed);
   for (let tries = 0; tries < 5; tries++) {
     let lo = -0.6, hi = 0.74;
-    arc(v, hi, d, p[2], _arc);
+    arc(v, hi, w, d, p[2], _arc);
     if (_arc.z < q[2]) { v *= 1.12; continue; }
-    for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; arc(v, m, d, p[2], _arc); if (_arc.z < q[2]) lo = m; else hi = m; }
+    for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; arc(v, m, w, d, p[2], _arc); if (_arc.z < q[2]) lo = m; else hi = m; }
     out[0] = (dx / d) * Math.cos(hi) * v; out[1] = (dy / d) * Math.cos(hi) * v; out[2] = Math.sin(hi) * v;
-    arc(v, hi, d, p[2], _arc);
+    arc(v, hi, w, d, p[2], _arc);
     return _arc.t;
   }
   out[0] = (dx / d) * 0.74 * v; out[1] = (dy / d) * 0.74 * v; out[2] = 0.67 * v;

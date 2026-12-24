@@ -10,7 +10,7 @@ import type { BallState, SurfaceEnv } from '../physics/cricket-ball.ts';
 import { BallTrack } from '../physics/cricket-bowling.ts';
 import type { Wicket } from '../physics/wicket.ts';
 import { ROPE } from './fields.ts';
-import { catchChance, planField, reactionOf, returnTime, solveThrow, steadies, stopChance, throwError, throwSpeed } from './ai-fielding.ts';
+import { catchChance, planField, reactionOf, returnTime, solveThrow, steadies, stopChance, throwError, throwSpeed, throwSpin } from './ai-fielding.ts';
 import type { Cut, FieldPlan } from './ai-fielding.ts';
 import type { MatchEvent } from './events.ts';
 import { hash } from '../characters/motion-body.ts';
@@ -275,7 +275,8 @@ export class LivePlay {
     solveThrow(from, q, speed, v);
     // three stumps side-on, off balance and in a hurry: one in four at best
     const wild = t.direct ? 1.8 : 1, ea = throwError(p, h.rng, t.hurry) * wild, eb = throwError(p, h.rng, t.hurry) * 0.7 * wild, c = Math.cos(ea), n = Math.sin(ea), vx = v[0] * c - v[1] * n, vy = v[0] * n + v[1] * c;
-    launchBall(s, from, [vx, vy, v[2] + eb * speed]);
+    const spin = throwSpin(speed) / (Math.hypot(vx, vy) || 1);
+    launchBall(s, from, [vx, vy, v[2] + eb * speed], [vy * spin, -vx * spin, 0]);
     s.t = this.clock; s.hitBat = true;
     h.emit({ type: 'throw', who: p, to: e, speed: speedOf(s) });
     this.holder = null; this.throwing = null;

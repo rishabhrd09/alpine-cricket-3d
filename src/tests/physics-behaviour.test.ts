@@ -18,6 +18,7 @@ import type { BowlerProfile, DeliveryKind } from '../physics/cricket-bowling.ts'
 import { PitchSurface } from '../physics/pitch-surface.ts';
 import { Wicket } from '../physics/wicket.ts';
 import { ValleyWind } from '../physics/wind.ts';
+import { solveThrow, throwSpin } from '../gameplay/ai-fielding.ts';
 import { play } from './helpers.ts';
 
 const s = createBall(), R = BALL.radius;
@@ -195,4 +196,23 @@ test('a step leaves almost nothing for the collector, in wind too', () => {
   for (let i = 0; i < 3; i++) { gc(); const m = process.memoryUsage().heapUsed; run(); best = Math.min(best, (process.memoryUsage().heapUsed - m) / 38400); }
   // no objects: only numbers the engine boxes on their way through a call
   assert.ok(best < 120, `${best} bytes a step`);
+});
+
+test('spin fades in the air: hardly on the way to the bat, by about a tenth in a skier', () => {
+  const s = createBall();
+  launchBall(s, [18.6, 0, 2.1], [-38, 0, -2], [0, 130, 0]);
+  while (s.x > 8) stepBall(s, STEP);
+  assert.ok(s.wy > 128 && s.wy < 130, `${s.wy}`);
+  launchBall(s, [0, 0, 1], [18, 0, 27], [0, -160, 0]);
+  let left = 1; while (s.bounces === 0) { left = -s.wy / 160; stepBall(s, STEP); }
+  assert.ok(left > 0.86 && left < 0.95, `${left}`);
+});
+
+test('a throw leaves the hand with backspin, and still goes where it is meant to', () => {
+  for (const [d, speed] of [[8, 14], [20, 24], [35, 28], [55, 32], [70, 34]]) {
+    const v: Vec3 = [0, 0, 0], t = solveThrow([0, 0, 1.9], [d * 0.8, d * 0.6, 1], speed, v), w = throwSpin(speed) / Math.hypot(v[0], v[1]), s = createBall();
+    launchBall(s, [0, 0, 1.9], v, [v[1] * w, -v[0] * w, 0]);
+    while (Math.hypot(s.x, s.y) < d && s.t < 6) stepBall(s, STEP);
+    assert.equal(s.bounces, 0); assert.ok(Math.abs(s.z - 1) < 0.3 && Math.abs(s.t - t) < 0.03, `${d} m: height ${s.z}, ${s.t} s for ${t}`);
+  }
 });

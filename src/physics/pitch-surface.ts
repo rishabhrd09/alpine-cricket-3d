@@ -29,7 +29,7 @@ export const PITCHES: Record<PitchType, PitchCharacter> = {
   true: { label: 'True', note: 'Rolled hard and even: pace, carry and value for shots.', look: { grass: 0.3, dry: 0.35, cracks: 0.05, damp: 0, wear: 0.05 }, bounce: 1.04, grip: 1.05, seam: 0.85, uneven: 0.02 },
   dry: { label: 'Dry', note: 'Baked and bare. It will take spin from the first session.', look: { grass: 0.08, dry: 0.85, cracks: 0.4, damp: 0, wear: 0.2 }, bounce: 0.96, grip: 1.55, seam: 0.75, uneven: 0.1 },
   worn: { label: 'Worn', note: 'A fifth-day pitch: cracks, footmarks and the odd one that keeps low.', look: { grass: 0.03, dry: 0.8, cracks: 0.9, damp: 0, wear: 0.75 }, bounce: 0.9, grip: 1.75, seam: 0.95, uneven: 0.3 },
-  damp: { label: 'Damp', note: 'Moisture under the surface: it stops on you and nips about until it dries.', look: { grass: 0.45, dry: 0, cracks: 0, damp: 0.85, wear: 0 }, bounce: 0.92, grip: 1.25, seam: 1.45, uneven: 0.16 },
+  damp: { label: 'Damp', note: 'Moisture under the surface: it stops on you and nips about until it dries.', look: { grass: 0.45, dry: 0, cracks: 0, damp: 0.85, wear: 0 }, bounce: 0.92, grip: 1.275, seam: 1.45, uneven: 0.16 },
 };
 
 const NX = 128, NY = 24;
