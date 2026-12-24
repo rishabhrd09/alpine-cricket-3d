@@ -326,6 +326,7 @@ export class MatchController implements PlayHost {
     const back = this.keeperBack();
     this.keeper.do('idle', 0.3); near(this.keeper, -back, os * 0.3, 1); this.keeper.go(-back, os * (back > 3 ? 0.55 : 0.12), 1.6); this.keeper.watch(10, 0, 1.2); this.keeper.strafe = false; this.keeper.hold = 0;
     this.bowler.do('idle', 0.3); near(this.bowler, a.start[0], a.start[1], this.humanBats || this.humanBowls ? 2.6 : 2); this.bowler.go(a.start[0], a.start[1], 1.7); this.bowler.watch(0, 0, 1); this.bowler.strafe = false; this.bowler.hold = 0;
+    if (cut) for (const m of this.men) m.stroll();
     this.carrier = this.bowler; this.toss = null;
     // batters
     const lane = this.lane();

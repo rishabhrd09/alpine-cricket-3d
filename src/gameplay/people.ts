@@ -83,13 +83,15 @@ export class Person implements Mover {
   go(x: number, y: number, pace = 1.5, through = false): void { this.gx = x; this.gy = y; this.pace = pace; this.through = through; }
   /** Pulls up, in the distance it takes. */
   stop(): void { const s = (this.v * this.v) / (2 * PULL_UP); this.gx = this.x + Math.cos(this.dir) * s; this.gy = this.y + Math.sin(this.dir) * s; this.through = false; }
+  /** Put down somewhere new with a way still to go, he is already walking when the picture comes up. */
+  stroll(): void { const d = this.distance(this.gx, this.gy); if (this.elsewhere && d > 0.7) { this.hd = this.dir = Math.atan2(this.gy - this.y, this.gx - this.x); this.v = Math.min(this.pace, Math.sqrt(2 * PULL_UP * d)); this.travelled = this.seed * 1.4; } }
   watch(x: number, y: number, z = 1.4): void { this.lx = x; this.ly = y; this.lz = z; }
   aim(x: number, y: number, z: number): void { this.tx = x; this.ty = y; this.tz = z; }
   /** Bowling changes ends: the frame turns half a circle about the middle of the pitch and he stays where he is. */
   turn(length: number): void {
     this.x = length - this.x; this.y = -this.y; this.gx = length - this.gx; this.gy = -this.gy; this.lx = length - this.lx; this.ly = -this.ly; this.tx = length - this.tx; this.ty = -this.ty;
     this.hd += Math.PI; this.dir += Math.PI; this.fox = -this.fox; this.foy = -this.foy;
-    for (const r of [this.rig, this.next, this.from]) { r.x = length - r.x; r.y = -r.y; r.yaw += Math.PI; r.ax = length - r.ax; r.ay = -r.ay; r.ayaw += Math.PI; r.sx = length - r.sx; r.sy = -r.sy; }
+    for (const r of [this.rig, this.next, this.from]) { r.x = length - r.x; r.y = -r.y; r.yaw += Math.PI; r.ax = length - r.ax; r.ay = -r.ay; r.ayaw += Math.PI; r.sx = length - r.sx; r.sy = -r.sy; for (const k of [0, 1, 3, 4]) r.knees[k] = -r.knees[k]; }
     motionOf(this).turn(length);
   }
   distance(x: number, y: number): number { return Math.hypot(this.x - x, this.y - y); }
