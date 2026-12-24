@@ -334,12 +334,14 @@ export class MatchController implements PlayHost {
     this.newOver(true);
     this.setField(s.field.id); if (s.field.custom) this.placeField(s.field.spots, true);
     this.choosing = s.choosing && this.humanBowls;
-    this.prepare(true);
+    // the field that was put away already stands for whoever is on strike
+    this.mirrored = this.hand;
+    this.prepare(true, true);
     if (s.over) { this.events.length = 0; this.phase = 'innings'; this.phaseT = 0; }
   }
 
-  /** Everyone to their marks for the next ball. `cut` lets the pictures jump instead of waiting for people to walk. */
-  private prepare(cut: boolean): void {
+  /** Everyone to their marks for the next ball. `cut` lets the pictures jump instead of waiting for people to walk; `asSet` leaves the field as it stands. */
+  private prepare(cut: boolean, asSet = false): void {
     const inn = innings(this.match);
     this.lineUp();
     this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
@@ -348,11 +350,11 @@ export class MatchController implements PlayHost {
     this.pitchedAt = null; this.byes = null; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
-    if (!inn.over.length && inn.balls === 0) this.setField(this.fieldId);
+    if (!asSet && !inn.over.length && inn.balls === 0) this.setField(this.fieldId);
     else if (this.mirrored !== lastHand) { if (this.custom) this.placeField(this.spots.map(([x, y]) => [x, -y]), true); else this.setField(this.fieldId); if (!this.humanBowls) this.side = chooseSide(this.profile, this.hand, this.rng, this.striker.player ?? undefined); this.plan.y *= -1; }
     this.mirrored = lastHand;
     const s = this.sit;
-    if (!this.custom && !this.humanBowls && (this.spots.length === 0 || inn.over.length === 0 || !this.fieldCheck().ok || this.rng() < 0.08)) this.setField(this.captainsField());
+    if (!asSet && !this.custom && !this.humanBowls && (this.spots.length === 0 || inn.over.length === 0 || !this.fieldCheck().ok || this.rng() < 0.08)) this.setField(this.captainsField());
     // bowler and plan
     if (!this.humanBowls) {
       const f = this.fatigue.get(this.bowler.player?.id ?? 0) ?? fresh();
