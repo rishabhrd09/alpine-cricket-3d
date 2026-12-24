@@ -132,9 +132,10 @@ export class Person implements Mover {
     this.x += Math.cos(this.dir) * s; this.y += Math.sin(this.dir) * s; this.travelled += s;
     // facing: where he is going when he is going somewhere, otherwise what he is watching
     if (this.act === 'dive' || this.act === 'diveIn' || this.act === 'slide') { this.spin = 0; return; }
-    const moving = this.v > 1.0 && !this.strafe, f = moving ? this.dir : Math.atan2(this.ly - this.y, this.lx - this.x), rate = this.v > 3 ? 8 : 5.5, off = wrapAngle(f - this.hd);
-    // a body takes a moment to start turning and slows down before it gets there
-    this.spin += clamp(clamp(Math.sign(off) * Math.sqrt(2 * 30 * Math.abs(off)) * Math.min(1, Math.abs(off) * 12), -rate, rate) - this.spin, -60 * dt, 60 * dt);
+    const aims = this.act === 'throw' || this.act === 'flick', moving = this.v > 1.0 && !this.strafe && !aims, f = moving ? this.dir : Math.atan2(this.ly - this.y, this.lx - this.x), off = wrapAngle(f - this.hd);
+    // a body takes a moment to start turning and slows down before it gets there; a thrower whips round and is square to his target as the arm comes over
+    const left = aims ? Math.max(0.05, (this.act === 'throw' ? 0.27 : 0.15) - this.t) : 1, rate = aims ? Math.max(5.5, Math.min(15, (1.5 * Math.abs(off)) / left)) : this.v > 3 ? 8 : 5.5, quick = aims ? 150 : 60;
+    this.spin += clamp(clamp(Math.sign(off) * Math.sqrt(quick * Math.abs(off)) * Math.min(1, Math.abs(off) * 12), -rate, rate) - this.spin, -quick * dt, quick * dt);
     this.hd += this.spin * dt;
   }
 

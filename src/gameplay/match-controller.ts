@@ -820,6 +820,7 @@ export class MatchController implements PlayHost {
     if (this.atCrease && this.facing) { this.atCrease = false; this.facing.adopt(this.body.rig); }
     this.end = (1 - this.end) as 0 | 1; this.pitch.end = this.end;
     for (const p of [...this.men, ...this.bats, ...this.umpires]) p.turn(L);
+    this.ball.x = L - this.ball.x; this.ball.y = -this.ball.y;
     this.umpires.reverse();
     for (const w of this.wickets) w.reset();
   }
@@ -961,10 +962,18 @@ export class MatchController implements PlayHost {
     if (!pl.holder && !this.quick) { this.acc += s; const n = Math.floor(this.acc / STEP); this.acc -= n * STEP; for (let i = 0; i < n; i++) { const x0 = this.ball.x, y0 = this.ball.y, vz = this.ball.vz; if (stepBall(this.ball, STEP, this.env)) this.onBounce(vz); this.beyond(x0, y0); } }
     pl.a.step(s, false); pl.b.step(s, false); pl.settle(this.phaseT, s);
     if (this.leaving && this.phaseT > 1.6) { const [x, y] = this.spotOnGround(74, 27); this.leaving.go(x, y, 1.6); this.leaving.watch(x, y, 1); }
-    if (this.phaseT > 1.1 && this.deadFor > 1.2 && pl.holder && !this.toss && pl.holder !== this.bowler && !this.quick) {
+    // (once, and not before the hugs are over)
+    if (this.phaseT > (pl.caught || pl.runOut ? 4.3 : 1.1) && this.deadFor > 1.2 && pl.holder && !this.toss && this.carrier === pl.holder && pl.holder !== this.bowler && !this.quick) {
       const h = pl.holder, d = h.distance(this.bowler.x, this.bowler.y);
-      if (d < 45 && !h.busy) { h.do('flick', 0.2); h.watch(this.bowler.x, this.bowler.y, 1); h.solve(this.now); h.hand(_a); this.toss = { by: h, from: [..._a], to: this.bowler, t0: this.now + 0.16, time: clamp(0.5 + d / 17, 0.6, 2.2) }; }
+      if (d < 45 && !h.busy) { h.do('flick', 0.2); h.watch(this.bowler.x, this.bowler.y, 1); h.solve(this.now); h.hand(_a); this.toss = { by: h, from: [..._a], to: this.bowler, t0: this.now + 0.16, time: clamp(0.5 + d / 17, 0.6, 2.2) }; this.receive(this.bowler, h, this.toss.time + 0.16); }
     }
+  }
+
+  /** Turns to a man with the ball and has his hands ready when it comes. */
+  private receive(p: Person, from: Person, seconds: number): void {
+    if (p.busy) return;
+    const d = p.distance(from.x, from.y) || 1;
+    p.stop(); p.strafe = false; p.watch(from.x, from.y, 1.4); p.do('catch', 0.35); p.t = -seconds; p.aim(p.gx + ((from.x - p.x) / d) * 0.36, p.gy + ((from.y - p.y) / d) * 0.36, 1.25);
   }
 
   private movePeople(s: number): void {

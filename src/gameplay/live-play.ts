@@ -257,7 +257,6 @@ export class LivePlay {
     const t = this.throwing, h = this.h;
     if (!t) return;
     const p = t.by, e = t.to, d = p.distance(STUMPS[e], 0), from = _p, s = h.ball;
-    p.hd = Math.atan2(-p.y, STUMPS[e] - p.x);
     p.solve(h.now); p.hand(from);
     let q: Vec3;
     const taker = this.covers[e] && this.covers[e] !== p ? this.covers[e] : null;
