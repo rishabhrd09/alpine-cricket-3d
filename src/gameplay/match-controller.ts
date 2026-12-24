@@ -179,6 +179,7 @@ export class MatchController implements PlayHost {
   private keeperTake: { t: number; y: number; z: number } | null = null;
   private pitchedAt: [number, number] | null = null;
   private byes: 'bye' | 'legbye' | null = null;
+  /** off the pad with no stroke offered: no runs come of it */ private padded = false;
   private shot: ShotName | null = null;
   private contactAngle = 0;
   private closest = Infinity;
@@ -349,7 +350,7 @@ export class MatchController implements PlayHost {
     this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
     this.play = null; this.review = null; this.offer = null; this.appeal = null; this.delivery = null; this.result = null;
     this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.later = null; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
-    this.pitchedAt = null; this.byes = null; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
+    this.pitchedAt = null; this.byes = null; this.padded = false; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
     if (!asSet && !inn.over.length && inn.balls === 0) this.setField(this.fieldId);
@@ -677,11 +678,11 @@ export class MatchController implements PlayHost {
     if (!s.hitPad && !s.hitBat) {
       s.hitPad = true; this.wide = false;
       const stroke = this.body.mode === 'stroke' || this.body.mode === 'raw', facts = trackLbw(this.pre, this.env, this.hand, stroke, false);
-      this.byes = stroke || this.body.mode === 'duck' ? 'legbye' : null;
+      this.padded = !stroke && this.body.mode !== 'duck'; this.byes = this.padded ? null : 'legbye';
       this.contactAngle = fieldAngle(s.vx, s.vy, this.hand); this.struck = this.trail.length / 3;
       if (part.part !== 'helmet' && part.part !== 'arm' && worthAppealing(facts, this.pre.z)) this.ask({ kind: 'lbw', facts, touched: false, thin: 0, out: facts.verdict === 'out', by: null });
       if (this.last) this.last.shot ??= { id: 'pad', name: 'Struck on the pad' };
-      this.startPlay(false);
+      this.startPlay(false).barred = this.padded;
       return true;
     }
     s.hitPad = true;
@@ -816,11 +817,11 @@ export class MatchController implements PlayHost {
     else if (pl.runOut && (!this.refer || this.refer.out)) this.wicketPending = { kind: 'runout', who: pl.runOut.runner === pl.a ? 'striker' : 'nonStriker', fielder: pl.runOut.fielder, atStrikersEnd: pl.runOut.end === 0 };
     let w = this.wicketPending;
     if (w && w.kind !== 'runout' && (d.noBall || inn.freeHit)) w = null;
-    const wide = this.wide && !this.ball.hitBat && !this.ball.hitPad, runs = pl.boundary || pl.runs, i = this.last as LastBall, line = inn.batters[inn.striker];
+    const wide = this.wide && !this.ball.hitBat && !this.ball.hitPad, none = this.padded && !this.ball.hitBat, runs = none ? 0 : pl.boundary || pl.runs, i = this.last as LastBall, line = inn.batters[inn.striker];
     let reach = 0;
     for (let k = this.struck * 3; k >= 0 && k + 2 < this.trail.length; k += 3) reach = Math.max(reach, Math.hypot(this.trail[k], this.trail[k + 1]));
     const o: BallOutcome = {
-      runs, boundary: pl.boundary, extra: d.noBall ? 'noball' : wide ? 'wide' : null, byes: !this.ball.hitBat && !wide && runs ? (this.byes ?? 'bye') : null,
+      runs, boundary: none ? 0 : pl.boundary, extra: d.noBall ? 'noball' : wide ? 'wide' : null, byes: !this.ball.hitBat && !wide && runs ? (this.byes ?? 'bye') : null,
       wicket: nets ? null : (w?.kind ?? null), who: w?.who, fielder: w?.fielder?.player?.id ?? -1, atStrikersEnd: w?.atStrikersEnd,
       angle: this.contactAngle, distance: this.shot ? reach : 0, shot: this.shot?.id ?? i.shot?.id ?? '', pitchX: this.pitchedAt?.[0], pitchY: this.pitchedAt?.[1], stumpY: i.stumps?.[0], stumpZ: i.stumps?.[1], kmh: d.kmh,
     };

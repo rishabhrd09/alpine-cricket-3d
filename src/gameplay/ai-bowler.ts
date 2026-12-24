@@ -1,7 +1,7 @@
 // The computer captain and bowler: who bowls, to what field, and the plan for each ball.
 import { clamp, gauss, lerp, pickWeighted, smooth } from '../core/math.ts';
 import type { Rng } from '../core/math.ts';
-import { DELIVERIES } from '../physics/cricket-bowling.ts';
+import { DELIVERIES, releaseY } from '../physics/cricket-bowling.ts';
 import type { BowlerProfile, DeliveryKind, DeliveryPlan, Fatigue, Rhythm, Side } from '../physics/cricket-bowling.ts';
 import { REVERSE, conventionalStrength, contrast } from '../physics/ball-condition.ts';
 import type { BallCondition } from '../physics/ball-condition.ts';
@@ -103,7 +103,7 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
   if (b.style === 'pace') {
     add('outswinger', 0.5 + 1.5 * swing); add('inswinger', 0.3 + 0.9 * swing); add('seam', 1 + 1.6 * look.grass + look.damp); add('offcutter', 0.25 + 0.8 * look.dry + 0.4 * sit.tempo); add('legcutter', 0.2 + 0.5 * look.dry);
     add('slower', sit.limited ? 0.25 + 1.1 * smooth(0.5, 1, sit.tempo) : 0.05); add('knuckle', sit.limited ? 0.05 + 0.4 * smooth(0.5, 1, sit.tempo) : 0); add('wobble', 0.3 + 0.5 * look.grass); add('yorker', sit.death ? 2.2 : 0.18 + 0.7 * smooth(0.6, 1, sit.tempo));
-    add('bouncer', c.bouncers >= sit.format.bouncers ? 0 : c.fieldId === 'bouncer' ? 1.6 : 0.36);
+    add('bouncer', c.bouncers >= sit.format.bouncers ? 0 : c.fieldId === 'bouncer' ? 1.6 : 0.46);
     if (ball.overs >= REVERSE.minOvers && b.pace >= REVERSE.minKmh) add('reverse', 3 * contrast(ball));
   } else if (b.style === 'finger') { add('offbreak', 4); add('armball', 0.9 + 0.5 * swing); add('doosra', 0.5 * b.movement); add('topspinner', 0.5); add('carrom', 0.4 * b.movement); add('slider', 0.4); }
   else { add('legbreak', 4); add('googly', 0.95 * b.movement); add('topspinner', 0.6); add('slider', 0.6); add('flipper', 0.4); }
@@ -115,6 +115,11 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
 
   let x = spec.length + gauss(rng) * 0.45, line = 0.2;
   const turnIn = spec.turn * (b.arm === 'right' ? 1 : -1) * os < 0;      // moves towards leg stump off the pitch
+  // a seamer does not live on one spot: most of it good length, a fair part hit into the pitch to climb at the splice, a fuller one to bring him forward again
+  if (b.style === 'pace' && kind !== 'yorker' && kind !== 'bouncer' && kind !== 'reverse' && kind !== 'slower' && kind !== 'knuckle') {
+    const u = rng(), hard = (sit.limited ? 0.24 : 0.2) + 0.06 * look.grass + (kind === 'seam' || kind === 'wobble' ? 0.08 : 0);
+    if (u < hard) x = lerp(7.9, 9.5, rng()); else if (u > (sit.limited ? 0.84 : 0.9)) x -= 0.9 * rng(); else x += (sit.limited ? 0.3 : 0.55) + gauss(rng) * 0.35;
+  }
   if (b.style === 'pace') {
     line = kind === 'inswinger' ? 0.42 : kind === 'outswinger' ? 0.17 : kind === 'reverse' ? 0.4 : kind === 'yorker' ? (sit.death && rng() < 0.3 ? 0.62 : 0.04) : kind === 'bouncer' ? 0.02 : rng() < 0.3 ? 0.07 : sit.limited ? 0.25 : 0.3;
     if (sit.death && kind !== 'yorker' && kind !== 'bouncer' && kind !== 'slower' && kind !== 'knuckle') x = rng() < 0.6 ? lerp(8.4, 9.6, rng()) : x;
@@ -126,6 +131,12 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
   }
   // a ball with a length of its own (yorker, bouncer) keeps it
   if (kind !== 'yorker' && kind !== 'bouncer') { x += (own.length ?? 0) + (his.length ?? 0); line += (own.line ?? 0) + (b.style === 'pace' ? his.line ?? 0 : 0); }
+  if (b.style === 'pace') {
+    // he aims at the batter, not at the pitch: the ball goes on at the angle it came from, so the shorter it lands the further across it has still to go
+    const from = releaseY(b.arm, side) * os, on = (at: number): number => at / (18.3 - at), spot = spec.length + (own.length ?? 0) + (his.length ?? 0);
+    const there = kind === 'bouncer' ? 0.08 + gauss(rng) * 0.12 : line + (line - from) * on(spot);
+    line = (there + from * on(x)) / (1 + on(x));
+  }
   const effort = clamp(b.style === 'pace' ? lerp(0.93, 1.01, c.energy) + (kind === 'bouncer' || kind === 'yorker' ? 0.03 : 0) + (sit.death ? 0.02 : 0) : 0.97 + gauss(rng) * 0.03, 0.88, 1.06);
   return { kind, side, x: clamp(x, 0.6, 12), y: line * os, seam: 0, effort, wide: 0 };
 }

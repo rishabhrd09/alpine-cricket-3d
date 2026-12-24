@@ -62,6 +62,7 @@ export class LivePlay {
   private flight: { to: End; taker: Person | null; take: Cut | null } | null = null;
   private breaking: { by: Person; end: End; at: number } | null = null;
   private readonly covers: [Person | null, Person | null] = [null, null];
+  /** nothing can be run: he padded it away without offering a stroke */ barred = false;
   private called = false;
   private judged = -1;
   private callAt: number;
@@ -367,7 +368,7 @@ export class LivePlay {
     const c = this.clock;
     if (this.still || this.dead || c < this.callAt || this.boundary) return;
     const auto = this.control === 'auto' || this.auto;
-    if (!auto) return;
+    if (!auto || this.barred) return;
     // strolls and scrambles: a certain four is walked
     const sure = this.plan && !this.plan.chaseAt && !this.plan.catcher && Number.isFinite(this.plan.ropeT);
     const cautious = this.control === 'human' ? 0.34 : runCaution(this.tempo, this.judgement);

@@ -154,14 +154,14 @@ export function awkward(kind: Stroke['kind'], b: BallRead, power: number, fast =
     case 'insideout': return 0.7 * up + 0.4 * (1 - smooth(-0.1, 0.25, o));
     case 'slog': case 'slogsweep': return 0.4 * (b.spin ? smooth(4.6, 5.8, x) : smooth(6, 7.8, x)) + 0.8 * smooth(0.12, 0.48, o);
     case 'flick': case 'pickup': return 0.95 * smooth(0, 0.28, o) + 0.35 * smooth(1.05, 1.4, h);
-    case 'glance': return 0.9 * smooth(-0.02, 0.2, o);
+    case 'glance': return 0.9 * smooth(-0.02, 0.2, o) + 0.4 * fast * smooth(1, 1.35, h);
     case 'pull': return 0.8 * (1 - (b.spin ? smooth(4.8, 5.8, x) : smooth(7.3, 8.7, x))) + 0.75 * smooth(0.35, 0.75, o) + 0.5 * smooth(1.3, 1.7, h) + 0.42 * fast;
     case 'frontpull': return 0.8 * (1 - smooth(6.1, 7.2, x)) + 0.4 * smooth(8.2, 9.4, x) + 0.7 * smooth(0.35, 0.75, o) + 0.6 * smooth(1.05, 1.35, h) + 0.36 * fast;
     case 'jab': return 0.75 * (1 - smooth(6.6, 7.9, x)) + 0.7 * smooth(0.28, 0.6, o) + 0.5 * smooth(1.15, 1.5, h) + 0.24 * fast;
     case 'swat': return 0.2 + 0.6 * (1 - smooth(5.6, 7, x)) + 0.45 * smooth(0.4, 0.75, o) + 0.6 * smooth(1.35, 1.7, h) + 0.2 * fast;
     case 'switchhit': return 0.4 + 0.7 * smooth(5, 6.4, x) + 0.4 * smooth(0.5, 0.8, o) + 0.3 * fast;
     case 'hook': return 0.35 + 0.9 * (1 - smooth(1.15, 1.4, h)) + 0.7 * smooth(1.6, 1.95, h) + 0.5 * smooth(0.25, 0.5, o) + 0.5 * fast;
-    case 'cut': return 1.1 * (1 - smooth(0.2, 0.46, o)) + 0.7 * (1 - (b.spin ? smooth(4.4, 5.6, x) : smooth(6.4, 8, x))) + 0.4 * smooth(1.3, 1.6, h);
+    case 'cut': return 1.1 * (1 - smooth(0.2, 0.46, o)) + 0.7 * (1 - (b.spin ? smooth(4.4, 5.6, x) : smooth(6.8, 9, x))) + 0.4 * smooth(1.3, 1.6, h);
     case 'latecut': case 'steer': return 0.8 * (1 - smooth(0.1, 0.34, o));
     case 'uppercut': return 0.8 * (1 - smooth(1.05, 1.35, h)) + 0.6 * (1 - smooth(0.15, 0.4, o));
     case 'sweep': case 'paddle': return 0.9 * smooth(4.7, 5.7, x) + 0.5 * smooth(0.3, 0.6, o) + 0.3 * (1 - smooth(0.8, 1.6, x));
@@ -185,7 +185,9 @@ export function decideBat(c: BatContext): BatDecision {
   const nat = natural(o, short);
 
   // how good a ball it is: movement and length that ask questions, or not
-  const ideal = spin ? 4.2 : 6.6, good = Math.exp(-(((read.bounceX - ideal) / (spin ? 1.3 : 1.5)) ** 2)), yorker = read.bounceX > 0.3 && read.bounceX < 2.1 && !fullToss ? 1 - Math.abs(read.bounceX - 1.2) / 1.2 : 0;
+  // (a quick one hit into the pitch just short of a length climbs at the splice: no gift either, and played from the crease with a straight bat)
+  const ideal = spin ? 4.2 : 6.6, splice = spin ? 0 : 0.8 * lerp(0.5, 1, fast) * smooth(6.6, 7.6, read.bounceX) * (1 - smooth(9.2, 10.4, read.bounceX));
+  const good = Math.max(splice, Math.exp(-(((read.bounceX - ideal) / (spin ? 1.3 : 1.5)) ** 2))), yorker = read.bounceX > 0.3 && read.bounceX < 2.1 && !fullToss ? 1 - Math.abs(read.bounceX - 1.2) / 1.2 : 0;
   const threat = clamp01(0.12 + 0.55 * good + 0.75 * yorker + 0.2 * fast - (fullToss ? 0.2 : 0) + (h > 1.35 ? 0.3 : 0));
   // where he expects it to finish decides whether it can be left
   const ts = c.ghost.timeAtX(0.1), end = Number.isFinite(ts) ? (c.ghost.at(ts, _a), _a[1] * offSign(hand) + gauss(rng) * lerp(0.07, 0.025, skill)) : o, over = Number.isFinite(ts) ? _a[2] : h;
@@ -258,11 +260,13 @@ export function decideBat(c: BatContext): BatDecision {
   const fooled = delivery.kind === 'slower' || delivery.kind === 'knuckle' ? Math.max(0, 1 - skill * 0.85 - rng() * 0.6) * 0.085 : delivery.kind === 'flipper' || delivery.kind === 'armball' || delivery.kind === 'slider' ? -Math.max(0, 1 - skill * 0.9 - rng() * 0.6) * 0.05 : 0;
   // nobody places it to the inch
   const placed: Stroke = { ...s, aim: s.aim + gauss(rng) * lerp(19, 10.5, skill) * (defensive ? 0.8 : 1), power: defensive ? s.power : clamp(s.power * (1 + 0.15 * gauss(rng)), 0.02, 1), loft: s.loft > 0.4 ? clamp(s.loft + gauss(rng) * 0.32, 0.3, 1.35) : s.loft };
+  // even a stroke that comes off meets the ball a couple of centimetres either side of the middle and twice that up or down the blade; the harder he goes, the wider it is
+  const wild = defensive ? 0.45 : lerp(0.65, 1.15, clamp01(s.power)) * lerp(0.92, 1.12, fast), across = lerp(0.027, 0.015, skill) * wild, along = lerp(0.055, 0.032, skill) * wild;
   return {
     kind: 'stroke', stroke: placed, advance, clean,
     timing: timing - fooled,
-    lateral: -dy * (1 - adapt) + gauss(rng) * 0.009 + wrong * either() * 0.05 * size,
-    height: -dz * (1 - adapt) + gauss(rng) * 0.014 + wrong * either() * 0.075 * size,
+    lateral: -dy * (1 - adapt) + gauss(rng) * across + wrong * either() * (defensive ? 0.075 : 0.05),   // (the one that takes the shoulder or the edge of a dead bat)
+    height: -dz * (1 - adapt) + gauss(rng) * along + wrong * either() * 0.075 * size,
     edge: rng() < 0.62 ? lerp(0.4, 1, rng()) : -lerp(0.4, 1, rng()), assist: 0.42,
   };
 }
