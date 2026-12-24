@@ -33,7 +33,7 @@ export interface FigureSpec {
   hair?: string; hairColor?: string;
   /** 0 clean .. 1 full */ beard?: number;
   role: Role; kit: Kit; headgear: Headgear; number?: number; name?: string; sleeves?: 'short' | 'long'; jumper?: boolean; shades?: boolean; leftHanded?: boolean;
-  /** a particular member of the cast (see figure-people.ts) instead of whoever the seed picks */ person?: string;
+  /** a particular member of the cast (see figure-people.ts) instead of whoever the seed picks, with a share of another if wanted: 'm12+m14*0.3' */ person?: string;
 }
 
 export interface Figure {

@@ -236,7 +236,10 @@ void figSkin( inout vec3 col ) {
 	figRough = 0.56 + 0.10 * ( pore - 0.6 ) - 0.10 * mid;
 	// sweat gathers on the forehead, the nose, the upper lip and the temples
 	float wet = uLook.y * figStep( 0.30, 0.75, 0.55 * mid + 0.55 * figStep( 1.685, 1.715, vRest.y ) * figStep( - 0.06, - 0.10, vRest.z ) + 0.25 * mottle );
-	figRough = mix( figRough, 0.30, wet );
+	// drier where the hair begins, in its shade
+	float under = figStep( 0.02, 0.30, figScalp( vCloth ).x * uWear.z );
+	wet *= 0.8 * ( 1.0 - under );
+	figRough = mix( mix( figRough, 0.33, wet ), 0.75, under );
 	figF0 += 0.006 * wet;
 	figRough = mix( figRough, 0.34, mask.b );
 	figF0 += 0.008 * mask.b;
@@ -254,11 +257,11 @@ void figSkin( inout vec3 col ) {
 	float blur = figStep( 0.0013, 0.0032, foot );
 	// what is left after shaving: a blue shadow under the skin and the first dots of new hair
 	float grow = max( mask.r, mask.g * 0.9 ), stub = uFace.z * grow;
-	col *= mix( vec3( 1.0 ), vec3( 0.83, 0.86, 0.885 ), clamp( stub * 1.1, 0.0, 1.0 ) * 0.62 );
+	col *= mix( vec3( 1.0 ), vec3( 0.83, 0.86, 0.885 ), clamp( stub * 1.1, 0.0, 1.0 ) * mix( 1.15, 0.62, figStep( 0.02, 0.10, figLuma( hair ) ) ) );
 	float dots = figGrow( stub * 0.70, max( texture2D( uFine, q ).r, h2.r * 0.9 ), figStep( 0.00020, 0.0008, foot ) ) * 0.80;
 	// a grown beard: dense along the jaw, thinning up the cheek
 	float full = max( mask.r * sqrt( mask.r ) * uFace.y, mask.g * max( uFace.y, uFace.w ) ), bristle = figGrow( figStep( 0.04, 0.95, full ) * 0.84, max( hs.g, h2.g * 0.96 ), blur );
-	bristle = max( bristle, figSq( figStep( 0.30, 1.0, full ) ) * 0.62 );
+	bristle = max( bristle, figSq( figStep( 0.10, 0.80, full ) ) * 0.80 );
 	// scalp: roots of the hair, and the dark they stand in
 	vec2 sc = figScalp( vCloth );
 	float dens = sc.x * uWear.z, root = figGrow( figStep( 0.05, 0.92, dens ) * 0.92, max( max( hs.r, h2.r ), max( hs.g, h2.g ) * 0.80 ), blur );
@@ -266,13 +269,13 @@ void figSkin( inout vec3 col ) {
 	float hairy = max( max( dots, bristle ), root );
 	col = mix( col, hair * ( 0.40 + 0.75 * max( hs.g, h2.g ) ), hairy * 0.94 );
 	// brows: the strokes of the picture, broken up into hairs that run along them
-	float across = texture2D( uFine, ql.yx * vec2( 0.9, 0.62 ) + 0.13 ).g, bw = mix( figStep( 0.06, 0.80, brow - 0.52 * ( 1.0 - across ) ), figStep( 0.05, 1.0, brow ) * 0.66, blur );
+	float across = texture2D( uFine, ql.yx * vec2( 0.9, 0.62 ) + 0.13 ).g, bw = mix( figStep( 0.06, 0.80, brow - 0.40 * ( 1.0 - across ) ), figStep( 0.05, 1.0, brow ) * 0.66, blur );
 	brow = bw;
-	col = mix( col, max( uPal[ 9 ].rgb, vec3( 0.022, 0.016, 0.012 ) ) * ( 0.8 + 0.9 * across ), brow * 0.80 );
+	col = mix( col, max( uPal[ 9 ].rgb, vec3( 0.022, 0.016, 0.012 ) ) * ( 0.8 + 0.9 * across ), brow * 0.90 );
 	hairy = clamp( hairy + brow, 0.0, 1.0 );
 	figRough = mix( figRough, 0.58, hairy );
 	figSoft = 1.0 - 0.8 * hairy;
-	figAo *= figShelter( vRest );
+	figAo *= figShelter( vRest ) * ( 1.0 - 0.45 * under );
 }
 
 // p in units of the eyeball, uv = 1 at the edge of the iris
@@ -286,7 +289,7 @@ void figEye( inout vec3 col ) {
 	vec3 iris = texture2D( uIris, ( tile + clamp( e / 3.0 + 0.5, 0.01, 0.99 ) ) / vec2( 4.0, 2.0 ) ).rgb;
 	// the white is never plain: warm, redder and finely veined towards the corners
 	float out1 = figStep( 1.25, 2.3, abs( vCloth.x ) ), veins = 1.0 - figStep( 0.0, 0.10, abs( texture2D( uDetail, vec2( vCloth.x * 0.11, vCloth.y * 0.34 ) + 0.3 ).a - 0.5 ) );
-	vec3 white = vec3( 0.86, 0.80, 0.76 ) * mix( vec3( 1.0 ), vec3( 0.98, 0.80, 0.75 ), clamp( out1 * 0.8 + veins * 0.30 * figStep( 1.05, 1.9, abs( vCloth.x ) ), 0.0, 1.0 ) );
+	vec3 white = vec3( 0.62, 0.55, 0.50 ) * mix( vec3( 1.0 ), vec3( 0.98, 0.80, 0.75 ), clamp( out1 * 0.8 + veins * 0.30 * figStep( 1.05, 1.9, abs( vCloth.x ) ), 0.0, 1.0 ) );
 	iris = mix( vec3( figLuma( iris ) ), iris, 0.70 );
 	float edge = figStep( 0.93, 1.06, length( e ) );
 	col = mix( iris * 1.25, white, edge );
@@ -297,7 +300,7 @@ void figEye( inout vec3 col ) {
 	col *= ( 1.0 - lid ) * ( 1.0 - corner );
 	figAo = ( 1.0 - 0.75 * lid ) * ( 1.0 - corner ) * figShelter( vRest );
 	figRough = r < 1.05 ? 0.045 : 0.13;
-	figF0 = r < 1.05 ? 0.040 : 0.030;
+	figF0 = r < 1.05 ? 0.030 : 0.018;
 	figSoft = 0.0;
 }
 
@@ -605,7 +608,7 @@ function patch(u: FigureUniforms, cards: boolean) {
 			// fur: strands of the fine tile, fewer in every layer, leaning over as they rise
 			bool jaw = vMask > 0.5;
 			float up = vShade.x, dens;
-			if ( jaw ) { vec2 f = ( vCloth - vec2( 0.74, 0.28 ) ) / vec2( 0.26, 0.44 ); vec4 k = texture2D( uFaceMask, f ); dens = figStep( 0.08, 0.98, max( k.r * sqrt( k.r ) * uFace.y, k.g * max( uFace.y, uFace.w ) ) ) * 0.78; }
+			if ( jaw ) { vec2 f = ( vCloth - vec2( 0.74, 0.28 ) ) / vec2( 0.26, 0.44 ); vec4 k = texture2D( uFaceMask, f ); dens = figStep( 0.08, 0.98, max( k.r * sqrt( k.r ) * uFace.y, k.g * max( uFace.y, uFace.w ) ) ) * 0.72; }
 			else dens = figStep( 0.10, 0.80, figScalp( vCloth ).x * uWear.z );
 			vec2 q = vCloth * FINE / figLock() + vec2( - 0.10, 0.02 ) * up;
 			vec4 a = texture2D( uFine, q ), b = texture2D( uFine, mat2( 0.78, 0.36, - 0.36, 0.78 ) * q + 0.37 );
@@ -646,6 +649,10 @@ function patch(u: FigureUniforms, cards: boolean) {
 			float tip = figKind == 18 ? vShade.x : figStep( 0.3, 1.0, vShade.x );
 			// even black hair is brown-black in the sun
 			diffuseColor.rgb = max( diffuseColor.rgb, vec3( 0.0125, 0.0098, 0.0082 ) );
+			// real hair is greyer than its name: brown is not orange, nor blond yellow
+			diffuseColor.rgb = mix( vec3( figLuma( diffuseColor.rgb ) ), diffuseColor.rgb, 0.70 ) * 0.92;
+			// a beard is finer and lets more light through than the hair on the head
+			if ( jaw ) diffuseColor.rgb = diffuseColor.rgb * 1.5 + vec3( 0.0085, 0.0052, 0.0034 );
 			diffuseColor.rgb *= ( 0.42 + 0.95 * hs.g ) * ( 0.80 + 0.40 * hs.b ) * ( 0.86 + 0.28 * vShade.y ) * mix( 0.42, 1.12, tip );
 			figAo *= mix( 1.0, figShelter( vRest ), 0.5 );
 		}

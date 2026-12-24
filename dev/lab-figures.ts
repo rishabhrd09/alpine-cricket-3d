@@ -2,6 +2,7 @@
 //   ?s=figures&set=line            batter, bowler, fielder, keeper, umpire side by side
 //   ?s=figures&set=faces           a row of heads
 //   ?s=figures&set=cast&who=m01,u02   members of the cast by name, all of them by default
+//   ?s=figures&set=team&team=ind   a side as the match shows it (from=, n= pick a part of it)
 //   ?s=figures&set=guard|drive|bowl|crouch|squat|finger|stand   one figure
 //   ?s=figures&set=strip&a=dive,throw&times=0.2,0.5   fielding actions; a=bowl:pace or a=umpire signals (signal:six)
 //   ?s=figures&set=api             makes one of everything, calls every method, disposes it, reports
@@ -28,6 +29,7 @@ import { createBall, launchBall, makeRelease, solveRelease } from '../src/physic
 import { STROKES, planSwing } from '../src/physics/cricket-swing.ts';
 import type { StrokeKind } from '../src/physics/cricket-swing.ts';
 import type { Vec3 } from '../src/core/math.ts';
+import { teamById } from '../src/gameplay/teams.ts';
 
 export const KITS: Record<string, Kit> = {
   whites: { shirt: '#f1eee4', trim: '#1f3d2e', trousers: '#efece2', cap: '#173527', helmet: '#143022', pads: '#f3f1ea', gloves: '#f2f0ea', style: 'whites', badge: 'A' },
@@ -168,6 +170,10 @@ export default async function (ctx: LabContext): Promise<void | ((dt: number, t:
   } else if (set === 'cast') {
     const list = (q.get('who') ?? CAST.map((c) => c.id).join(',')).split(','), P = POSES.stand(), beards: Record<string, number> = { m02: 0.35, m05: 0.6, m06: 0.2, m07: 0.85, m08: 0.3, m10: 0.65, u03: 0.5 };
     list.forEach((id, i) => { const c = CAST.find((k) => k.id === id)!; put(spec({ seed: num('seed', 300) + i, person: id, role: c.umpire ? 'umpire' : 'fielder', kit: c.umpire ? KITS.umpire : kit, headgear: (q.get('gear') as FigureSpec['headgear']) ?? 'none', skin: c.tone, build: 0.5, female: c.female, hair: q.get('hair') ?? c.cuts[0], hairColor: c.hair, beard: num('beard', beards[id] ?? 0), shades: q.has('shades') }), P, 0, (i - (list.length - 1) / 2) * num('gap', 0.42), turn); });
+  } else if (set === 'team') {
+    // a side's players as the match shows them: ?set=team&team=ind&from=0&n=6
+    const side = teamById(q.get('team') ?? 'ind'), P = POSES.stand(), list = side.players.slice(num('from', 0), num('from', 0) + num('n', 11)), c = side.colours;
+    list.forEach((p, i) => put(spec({ ...p.look, role: 'fielder', kit: { ...c, style: q.get('kit') === 'whites' ? 'whites' : 'coloured' }, headgear: (q.get('gear') as FigureSpec['headgear']) ?? 'none', number: p.number, name: p.short }), P, 0, (i - (list.length - 1) / 2) * num('gap', 0.42), turn));
   } else if (set === 'squad') {
     const names = ['stand', 'walk', 'hands', 'crouch'], t2 = performance.now();
     for (let i = 0; i < 15; i++) put(spec({ seed: 40 + i, role: i === 0 ? 'keeper' : 'fielder', kit, headgear: i % 3 === 0 ? 'cap' : i % 3 === 1 ? 'hat' : 'none', skin: (i * 1.7) % 5, build: (i * 0.31) % 1 }), POSES[names[i % 4]](), (i % 5) * 1.4 - 2.8, Math.floor(i / 5) * 1.8 - 1.8, turn);

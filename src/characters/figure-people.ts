@@ -1,4 +1,4 @@
-// The cast: sixteen invented people whose heads share one mesh, so any two of them can also be mixed into a third.
+// The cast: twenty-one invented people whose heads share one mesh, so any two of them can also be mixed into a third.
 //
 // people.bin holds the shared head, everybody's shape, how each face moves (blink, smile, effort ...), eyes, lashes,
 // teeth and hair. Each person also has a full-colour skin with the brows in its alpha channel; those pictures are the
@@ -24,6 +24,7 @@ export interface Person {
   /** tile of the eye picture: brown, light brown, green, blue, blue green, grey, deep blue, light blue */ eye: number;
   moustache?: boolean;
   /** shape too particular to be given another's hair colour or features */ distinct?: boolean;
+  /** only for those whose look asks for this face */ named?: boolean;
 }
 export const CAST: readonly Person[] = [
   { id: 'm01', tone: 0.3, cuts: ['quiff', 'textured', 'parted'], hair: '#5b3d22', eye: 3 },
@@ -36,6 +37,12 @@ export const CAST: readonly Person[] = [
   { id: 'm08', tone: 3.8, cuts: ['coils', 'curly', 'buzz'], hair: '#0b0908', eye: 0 },
   { id: 'm09', tone: 4.7, cuts: ['buzz', 'coils', 'coils'], hair: '#090807', eye: 0 },
   { id: 'm10', tone: 4.2, cuts: ['coils', 'crop', 'buzz'], hair: '#0b0908', eye: 0 },
+  // from the subcontinent: given by name, never by the colour of a skin
+  { id: 'm11', tone: 2.0, named: true, cuts: ['quiff'], hair: '#14100e', eye: 0 },
+  { id: 'm12', tone: 2.0, named: true, cuts: ['textured', 'parted'], hair: '#14100e', eye: 0 },
+  { id: 'm13', tone: 2.2, named: true, cuts: ['quiff', 'parted'], hair: '#110d0c', eye: 0 },
+  { id: 'm14', tone: 2.1, named: true, cuts: ['textured', 'quiff'], hair: '#14100e', eye: 0 },
+  { id: 'm15', tone: 2.3, named: true, cuts: ['parted', 'quiff'], hair: '#110d0c', eye: 0 },
   { id: 'w01', tone: 0.5, female: true, cuts: ['tail'], hair: '#6b4423', eye: 2 },
   { id: 'w02', tone: 2.7, female: true, cuts: ['tail'], hair: '#0f0b09', eye: 0 },
   { id: 'w03', tone: 4.3, female: true, cuts: ['tail'], hair: '#0a0807', eye: 0 },
@@ -47,6 +54,7 @@ const FACES: Record<string, URL> = {
   m01: new URL('./assets/face-m01.webp', import.meta.url), m02: new URL('./assets/face-m02.webp', import.meta.url), m03: new URL('./assets/face-m03.webp', import.meta.url), m04: new URL('./assets/face-m04.webp', import.meta.url),
   m05: new URL('./assets/face-m05.webp', import.meta.url), m06: new URL('./assets/face-m06.webp', import.meta.url), m07: new URL('./assets/face-m07.webp', import.meta.url), m08: new URL('./assets/face-m08.webp', import.meta.url),
   m09: new URL('./assets/face-m09.webp', import.meta.url), m10: new URL('./assets/face-m10.webp', import.meta.url), w01: new URL('./assets/face-w01.webp', import.meta.url), w02: new URL('./assets/face-w02.webp', import.meta.url),
+  m11: new URL('./assets/face-m11.webp', import.meta.url), m12: new URL('./assets/face-m12.webp', import.meta.url), m13: new URL('./assets/face-m13.webp', import.meta.url), m14: new URL('./assets/face-m14.webp', import.meta.url), m15: new URL('./assets/face-m15.webp', import.meta.url),
   w03: new URL('./assets/face-w03.webp', import.meta.url), u01: new URL('./assets/face-u01.webp', import.meta.url), u02: new URL('./assets/face-u02.webp', import.meta.url), u03: new URL('./assets/face-u03.webp', import.meta.url),
 };
 
@@ -64,12 +72,13 @@ const dark = (css: string | undefined): boolean => { if (!css) return true; cons
 export function identify(spec: FigureSpec): Identity {
   const rnd = mulberry32(spec.seed * 6007 + 71);
   for (let i = 0; i < 3; i++) rnd();
-  const forced = spec.person ? CAST.find((p) => p.id === spec.person) : undefined;
-  let pool = CAST.filter((p) => (p.female ?? false) === (spec.female ?? false) && (p.umpire ?? false) === (spec.role === 'umpire' && !spec.female) && (!p.distinct || dark(spec.hairColor)));
+  // 'm12' is that face, 'm12+m14*0.3' the same with three tenths of another
+  const [first, second = ''] = (spec.person ?? '').split('+'), [mate, part = '0.3'] = second.split('*'), by = (id: string): Person | undefined => CAST.find((p) => p.id === id), forced = by(first);
+  let pool = CAST.filter((p) => !p.named && (p.female ?? false) === (spec.female ?? false) && (p.umpire ?? false) === (spec.role === 'umpire' && !spec.female) && (!p.distinct || dark(spec.hairColor)));
   const far = (p: Person): number => Math.abs(p.tone - spec.skin), near = pool.filter((p) => far(p) <= 1.3).sort((a, b) => far(a) - far(b));
   pool = near.length > 1 ? near : pool.sort((a, b) => far(a) - far(b)).slice(0, spec.role === 'umpire' ? 1 : 2);
   const main = forced ?? pool[Math.floor(rnd() * pool.length)], rest = pool.filter((p) => p !== main && !p.distinct), mixed = !forced && !main.distinct && rest.length > 0 && rnd() < 0.7;
-  const other = mixed ? rest[Math.floor(rnd() * rest.length)] : null, share = other ? 0.12 + rnd() * 0.32 : 0;
+  const other = forced ? by(mate) ?? null : mixed ? rest[Math.floor(rnd() * rest.length)] : null, share = !other ? 0 : forced ? Number(part) : 0.12 + rnd() * 0.32;
   const named: Record<string, Cut> = { crop: 'crop', buzz: 'buzz', bald: 'bald', side: 'parted', curly: 'curly', long: spec.female ? 'tail' : 'waves', ponytail: 'tail', textured: 'textured', parted: 'parted', quiff: 'quiff', waves: 'waves', coils: 'coils' };
   const cut = spec.hair !== undefined && spec.hair in named ? named[spec.hair] : main.cuts[Math.floor(rnd() * main.cuts.length)];
   return { main, other, share, cut };

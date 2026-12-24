@@ -47,7 +47,7 @@ function specOf(p: Person, whites: boolean, cool: boolean): FigureSpec {
   // nobody bowls in his cap: the umpire looks after it for the over
   const headgear: Headgear = batting || p.lid ? 'helmet' : p.role === 'bowler' ? 'none' : p.role === 'keeper' ? 'cap' : q.bowl && q.bowl.style === 'pace' ? (r < 40 ? 'cap' : 'none') : r < 24 ? 'hat' : r < 88 ? 'cap' : 'none';
   return {
-    seed: look.seed, female: look.female, skin: look.skin, build: look.build, hair: look.hair, hairColor: look.hairColor, beard: look.beard,
+    seed: look.seed, person: look.person, female: look.female, skin: look.skin, build: look.build, hair: look.hair, hairColor: look.hairColor, beard: look.beard,
     role: batting ? 'batter' : p.role === 'keeper' ? 'keeper' : q.bowl ? 'bowler' : 'fielder', kit: kitOf(teamOf(q), whites), headgear,
     number: q.number, name: q.short, sleeves: r % 3 === 0 ? 'long' : 'short', jumper: whites && cool && r % 2 === 0, shades: look.shades && !batting && !cool, leftHanded: batting ? q.hand === 'left' : q.bowl?.arm === 'left',
   };

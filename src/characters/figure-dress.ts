@@ -7,6 +7,7 @@ import type { FigureAssets } from './figure-assets.ts';
 import { faceMoves, follow, placeEye, shapeHead } from './figure-head.ts';
 import type { Head } from './figure-head.ts';
 import { identify, skinTone } from './figure-people.ts';
+import type { Part } from './figure-assets.ts';
 import type { Cut, Identity } from './figure-people.ts';
 import { makeFigureUniforms } from './figure-material.ts';
 import type { FigureUniforms } from './figure-material.ts';
@@ -16,10 +17,10 @@ import { B } from './skeleton.ts';
 
 /** What each cut is made of: strips of strands on top, and short fur whose length runs from the clipped edge to the crown. */
 const CUTS: Record<Cut, { cards: string[]; fur: readonly [number, number]; layers: number; /** how far the clipper fade goes, 0..1 */ fade: number; scalp: number }> = {
-  textured: { cards: ['hair-textured'], fur: [0.0008, 0.0050], layers: 6, fade: 0.80, scalp: 1 },
+  textured: { cards: ['hair-textured'], fur: [0.0012, 0.0050], layers: 6, fade: 0.50, scalp: 1 },
   crop: { cards: ['hair-crop'], fur: [0.0008, 0.0050], layers: 6, fade: 0.90, scalp: 1 },
   parted: { cards: ['hair-parted'], fur: [0.0018, 0.0045], layers: 5, fade: 0.25, scalp: 1 },
-  quiff: { cards: ['hair-quiff'], fur: [0.0008, 0.0060], layers: 6, fade: 0.85, scalp: 1 },
+  quiff: { cards: ['hair-quiff'], fur: [0.0012, 0.0060], layers: 6, fade: 0.50, scalp: 1 },
   curly: { cards: ['hair-curly'], fur: [0.0020, 0.0060], layers: 5, fade: 0.35, scalp: 1 },
   waves: { cards: ['hair-waves'], fur: [0.0020, 0.0040], layers: 4, fade: 0, scalp: 1 },
   buzz: { cards: [], fur: [0.0010, 0.0038], layers: 6, fade: 0.55, scalp: 0.96 },
@@ -42,7 +43,7 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   const print = makePrint(spec, assets.printSize), u = makeFigureUniforms(assets, cast.face(who.main), moves, print), pal = u.uPal.value, c = new THREE.Color();
   const set = (i: number, css: string, gain = 1): void => { c.set(css); pal[i].set(c.r * gain, c.g * gain, c.b * gain, 1); };
   // the picture is tinted the rest of the way to the skin that was asked for, within what still looks like its owner
-  const own = skinTone(who.main.tone), want = skinTone(umpire ? spec.skin : 0.55 + 0.89 * spec.skin),   // nobody who plays all summer stays pale
+  const own = skinTone(who.main.tone), want = skinTone(umpire ? spec.skin : Math.max(spec.skin, 0.55 + 0.725 * spec.skin)),   // nobody pale stays pale who plays all summer; a brown skin is the brown that was asked for
      tint = (a: number, b: number): number => Math.min(1.35, Math.max(0.72, a / b));
   u.uTint.value.set(tint(want.r, own.r), tint(want.g, own.g), tint(want.b, own.b));
   pal[PAL.SKIN].set(own.r * u.uTint.value.x, own.g * u.uTint.value.y, own.b * u.uTint.value.z, 1);
@@ -51,10 +52,11 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   set(PAL.SHIRT, k.shirt, wash(k.shirt)); set(PAL.TRIM, k.trim); set(PAL.TROUSERS, k.trousers, wash(k.trousers)); set(PAL.CAP, k.cap); set(PAL.HELMET, k.helmet); set(PAL.PADS, k.pads, wash(k.pads)); set(PAL.GLOVES, k.gloves, wash(k.gloves));
   const hairCss = spec.hairColor ?? who.main.hair;
   set(PAL.HAIR, hairCss); set(PAL.BROW, hairCss, 0.85); set(PAL.WHITE, '#dad8d0'); set(PAL.BLACK, '#121314'); set(PAL.METAL, '#8d9197'); set(PAL.SHOE, umpire ? '#151517' : '#dcdcd8'); set(PAL.SOLE, umpire ? '#101010' : whites ? '#b9bdc0' : k.trim); set(PAL.ACCENT, k.trim);
-  const beard = man ? clamp01(spec.beard ?? 0) : 0, gear = spec.headgear, outdoors = who.main.tone < 2.2 && !umpire && rnd() < 0.3;
+  const beard = man ? clamp01(spec.beard ?? 0) : 0, gear = spec.headgear, outdoors = who.main.tone < 2.2 && !who.main.named && !umpire && rnd() < 0.3;
   u.uFig.value.set(0, 0, rnd(), whites ? 1 : 0);
   // most of what is asked for is stubble of one length or another; only the top of the scale is a beard
-  const grownBeard = smooth(0.62, 0.86, beard) * (0.62 + 0.38 * beard);
+  // a trimmed one is as thick as a full one, only shorter
+  const grownBeard = smooth(0.60, 0.655, beard) * (0.80 + 0.20 * beard), trim = 0.24 + 0.50 * smooth(0.78, 1, beard);
   u.uFace.value.set(who.main.eye, grownBeard, man ? 0.10 + 0.16 * rnd() + 0.60 * smooth(0.08, 0.60, beard) : 0, man && who.main.moustache ? 0.9 : 0);
   u.uLook.value.set(gear === 'none' ? cut.fade : cut.fade * 0.55, umpire ? 0.05 : 0.18 + 0.4 * rnd() * rnd() + (spec.role === 'bowler' ? 0.12 : 0), outdoors ? 0.75 + 0.25 * rnd() : 0, who.cut === 'coils' ? 1 : who.cut === 'curly' ? 0.45 : who.cut === 'buzz' && who.main.tone > 3.5 ? 0.6 : 0);
   u.uEyeL.value.copy(head.eyes[0]); u.uEyeR.value.copy(head.eyes[1]);
@@ -91,7 +93,7 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   if (gear !== 'helmet' || tail) for (const n of cut.cards) { const p = cast.part(n); m.add(p, { surf: SURF.CARD, pal: PAL.HAIR, card: true, position: follow(p, head), rides: p.link!, to: 1, keep: shows(0.007) }); }
   if (gear !== 'helmet') fur(m, assets, head, 'scalp', cut.layers, (_a, up) => cut.fur[0] + (cut.fur[1] - cut.fur[0]) * up ** 1.4, 0, shows(0.028));   // its triangles are large, so those that cross the rim have to stay
   const grown = u.uFace.value.y;
-  if (grown > 0.02 || u.uFace.value.w > 0) fur(m, assets, head, 'beard', grown > 0.5 ? 5 : 3, (jaw, lip) => Math.max(jaw * grown * 0.0058, lip * Math.max(grown * 0.0042, u.uFace.value.w * 0.0040)), 0.0022 * grown + 0.0012, undefined);
+  if (grown > 0.02 || u.uFace.value.w > 0) fur(m, assets, head, 'beard', grown > 0.5 ? 5 : 3, (jaw, lip) => Math.max(jaw * grown * 0.0058 * trim, lip * Math.max(grown * 0.0042 * trim, u.uFace.value.w * 0.0040)), 0.0022 * grown + 0.0012, undefined);
 
   // clothes
   const batter = spec.role === 'batter', keeper = spec.role === 'keeper', gloved = batter || keeper, long = spec.sleeves === 'long' || spec.jumper === true;
@@ -156,7 +158,11 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   } else if (gear === 'helmet') {
     m.add(part('helmet-shell'), { surf: SURF.SHELL, pal: PAL.HELMET }); m.add(part('helmet-lining'), { surf: SURF.FOAM, pal: PAL.BLACK }); m.add(part('stem-guard'), { surf: SURF.SHELL, pal: PAL.HELMET }); m.add(part('grille'), { surf: SURF.METAL, pal: PAL.METAL, to: 1 });
   }
-  if (spec.shades && gear !== 'helmet') { m.add(part('glasses-lens'), { surf: SURF.LENS, pal: PAL.BLACK }); m.add(part('glasses-frame'), { surf: SURF.SHELL, pal: PAL.BLACK, to: 1 }); }
+  if (spec.shades && gear !== 'helmet') {
+    // glasses sit in front of the brow of whoever wears them
+    const lens = part('glasses-lens'), out = clearOf(lens, head.position);
+    for (const [n, o] of [['glasses-lens', { surf: SURF.LENS, pal: PAL.BLACK }], ['glasses-frame', { surf: SURF.SHELL, pal: PAL.BLACK, to: 1 }]] as const) { const p = part(n), at = Float32Array.from(p.position); for (let i = 2; i < at.length; i += 3) if (at[i] < -0.09) at[i] -= out * smooth(-0.09, -0.12, at[i]); m.add(p, { ...o, position: at }); }
+  }
   if (!umpire) spikes(m, part('soles').position);
   build(m, spec);
   return { geometry: m.build(), uniforms: u, print, moves, who };
@@ -174,6 +180,19 @@ function fur(m: MeshBuilder, assets: FigureAssets, head: Head, name: 'scalp' | '
     }
     m.add(p, { surf: SURF.FUR, pal: PAL.HAIR, card: true, position, normal, rides: k, ao: Math.round(t * 255), mask: name === 'beard' ? 1 : 0, to: l % 3 === 2 ? 1 : 0, keep });
   }
+}
+
+/** How far something worn over the eyes has to come forward to be clear of the brow and the cheeks. */
+function clearOf(lens: Part, face: Float32Array): number {
+  let out = 0;
+  for (let i = 0; i < face.length; i += 3) {
+    const x = face[i], y = face[i + 1], z = face[i + 2];
+    if (z > -0.10 || (Math.abs(x) < 0.020 && y < 1.670)) continue;
+    let best = 0.006 ** 2, at = 0;
+    for (let j = 0; j < lens.position.length; j += 3) { const d = (lens.position[j] - x) ** 2 + (lens.position[j + 1] - y) ** 2; if (d < best) { best = d; at = lens.position[j + 2]; } }
+    if (at) out = Math.max(out, at - z + 0.0025);
+  }
+  return Math.min(0.014, out);
 }
 
 /** Metal studs under each boot; they only show when a foot comes off the ground. */

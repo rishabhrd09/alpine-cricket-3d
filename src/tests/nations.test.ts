@@ -1,6 +1,7 @@
 // The five Test elevens, the fields they set and the plans they bowl to: rosters that hold together, and men who stand where men can stand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CAST, identify } from '../characters/figure-people.ts';
 import { readProfile } from '../core/profile.ts';
 import { FIELDS, checkField, fieldById, fieldsFor, spotOf, underHelmet } from '../gameplay/fields.ts';
 import { DISCLAIMER, NATIONS } from '../gameplay/nations.ts';
@@ -84,4 +85,20 @@ test('stars and sides survive a saved profile, and rubbish in it does not', () =
   const p = readProfile(JSON.stringify({ challenge: { us: 'aus', them: 'ind', stars: { 'last-wicket': 2, x: 99, y: 'three', z: -4 } } })).challenge;
   assert.deepEqual(p, { us: 'aus', them: 'ind', stars: { 'last-wicket': 2, x: 3, y: 0, z: 0 } });
   for (const bad of [null, '{', '{"challenge":7}', '{"challenge":{"us":5,"stars":[]}}']) { const c = readProfile(bad).challenge; assert.equal(c.us, 'ind'); assert.equal(c.them, 'aus'); assert.deepEqual(c.stars, {}); }
+});
+
+test('every Indian player has a face of his own that suits him, and a warm medium skin, neither dark nor pale', () => {
+  const faces = new Set<string>(), south = [...NATIONS, ...TEAMS].flatMap((t) => t.players).filter((p) => p.look.person);
+  for (const p of NATIONS[0].players) assert.ok(p.look.person, `${p.name} takes whatever face the seed gives`);
+  for (const p of south) {
+    const who = identify({ seed: p.look.seed, person: p.look.person, skin: p.look.skin, hair: p.look.hair, hairColor: p.look.hairColor } as Parameters<typeof identify>[0]);
+    assert.ok(who.main.named && who.main.id === p.look.person!.slice(0, 3), `${p.name} got ${who.main.id}`);
+    if (p.look.person!.includes('+')) assert.ok(who.other?.named && who.share > 0.2 && who.share < 0.5, `${p.name}: ${p.look.person}`);
+    assert.ok(p.look.skin >= 1.7 && p.look.skin <= 2.7, `${p.name}: skin ${p.look.skin}`);
+    faces.add(p.look.person!);
+  }
+  assert.equal(new Set(NATIONS[0].players.map((p) => p.look.person)).size, 11, 'two of them look the same');
+  // nobody else is given one of these faces by chance
+  for (let seed = 0; seed < 400; seed++) for (const skin of [0, 1, 2, 3, 4, 5]) assert.ok(!identify({ seed, skin } as Parameters<typeof identify>[0]).main.named);
+  assert.equal(CAST.filter((c) => c.named).length, 5); assert.ok(faces.size > 15);
 });
