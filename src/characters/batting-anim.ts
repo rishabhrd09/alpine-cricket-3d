@@ -869,6 +869,9 @@ export class BatterBody {
     } else if (legs === 'knee' && full && sw.C[2] < 0.7) {
       // over the bent front knee, the back one down to the turf and the toe turned under
       const drop = clamp(b.z - 0.62 * k, 0, 0.16) * q; S.z = b.z - drop; S.lean = lerp(b.lean, end?.lean ?? 0.3, 0.6 * q); r.to(rx - 0.03, ry + 0.02, r.h1 + 0.1, 1.05, t + 0.01, t + 0.3, -0.7, 0); over = 0.6;
+    } else if (legs === 'knee' && low && sp.feet === 'lunge') {
+      // already down there with the ball: the back knee goes on to the turf under him and he stays on it, chest up, the front shin upright
+      S.z = Math.max(0.5 * k, b.z - 0.28 * k * q); S.x = b.x - 0.12 * k; S.lean = lerp(b.lean, end?.lean ?? 0.3, 0.7 * q); r.to(rx - 0.06 * k, ry, r.h1 + 0.1, 1.2, t + 0.01, t + 0.26, -0.8, 0);
     } else if (legs === 'toes') { r.to(rx, ry, r.h1 + 0.25, 0.7, t, t + 0.2, 0, 0.1); f.to(fx + 0.02, fy, f.h1 + 0.2, 0.45, t, t + 0.22, 0, 0.2); }
     else if (legs === 'through' && full) { rx = fx + 0.2; ry = fy + 0.26; r.to(rx, ry, -0.7, 0, t + 0.1, t + 0.52); over = 0.35; }
     else if (legs === 'cross' && full) { rx += 0.06; ry += 0.02; S.z += 0.05 * k; r.to(rx, ry, r.h1 + 0.5, 0.55, t + 0.02, t + 0.36, 0, 0.3); }

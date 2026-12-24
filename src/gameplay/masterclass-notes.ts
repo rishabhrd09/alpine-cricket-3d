@@ -46,7 +46,7 @@ export const NOTES: Record<string, readonly StrokeNote[]> = {
     { stroke: 'coverdrive', power: 0.9, look: 'Hands low and in front, the weight pouring forward onto a bent front knee.' },
   ],
   sangakkara: [
-    { stroke: 'coverdrive', power: 0.9, end: 'crane', look: 'The back knee bends, the front leg takes all the weight, and the bat is held high over the shoulder.' },
+    { stroke: 'coverdrive', power: 0.9, end: 'crane', label: 'Cover drive on one knee', look: 'Down on the back knee, the front leg takes all the weight, and the bat is held high over the shoulder.' },
     { stroke: 'sweep', look: 'Front pad beside the line, head over it, and the wrists keep it on the ground.' },
     { stroke: 'cut', power: 0.85, look: 'Late and close to the body, the blade coming down on top of the ball.' },
     { stroke: 'flick', power: 0.75, look: 'Weight still going forward as the bottom hand turns it off the pads.' },
