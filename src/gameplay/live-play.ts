@@ -10,9 +10,10 @@ import type { BallState, SurfaceEnv } from '../physics/cricket-ball.ts';
 import { BallTrack } from '../physics/cricket-bowling.ts';
 import type { Wicket } from '../physics/wicket.ts';
 import { ROPE } from './fields.ts';
-import { catchChance, planField, returnTime, solveThrow, stopChance, throwError, throwSpeed } from './ai-fielding.ts';
+import { catchChance, planField, reactionOf, returnTime, solveThrow, stopChance, throwError, throwSpeed } from './ai-fielding.ts';
 import type { Cut, FieldPlan } from './ai-fielding.ts';
 import type { MatchEvent } from './events.ts';
+import { hash } from '../characters/motion-body.ts';
 import type { Person } from './people.ts';
 import { CREASE, Runner, STUMPS, runCaution, runMargin } from './running.ts';
 import type { End, Threat } from './running.ts';
@@ -67,15 +68,19 @@ export class LivePlay {
   private nerve: number;
   private over = false;
   private missed: Person | null = null;
+  /** how hard the last stop was, 0..1 */ private stopped = 0;
   private planned = 0;
+  /** where the man going for the ball wants to be when it comes, and how: waiting for it, or picking it up as he runs */ private spot: { by: Person; cut: Cut; x: number; y: number; set: boolean; away: number } | null = null;
 
   constructor(h: PlayHost, striker: Person, nonStriker: Person, o: { control: Controls; auto: boolean; tempo: number; judgement: number; lane: number }) {
     this.h = h; this.control = o.control; this.auto = o.auto; this.tempo = o.tempo; this.judgement = o.judgement;
     this.a = new Runner(striker, 0, -o.lane); this.b = new Runner(nonStriker, 1, o.lane);
+    for (const p of h.men) this.homes.set(p, [p.x, p.y]);
     this.callAt = Infinity; this.nerve = gauss(h.rng) * lerp(0.3, 0.08, o.judgement);
   }
 
   private get clock(): number { return this.h.clock; }
+  /** where everyone was when the ball was let go */ private readonly homes = new Map<Person, [number, number]>();
   get running(): boolean { return this.a.running || this.b.running; }
 
   /** The ball has changed direction: hit, deflected, dropped, or simply gone past everyone. Work it all out again. */
@@ -104,17 +109,17 @@ export class LivePlay {
       if (!p || (p.role === 'keeper' && p.act === 'take' && p.t < 0.3)) continue;
       const [x, y] = this.stand(e, bx, by), far = p.distance(x, y);
       if (p.act !== 'crouch' && p.act !== 'ready' && p.act !== 'idle' && p.act !== 'move' && p.busy) continue;
-      p.strafe = false; if (p.act === 'crouch' || p.act === 'ready') p.do('move', 0.25);
+      p.strafe = false; this.wake(p, 0.12);
       p.go(x, y, far > 6 ? p.top * 0.9 : 4); p.watch(bx, by, 0.8);
     }
     for (const p of h.men) {
       p.watch(bx, by, 0.9);
       if (p === main || p === this.covers[0] || p === this.covers[1]) continue;
-      if (p.act === 'ready' || p.act === 'crouch') p.do('move', 0.3);
-      p.strafe = false;
+      p.strafe = false; this.wake(p, 0.25);
       if (p === plan.backup) { const k = 9 / Math.max(1, Math.hypot(bx, by)); p.go(bx * (1 + k), by * (1 + k), p.top * 0.85); }
       else { const d = p.distance(bx, by), u = d > 1 ? Math.min(6, d * 0.14) / d : 0; p.go(p.x + (bx - p.x) * u, p.y + (by - p.y) * u, 3); }
     }
+    this.spot = null;
     if (plan.catcher && plan.catchAt) this.approach(plan.catcher, plan.catchAt);
     else if (plan.chaser && plan.chaseAt) this.approach(plan.chaser, plan.chaseAt);
     else if (plan.chaser) { const r = Math.max(0, tr.n - 1); let i = 0; while (i < r && ROPE.k(tr.x[i], tr.y[i]) < 0.985) i++; 
@@ -122,6 +127,8 @@ export class LivePlay {
       if (plan.chaser.act !== 'catch' || plan.chaser.t > 0.45) plan.chaser.do('move', 0.2);
       plan.chaser.go(tr.x[i], tr.y[i], plan.chaser.top, true); }
   }
+  /** No two men see it at the same moment: somebody waiting for the ball starts when he has read it. */
+  private wake(p: Person, least: number): void { if (p.act === 'ready' || p.act === 'crouch' || p.act === 'idle') p.wait = Math.max(p.wait, least + 0.3 * hash(p.seed * 91 + this.planned)); }
   private spare(e: End, not: Person): Person | null {
     let best: Person | null = null, d = 26;
     for (const p of this.h.men) { if (p === not || p === this.h.keeper || p === this.h.bowler) continue; const q = p.distance(STUMPS[e], 0); if (q < d) { d = q; best = p; } }
@@ -133,28 +140,56 @@ export class LivePlay {
     return [STUMPS[e] + (dx / l) * 0.62, (dy / l) * 0.62];
   }
 
-  /** Runs to meet the ball so that it comes into the hands. */
+  /** Works out where to be when the ball comes, so that it is met by the hands: in line and waiting if there is time, otherwise beside the front foot at a run. */
   private approach(p: Person, c: Cut): void {
-    const tr = this.track, clock = this.clock, gap = Math.hypot(c.x - p.x, c.y - p.y);
+    const tr = this.track, dx = c.x - p.x, dy = c.y - p.y, gap = Math.hypot(dx, dy), time = c.t - this.clock, v = tr.velocityAt(c.t, _v), l = Math.hypot(v[0], v[1]);
+    // the plan has allowed for the time it takes to see where the ball is going; some of that is kept to arrive in good order
+    const still = p.act === 'ready' || p.act === 'crouch' || p.act === 'idle', quick = clamp(Math.hypot(p.x - tr.x[0], p.y - tr.y[0]) / 22, 0.3, 1);
+    if (still) p.wait = Math.max(p.wait, Math.min(reactionOf(p, 1) * lerp(0.55, 0.35, clamp(gap / 14, 0, 1)) * quick, time * 0.25));
     p.strafe = p.role === 'keeper' && gap < 2.2;
-    if (p.act !== 'move' && !p.busy) p.do('move', 0.22);
     p.aim(c.x, c.y, c.z); p.watch(c.x, c.y, Math.max(0.6, c.z));
-    if (c.dive) { const l = gap || 1; p.go(c.x - ((c.x - p.x) / l) * 1.15, c.y - ((c.y - p.y) / l) * 1.15, p.top, true); return; }
-    // stand on the ball's line, just beyond it
-    const v = tr.velocityAt(c.t, _v), l = Math.hypot(v[0], v[1]);
-    let x = c.x, y = c.y;
-    if (l > 2) { const off = Math.min(0.42, gap); x += (v[0] / l) * off; y += (v[1] / l) * off; } else if (gap > 0.4) { x -= ((c.x - p.x) / gap) * 0.36; y -= ((c.y - p.y) / gap) * 0.36; }
+    const ux = gap > 0.01 ? dx / gap : Math.cos(p.hd), uy = gap > 0.01 ? dy / gap : Math.sin(p.hd), catching = c.z > 0.55, set = l > 2 && (gap - 0.4) / Math.max(0.15, time - 0.55) < (catching ? 4 : 2.8);
+    let x: number, y: number;
+    if (c.dive) { x = c.x - ux * 0.95; y = c.y - uy * 0.95; }
+    else if (set) { const off = catching ? 0.42 : 0.4; x = c.x + (v[0] / l) * off; y = c.y + (v[1] / l) * off; }
+    else { const s = catching ? 0 : p.side * 0.13; x = c.x - ux * 0.42 - uy * s; y = c.y - uy * 0.42 + ux * s; }
     if (ROPE.k(x, y) > 0.985) { x = c.x; y = c.y; }
-    const time = c.t - clock, brisk = clamp(gap / Math.max(0.2, time - 0.35), 2.2, p.top);
-    p.go(x, y, c.margin > 0.7 ? Math.min(p.top, brisk * 1.35) : p.top, c.margin < 0.12);
+    this.spot = { by: p, cut: c, x, y, set: set && !c.dive, away: l * Math.max(0, (v[0] * ux + v[1] * uy) / (l || 1)) };
+    this.steer();
   }
+  /** Every frame: as fast as it takes to be there with the ball, no faster, and slowing down on the way in. */
+  private steer(): void {
+    const s = this.spot;
+    if (!s) return;
+    const { by: p, cut: c } = s;
+    if (p.busy || p.wait > 0) return;
+    if (p.act !== 'move' && p.act !== 'gather' && p.act !== 'catch' && p.act !== 'take') p.do('move', 0.2);
+    const dx = s.x - p.x, dy = s.y - p.y, d = Math.hypot(dx, dy), left = c.t - this.clock;
+    if (s.set) { const T = Math.max(0.05, left - 0.42); p.go(s.x, s.y, clamp(arrive(d, T, 0, 4.2), Math.min(1.6, d * 4), p.top)); return; }
+    if (left <= 0.02) return;
+    // (somebody who goes to ground slides the last of it)
+    const down = c.dive || this.goesDown(p, c), slow = down ? 5.5 : 4.4, end = c.dive ? 4 : down ? 4.6 : clamp(s.away + 1.2, 2.8, 5), 
+      // once he is nearly there it is the way still ahead of him that counts
+      ahead = d > 0.9 ? d : Math.max(0, dx * Math.cos(p.dir) + dy * Math.sin(p.dir)), pace = clamp(arrive(ahead, left, end, slow), 0.4, p.top * 1.04), k = d > 0.9 ? 2.6 / d : 0;
+    if (k > 0 || !p.through) p.go(s.x + dx * k, s.y + dy * k, pace, true); else p.pace = pace;
+  }
+  private goesDown(p: Person, c: Cut): boolean { return p.role !== 'keeper' && c.z <= 0.55 && c.speed > 7 && c.margin < 0.25; }
 
   /** Hands and feet for the last fraction of a second before the ball arrives. */
   private ready(p: Person, c: Cut, catching: boolean): void {
     const left = c.t - this.clock;
-    if (c.dive) { if (left < 0.27 && !p.busy) { p.do('dive', 0.1); const l = Math.hypot(c.x - p.x, c.y - p.y) || 1; p.hd = p.dir = Math.atan2(c.y - p.y, c.x - p.x); p.v = clamp((l - 0.92) / 0.27, 2, 7.5); p.aim(c.x, c.y, c.z); } return; }
-    const keeper = p.role === 'keeper', act = keeper ? 'take' : catching || c.z > 0.55 ? 'catch' : c.speed > 7 && c.margin < 0.25 && p.v > 4 ? 'slide' : 'gather', lead = act === 'gather' ? 0.22 : act === 'slide' ? 0.3 : 0.24;
-    if (left < lead && p.act !== act) { p.do(act, 0.2); if (act === 'take' || act === 'catch') p.t = -left; p.aim(c.x, c.y, c.z); p.strafe = keeper; }
+    if (c.dive) {
+      if (left < 0.27 && !p.busy) {
+        const l = Math.hypot(c.x - p.x, c.y - p.y) || 1, v = clamp((l - 0.92) / 0.27, 2, 7.5);
+        // no time to go down for one that is on him at once: he sticks out a hand
+        if (left < 0.2 && l < 1.2) { if (p.act !== 'catch' && p.act !== 'gather') { const up = c.z > 0.4; p.do(up ? 'catch' : 'gather', 0.1); p.t = up ? -left : 0.22 - left; p.aim(c.x, c.y, c.z); } return; }
+        p.do('dive', 0.1); p.hd = p.dir = Math.atan2(c.y - p.y, c.x - p.x); p.v = clamp(v, p.v - 1.5, p.v + 3); p.aim(c.x, c.y, c.z);
+      }
+      return;
+    }
+    const keeper = p.role === 'keeper', act = keeper ? 'take' : catching || c.z > 0.55 ? 'catch' : this.goesDown(p, c) && (p.act === 'slide' || p.v > 3.6) ? 'slide' : 'gather', early = act === 'gather' && this.spot?.by === p && this.spot.set && p.distance(this.spot.x, this.spot.y) < 0.35;
+    const lead = act === 'gather' ? (early ? 0.8 : p.v > 1.3 ? 0.56 : 0.22) : act === 'slide' ? 0.3 : 0.24;
+    if (left < lead && p.act !== act) { p.do(act, early ? 0.3 : 0.2); if (act === 'take' || act === 'catch') p.t = -left; else if (act === 'gather') p.t = Math.min(0, 0.22 - left); p.aim(c.x, c.y, c.z); p.strafe = keeper; }
   }
 
   /** The ball reaches a pair of hands. */
@@ -167,6 +202,7 @@ export class LivePlay {
       this.spill(p, 0.28, 1.1);
       return;
     }
+    this.stopped = clamp((c.speed - 14) / 14, 0, 1);
     if (h.rng() < stopChance(p, c)) { this.hold(p); if (p.role === 'keeper' && sp > 9) h.emit({ type: 'take', who: p, speed: sp }); else h.emit({ type: 'stop', who: p, dive: c.dive }); return; }
     h.emit({ type: 'misfield', who: p });
     this.spill(p, 0.42, 0.75);
@@ -185,6 +221,9 @@ export class LivePlay {
     p.stop();
     if (p.act === 'move' && !p.busy) p.do(s.z < 0.5 ? 'gather' : 'catch', 0.12);
     this.judged = -1;
+    // he looks up from it to the wickets, and the rest look at him
+    p.watch(STUMPS[p.distance(0, 0) < p.distance(STUMPS[1], 0) ? 0 : 1], 0, 1.2);
+    for (const m of this.h.men) if (m !== p && !m.busy) m.watch(p.x, p.y, 1.2);
   }
 
   /** What to do with it now he has it. */
@@ -218,7 +257,6 @@ export class LivePlay {
     const t = this.throwing, h = this.h;
     if (!t) return;
     const p = t.by, e = t.to, d = p.distance(STUMPS[e], 0), from = _p, s = h.ball;
-    p.hd = Math.atan2(-p.y, STUMPS[e] - p.x);
     p.solve(h.now); p.hand(from);
     let q: Vec3;
     const taker = this.covers[e] && this.covers[e] !== p ? this.covers[e] : null;
@@ -234,7 +272,11 @@ export class LivePlay {
     this.holder = null; this.throwing = null;
     this.track.trace(s, h.env, -240, 6);
     this.flight = { to: e, taker, take: taker ? this.meet(taker, s.t) : null };
-    if (this.flight.take && taker) { const k = this.flight.take, back = 0.35, l = Math.hypot(vx, vy) || 1; taker.strafe = true; taker.go(k.x + (vx / l) * back, k.y + (vy / l) * back, 4.5); taker.watch(from[0], from[1], 1); }
+    if (this.flight.take && taker) {
+      // a little beyond the place where they meet, and as fast as it takes to be there: he turns to the ball for the last steps only
+      const k = this.flight.take, back = 0.35, l = Math.hypot(vx, vy) || 1, x = k.x + (vx / l) * back, y = k.y + (vy / l) * back, far = taker.distance(x, y);
+      taker.strafe = far < 2; taker.go(x, y, clamp((far / Math.max(0.15, k.t - s.t - 0.25)) * 1.15, Math.min(4.5, taker.top), taker.top * 1.04)); taker.watch(from[0], from[1], 1);
+    }
     // the man backing up starts now
     let far: Person | null = null, bd = Infinity;
     for (const m of h.men) { if (m === taker || m === p || m === this.covers[1 - e]) continue; const lx = STUMPS[e] + (vx / (Math.hypot(vx, vy) || 1)) * 12, ly = (vy / (Math.hypot(vx, vy) || 1)) * 12, q2 = m.distance(lx, ly); if (q2 < bd) { bd = q2; far = m; } }
@@ -245,7 +287,7 @@ export class LivePlay {
     const tr = this.track;
     let best: Cut | null = null, bd = Infinity;
     for (let i = 1; i < tr.n; i++) {
-      const d = Math.hypot(tr.x[i] - p.gx, tr.y[i] - p.gy), z = tr.z[i], w = d + Math.max(0, z - 1.9) * 2;
+      const d = Math.hypot(tr.x[i] - p.gx, tr.y[i] - p.gy), z = tr.z[i], late = p.distance(tr.x[i], tr.y[i]) - 0.75 - Math.max(p.v * 0.9, 3.4) * (tr.t[i] - t0) - 0.5 * p.acc * Math.min(0.5, tr.t[i] - t0) ** 2, w = d + Math.max(0, z - 1.9) * 2 + Math.max(0, late) * 3;
       if (w < bd) { bd = w; best = { t: tr.t[i], x: tr.x[i], y: tr.y[i], z, speed: 20, need: Math.max(0, d - 0.7), margin: 0, dive: false }; }
       if (d > bd + 6) break;
     }
@@ -372,9 +414,45 @@ export class LivePlay {
     }
   }
 
+  /** The ball is dead, `t` seconds ago: a clap for a good stop, and everyone wanders or jogs back to where he was, in his own time. */
+  settle(t: number, dt: number): void {
+    const { h, holder } = this, wicket = this.caught !== null || this.runOut !== null;
+    this.apart(dt);
+    if (wicket || t > 6) return;
+    for (const p of h.men) {
+      const at = this.homes.get(p), own = 0.35 + 1.3 * hash(p.seed * 37 + this.heldAt);
+      if (!at || t < own || t - dt >= own) continue;
+      if (p === holder || p.busy || (p.act !== 'idle' && p.act !== 'move' && p.act !== 'ready' && p.act !== 'crouch' && p.act !== 'take')) continue;
+      const d = p.distance(at[0], at[1]), good = holder && holder !== p && (holder.act === 'dive' || this.stopped > 0.55) && p.distance(holder.x, holder.y) < 24 && hash(p.seed * 71 + this.heldAt) > 0.4;
+      p.strafe = false;
+      if (good) p.do('clap', 0.35); else if (d > 1.2) p.do('move', 0.35); else if (p.act !== 'idle') p.do('idle', 0.45);
+      if (d > 1.2) p.go(at[0], at[1], d > 9 ? 2.9 + 0.5 * p.seed : 1.35 + 0.3 * p.seed); else p.stop();
+    }
+  }
+  /** Nobody walks through anybody: two who come too close give way, each a little. */
+  private apart(dt: number): void {
+    const all = [...this.h.men, this.a.person, this.b.person];
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const p = all[i], q = all[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+      if (d > 0.8 || d < 1e-3 || p.led || q.led) continue;
+      const give = (k: Person): number => (k.busy || k === this.spot?.by || k === this.flight?.taker || k === this.holder ? 0 : 1), a = give(p), b = give(q), w = a + b;
+      if (!w) continue;
+      const s = Math.min(1.1 * dt, (0.8 - d) * 5 * dt) / w, nx = dx / d, ny = dy / d;
+      // (somebody who has got where he was going stays where that leaves him)
+      const shift = (k: Person, x: number, y: number): void => { if (k.there) { k.gx += x; k.gy += y; } k.x += x; k.y += y; };
+      shift(p, -nx * s * a, -ny * s * a); shift(q, nx * s * b, ny * s * b);
+    }
+  }
+
   /** Every frame. */
   step(dt: number): void {
     const c = this.clock, h = this.h;
+    this.apart(dt);
+    for (const r of [this.a, this.b]) if (r.running) {
+      // a glance at the ball every so often, and otherwise where he is going
+      const p = r.person, s = h.ball;
+      if (hash(Math.floor(c * 0.9 + p.seed * 3) + p.seed * 17) > 0.45) p.watch(s.x, s.y, 1); else p.watch(CREASE[r.to] + (r.to ? 6 : -6), r.lane, 1.3);
+    }
     if (this.dead) { this.a.step(dt, false); this.b.step(dt, false); return; }
     this.judge();
     const tight = this.running && this.threat().at[this.a.to] - c < 1.4;
@@ -383,9 +461,10 @@ export class LivePlay {
     const now = Math.min(this.a.legs, this.b.legs);
     if (now > legs && !this.boundary) { this.runs = now; h.emit({ type: 'run', total: now }); }
     const plan = this.plan;
+    if (plan) { this.steer(); for (const p of h.men) if (p.wait <= 0 && (p.act === 'ready' || p.act === 'crouch') && !p.there) p.do('move', 0.2); }
     if (plan?.catcher && plan.catchAt) this.ready(plan.catcher, plan.catchAt, true);
     else if (plan?.chaser && plan.chaseAt) this.ready(plan.chaser, plan.chaseAt, false);
-    if (this.flight?.take && this.flight.taker) this.ready(this.flight.taker, this.flight.take, true);
+    if (this.flight?.take && this.flight.taker) { const p = this.flight.taker; if (!p.strafe && p.distance(p.gx, p.gy) < 1.8) p.strafe = true; this.ready(p, this.flight.take, true); }
     if (this.breaking && c >= this.breaking.at) { const b = this.breaking; this.breaking = null; if (this.holder === b.by && this.running) this.smash(b.end, b.by); }
     if (this.holder) {
       if (this.throwing) { if (c >= this.throwing.at + (this.throwing.flick ? FLICK : WIND)) this.release(); }
@@ -413,6 +492,15 @@ export class LivePlay {
 }
 
 const _v: Vec3 = [0, 0, 0], _p: Vec3 = [0, 0, 0];
+
+/** The speed to run at so as to cover `d` in `t` seconds and be down to `end` by then, braking at `a`. */
+function arrive(d: number, t: number, end: number, a: number): number {
+  const more = d - end * t;
+  if (more <= 0) return d / Math.max(0.05, t);
+  const q = t * t - (2 * more) / a;
+  // too far to have any speed to lose at the end
+  return q <= 0 ? d / t : end + a * (t - Math.sqrt(q));
+}
 
 /** Height a ball thrown or lobbed from a to b reaches at a share u of its flight, for tosses between players. */
 export function lob(a: Vec3, b: Vec3, u: number, time: number, out: Vec3): Vec3 {
