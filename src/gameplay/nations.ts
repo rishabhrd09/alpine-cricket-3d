@@ -1,4 +1,4 @@
-// Five Test elevens for the Test challenge. The names are of real cricketers and describe a way of playing: hands, arm,
+// Five Test elevens and one of all-time greats. The names are of real cricketers and describe a way of playing: hands, arm,
 // speeds and skills are set from Test records and reputation on the scale of teams.ts, as judged by the makers of this game.
 // Faces are the game's own, colours are national ones, and nobody wears a board's crest. An unofficial simulation.
 //
@@ -15,7 +15,7 @@ type Row = [name: string, signature: string, number: number, bat: number, power:
 
 /** What the spinners have up their sleeve; everybody who bowls seam has the whole of the book. */
 const OFFSPIN: readonly DeliveryKind[] = ['offbreak', 'armball', 'topspinner', 'slider'];
-const SPIN: Record<string, readonly DeliveryKind[]> = { ashwin: ['offbreak', 'armball', 'carrom', 'topspinner', 'slider'], labuschagne: ['legbreak', 'googly', 'topspinner'], smith: ['legbreak', 'googly', 'topspinner'] };
+const SPIN: Record<string, readonly DeliveryKind[]> = { ashwin: ['offbreak', 'armball', 'carrom', 'topspinner', 'slider'], labuschagne: ['legbreak', 'googly', 'topspinner'], smith: ['legbreak', 'googly', 'topspinner'], tendulkar: ['legbreak', 'googly', 'topspinner'], muralitharan: ['offbreak', 'doosra', 'topspinner', 'armball'] };
 
 /** bowl: "pace|finger|wrist speed r|l accuracy movement stamina"; look: "skin build beard hair colour face", the face only where it matters (figure-people.ts) */
 function eleven(rows: readonly Row[]): Player[] {
@@ -119,6 +119,24 @@ export const NATIONS: readonly Team[] = [
       ['Matt Henry', 'henry', 21, 0.48, 0.74, 0.76, 0.76, 'pace 137 r .92 .88 .84', 1.9, '0 .56 .3 crop #6e4a2e', 'Close to the stumps, seam upright, just enough away movement.'],
       ['Kyle Jamieson', 'jamieson', 12, 0.5, 0.66, 0.56, 0.72, 'pace 135 r .89 .88 .68', 2.03, '0 .62 .3 side #7a5a3a', 'Very tall and full: swing, and bounce where there should be none.'],
       ['Will O’Rourke', 'orourke', 2, 0.12, 0.34, 0.4, 0.62, 'pace 143 r .84 .78 .74', 1.95, '0 .5 .15 textured #8a6540', 'Tall and quick: hits the pitch hard and makes it rear.'],
+    ]),
+  },
+  // no country at all: eleven from different times and places, in green, cream and gold of their own
+  {
+    id: 'grt', name: 'All-Time Greats', short: 'GRT', nation: true, captain: { id: 3, bold: 0.68 },
+    colours: { shirt: '#14402f', trim: '#eadcb4', trousers: '#113727', cap: '#0f3325', helmet: '#0e3023', pads: '#f3eddc', gloves: '#f1ebd9', accent: '#cfa84c' },
+    players: eleven([
+      ['Virender Sehwag', 'sehwag', 44, 0.91, 0.88, 0.9, 0.72, 'finger 84 r .68 .66 .75', 1.7, '2.4 .64 .3 crop #14100e m14+m11*0.4', 'Still feet, still head and a free swing: anything with width goes, first ball or last.'],
+      ['Sachin Tendulkar', 'tendulkar', 10, 0.98, 0.74, 0.58, 0.82, 'wrist 82 r .62 .82 .7', 1.65, '2.4 .52 .1 waves #110d0c m15+m12*0.25', 'Perfect balance and a heavy bat: the straight drive that needs no follow-through.'],
+      ['Rahul Dravid', 'dravid', 19, 0.95, 0.58, 0.32, 0.92, null, 1.8, '2.3 .46 .16 parted #120e0d m13+m15*0.35', 'High elbow, soft hands, all the patience there is; late and wristy off the pads.'],
+      ['Ricky Ponting', 'ponting', 14, 0.94, 0.8, 0.64, 0.97, null, 1.75, '1 .52 .22 side #6b4a30', 'A big stride forward, then rocks back and pulls the short ball in front of square.'],
+      ['Kumar Sangakkara*+', 'sangakkara', 11, 0.95, 0.74, 0.54, 0.9, null, 1.79, '2.6 .48 .18 parted #110d0c m11+m13*0.4', 'The cover drive on one knee, wrists through the leg side, and never in a hurry.'],
+      ['Yuvraj Singh*', 'yuvraj', 12, 0.84, 0.95, 0.72, 0.92, 'finger 82 l .76 .66 .8', 1.85, '2.2 .5 .42 quiff #14100e m11+m12*0.4', 'A high, loose backlift and a full swing: picks length up over mid-wicket.'],
+      ['Glenn Maxwell', 'maxwell', 32, 0.79, 0.95, 0.9, 0.96, 'finger 86 r .76 .62 .85', 1.8, '1 .64 .45 textured #6b4a30', 'Reverse sweeps, scoops and switches: no field covers all of it.'],
+      ['Kieron Pollard', 'pollard', 55, 0.75, 1, 0.86, 0.94, 'pace 127 r .74 .64 .6', 1.96, '4.2 .86 .4 buzz #0f0c0b', 'A wide, still base and a huge arc through the line; cutters into the pitch.'],
+      ['Wasim Akram*', 'akram', 3, 0.5, 0.78, 0.7, 0.72, 'pace 144 l .93 .98 .86', 1.91, '2.1 .54 .14 waves #120e0d m15+m13*0.45', 'A short brisk run and a whip of the left arm: swings the new ball, then the old one more.'],
+      ['Glenn McGrath', 'mcgrath', 70, 0.09, 0.3, 0.32, 0.68, 'pace 134 r .99 .86 .95', 1.95, '0 .5 .06 side #a5793f', 'Upright, high arm, off stump: the same ball until somebody makes a mistake.'],
+      ['Muttiah Muralitharan', 'muralitharan', 8, 0.18, 0.5, 0.82, 0.76, 'finger 85 r .95 1 .98', 1.7, '2.7 .5 .16 crop #100c0b m14+m12*0.3', 'Open chest and a wrist like rubber: big off breaks, and one that goes the other way.'],
     ]),
   },
 ];

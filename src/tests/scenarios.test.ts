@@ -16,7 +16,7 @@ import type { BallOutcome, Innings, Match } from '../physics/cricket-rules.ts';
 
 const of = (id: string): Scenario => { const s = scenarioById(id); assert.ok(s, id); return s; };
 const moments = SCENARIOS.filter((s) => s.goal.kind !== 'match');
-const pairOf = (s: Scenario, k = 0): [string, string] => (s.theme ? [...s.theme] : [NATIONS[k % 5].id, NATIONS[(k + 1 + (k % 4)) % 5].id]);
+const pairOf = (s: Scenario, k = 0): [string, string] => (s.theme ? [...s.theme] : [NATIONS[k % NATIONS.length].id, NATIONS[(k + 1 + (k % (NATIONS.length - 1))) % NATIONS.length].id]);
 function begin(s: Scenario, k = 0): { m: Match; c: Challenge } {
   const p = pairOf(s, k), sides = [teamById(p[0]), teamById(p[1])] as const, m = createMatch('test', { teams: [sides[0].name, sides[1].name] });
   return { m, c: new Challenge(m, s, sides, 100 + k) };

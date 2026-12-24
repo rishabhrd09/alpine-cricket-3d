@@ -17,7 +17,8 @@ import type { FormatId } from '../physics/cricket-rules.ts';
 import { DEFAULT_SETTINGS } from './match-controller.ts';
 import type { AssistLevel, MatchSettings } from './match-controller.ts';
 import { DISCLAIMER, NATIONS } from './nations.ts';
-import { TEAMS, teamById } from './teams.ts';
+import { EVERYBODY, teamById } from './teams.ts';
+import type { Team } from './teams.ts';
 import { ChallengeMenu } from './challenge-menu.ts';
 
 export type Screen = 'home' | 'setup' | 'challenge' | 'elevens' | 'settings' | 'controls' | 'career' | 'pause' | 'simulate';
@@ -25,7 +26,7 @@ export type Screen = 'home' | 'setup' | 'challenge' | 'elevens' | 'settings' | '
 export type Part = 'both' | 'bat' | 'bowl' | 'two' | 'watch';
 export interface Plan { settings: Partial<MatchSettings>; part: Part }
 export interface MenuActions {
-  start(p: Plan): void; roam(): void; film(): void; resume(): void; quit(): void; scorecard(): void; webcam(): void; simulate(balls: number | 'innings' | 'wicket'): void; declare(): void; again(): void; carryOn(): void; restart(): void;
+  start(p: Plan): void; roam(): void; film(): void; masterclass(): void; resume(): void; quit(): void; scorecard(): void; webcam(): void; simulate(balls: number | 'innings' | 'wicket'): void; declare(): void; again(): void; carryOn(): void; restart(): void;
   changed(s: Settings): void; fullscreen(): void; time(t: TimeOfDay, sky: Sky): void; sound(kind: 'move' | 'select' | 'back' | 'confirm'): void;
 }
 
@@ -43,6 +44,7 @@ const CONTROLS: readonly (readonly [string, readonly (readonly [string, string])
   ['Running', [['W or Space', 'Run'], ['S', 'Wait, or go back'], ['E', 'Dive for the line']]],
   ['Bowling', [['W A S D or mouse', 'Move the target'], ['1 to 9, 0 and -', 'Choose the delivery'], ['Q E', 'Tilt the seam'], ['Z X or wheel', 'Effort'], ['Tab', 'Over or round the wicket'], ['Space or click', 'Run in, gather, release'], ['F', 'Set the field']]],
   ['At any time', [['C', 'Webcam batting on or off'], ['1 to 7', 'Cameras; Shift and a number while bowling'], ['R', 'Ask for a review'], ['B', 'Scorecard and charts'], ['Enter', 'Skip what is on the screen'], ['H', 'Show or hide the hints'], ['V', 'Walk about'], ['M', 'Back to the match'], ['F11', 'Fullscreen'], ['Esc', 'Pause']]],
+  ['Masterclass', [['Left and right', 'Another batter'], ['Up and down', 'Another stroke'], ['1 to 4', 'Side on, front, behind, hands'], ['S', 'Full, half or quarter speed'], ['Space', 'Stop and go on'], [', and .', 'Wind the tape back and forward'], ['H', 'Show or hide the desk'], ['Esc', 'Menu']]],
   ['On foot', [['W A S D', 'Walk'], ['Shift', 'Jog'], ['Mouse', 'Look; click to hold the pointer'], ['E', 'Read what is in front of you'], ['T', 'Change the time of day'], ['M', 'Play a match']]],
   ['Gamepad', [['Left stick', 'Aim, or move the target'], ['A B X Y', 'Ground, loft, defend, run'], ['Right trigger', 'Full power; left trigger for soft hands'], ['Bumpers', 'Leave and advance; change the delivery'], ['Right stick', 'Seam and effort'], ['Back', 'Review'], ['Start', 'Pause']]],
 ];
@@ -65,9 +67,9 @@ export class Menus {
     this.profile = profile; this.act = act; this.quality = quality;
     const s = profile.setup;
     this.plan = { settings: { ...DEFAULT_SETTINGS, ...(s.format && PLAYABLE.includes(s.format) ? s : {}), assist: profile.settings.assist, difficulty: profile.settings.difficulty }, part: 'both' };
-    // whites go with the five nations, colours with the valley's sides, whatever an older version of the game wrote down
-    const book = profile.challenge, known = this.whites ? NATIONS : TEAMS;
-    if (!this.plan.settings.teams?.every((id) => known.some((t) => t.id === id))) this.plan.settings.teams = this.whites ? [book.us, book.them] : [...DEFAULT_SETTINGS.teams];
+    // whites are for the nations and the greats, colours for anybody, whatever an older version of the game wrote down
+    const book = profile.challenge;
+    if (!this.plan.settings.teams?.every((id) => this.sides.some((t) => t.id === id))) this.plan.settings.teams = this.whites ? [book.us, book.them] : [...DEFAULT_SETTINGS.teams];
     this.challenge = new ChallengeMenu({
       profile, head: (title, ...extra) => this.head(title, ...extra), choice: (options, value, pick) => this.choice(options, value, pick), opponents: () => this.opponents(this.plan.settings as MatchSettings),
       elevens: () => this.open('elevens'), redraw: () => this.redraw(), start: (p) => act.start(p), sound: act.sound,
@@ -122,6 +124,7 @@ export class Menus {
       this.go('Test challenge', () => this.open('challenge'), this.challenge.note()),
       this.go('Set up a match', () => this.open('setup'), 'White ball or red, five pitches, all weathers'),
       this.go('Nets', () => this.act.start({ part: 'bat', settings: { ...this.plan.settings, format: 'nets' } }), 'Bat for as long as you like'),
+      this.go('Masterclass', () => this.act.masterclass(), 'Watch how each batter plays each stroke'),
       this.go('Walk the valley', () => this.act.roam(), 'The ground, the village and the lake'),
       this.go('Webcam batting', () => this.act.webcam(), 'Stand up and play the shots yourself'),
       this.go('Watch the film', () => this.act.film(), 'A day at the ground, played live'),
@@ -136,13 +139,17 @@ export class Menus {
     const row = (on: boolean, label: string, note: string, change: Partial<MatchSettings>): HTMLElement => h('button', { type: 'button', class: on ? 'on' : undefined, onclick: () => set(change) }, h('b', {}, label), h('span', {}, note));
     return h('div', {}, h('h3', {}, 'Ball and dress'), this.choice<'white' | 'red'>([['white', 'White ball'], ['red', 'Red ball, whites']], this.whites ? 'red' : 'white', (v) => this.dress(v === 'red', set)), h('h3', {}, 'Format'),
       h('div.formats', { role: 'group' }, ...(this.whites ? IN_WHITES.map((w) => row(p.sitting === w.sitting, w.label, w.note, { format: 'test', sitting: w.sitting })) : PLAYABLE.filter((id) => id !== 'test').map((id) => row(p.format === id, FORMATS[id].label, FORMATS[id].note, { format: id })))),
-      this.whites ? h('p.small-print', {}, DISCLAIMER) : null);
+      h('p.small-print', {}, DISCLAIMER));
   }
-  /** Changing the ball changes who is playing: the five Test nations in whites, the valley's own sides in colours. */
+  /** Who can play: the nations and the greats with either ball, the valley's own sides in colours only. */
+  private get sides(): readonly Team[] { return this.whites ? NATIONS : EVERYBODY; }
+  /** the sides last chosen in colours */ private coloured: [string, string] = [...DEFAULT_SETTINGS.teams];
+  /** Changing the ball changes who is playing: those of the challenge in whites, those of the last match in colours. */
   private dress(red: boolean, set: (c: Partial<MatchSettings>) => void): void {
     if (red === this.whites) return;
     const c = this.profile.challenge;
-    set(red ? { format: 'test', teams: [c.us, c.them] } : { format: 't5', sitting: undefined, teams: [...DEFAULT_SETTINGS.teams] });
+    if (red) this.coloured = [...(this.plan.settings.teams ?? this.coloured)];
+    set(red ? { format: 'test', teams: [c.us, c.them] } : { format: 't5', sitting: undefined, teams: [...this.coloured] });
   }
   private opponents(p: MatchSettings): HTMLElement {
     return this.slider('Opponents', p.difficulty, (v) => { p.difficulty = this.profile.settings.difficulty = v; this.act.changed(this.profile.settings); }, (v) => (v < 0.25 ? 'Club side' : v < 0.6 ? 'First class' : v < 0.85 ? 'International' : 'World beaters'));
@@ -150,7 +157,7 @@ export class Menus {
   private setup(): HTMLElement {
     const p = this.plan.settings as MatchSettings, redraw = (): void => { const y = this.root.querySelector('.sheet')?.scrollTop ?? 0; this.root.replaceChildren(this.setup()); const n = this.root.querySelector('.sheet'); if (n) n.scrollTop = y; };
     const set = (change: Partial<MatchSettings>): void => { this.act.sound('select'); Object.assign(this.plan.settings, change); this.profile.setup = { ...this.profile.setup, ...change }; redraw(); };
-    const team = (side: 0 | 1): HTMLElement => h('div.team-list', { role: 'group', 'aria-label': side ? 'Opponents' : 'Your side' }, ...(this.whites ? NATIONS : TEAMS).map((t) => h('button', { type: 'button', class: p.teams[side] === t.id ? 'on' : undefined, style: { '--shirt': t.colours.shirt, '--trim': t.colours.accent }, onclick: () => { const q: [string, string] = [...p.teams]; if (q[1 - side] === t.id) q[1 - side] = q[side]; q[side] = t.id; set({ teams: q }); } }, h('i'), h('span', {}, t.name))));
+    const team = (side: 0 | 1): HTMLElement => h('div.team-list', { role: 'group', 'aria-label': side ? 'Opponents' : 'Your side' }, ...this.sides.map((t) => h('button', { type: 'button', class: p.teams[side] === t.id ? 'on' : undefined, style: { '--shirt': t.colours.shirt, '--trim': t.colours.accent }, onclick: () => { const q: [string, string] = [...p.teams]; if (q[1 - side] === t.id) q[1 - side] = q[side]; q[side] = t.id; set({ teams: q }); } }, h('i'), h('span', {}, t.name))));
     const single = p.format === 'nets' || p.format === 'chase';
     return h('section.sheet.setup', { 'aria-label': 'Set up a match' },
       this.head('Set up a match', h('button.primary', { type: 'button', onclick: () => { this.act.sound('confirm'); this.act.start(this.plan); } }, 'Start')),

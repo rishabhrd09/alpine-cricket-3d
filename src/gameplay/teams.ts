@@ -117,7 +117,7 @@ export const TEAMS: readonly Team[] = [
   },
 ];
 
-const EVERYBODY: readonly Team[] = [...TEAMS, ...NATIONS];
+export const EVERYBODY: readonly Team[] = [...TEAMS, ...NATIONS];
 export const teamById = (id: string): Team => EVERYBODY.find((t) => t.id === id) ?? TEAMS[0];
 export const teamOf = (p: Player): Team => EVERYBODY.find((t) => t.players.includes(p)) ?? TEAMS[0];
 /** The side's bowlers, best first. */

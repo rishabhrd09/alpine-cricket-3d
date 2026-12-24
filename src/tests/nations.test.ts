@@ -1,7 +1,8 @@
-// The five Test elevens, the fields they set and the plans they bowl to: rosters that hold together, and men who stand where men can stand.
+// The five Test elevens and the all-time greats, the fields they set and the plans they bowl to: rosters that hold together, and men who stand where men can stand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAST, identify } from '../characters/figure-people.ts';
+import { SIGNATURE_ACTIONS } from '../characters/bowling-style.ts';
 import { readProfile } from '../core/profile.ts';
 import { FIELDS, checkField, fieldById, fieldsFor, spotOf, underHelmet } from '../gameplay/fields.ts';
 import { DISCLAIMER, NATIONS } from '../gameplay/nations.ts';
@@ -12,13 +13,14 @@ const ELEVENS: Record<string, string> = {
   ind: 'jaiswal rohit gill kohli rahul pant jadeja ashwin shami siraj bumrah', aus: 'khawaja head labuschagne smith green marsh carey cummins starc lyon hazlewood',
   eng: 'crawley duckett pope root brook stokes jsmith woakes atkinson archer bashir', rsa: 'markram rickelton mulder bavuma stubbs bedingham verreynne jansen maharaj rabada ngidi',
   nzl: 'latham conway williamson ravindra mitchell blundell phillips santner henry jamieson orourke',
+  grt: 'sehwag tendulkar dravid ponting sangakkara yuvraj maxwell pollard akram mcgrath muralitharan',
 };
-const LEFT = 'jaiswal pant jadeja khawaja head carey starc hazlewood duckett stokes rickelton latham conway ravindra santner'.split(' ');
-const LEFT_ARM = 'jadeja starc jansen maharaj ravindra santner'.split(' ');
-const KEEPERS = 'pant carey jsmith verreynne blundell'.split(' ');
+const LEFT = 'jaiswal pant jadeja khawaja head carey starc hazlewood duckett stokes rickelton latham conway ravindra santner sangakkara yuvraj akram'.split(' ');
+const LEFT_ARM = 'jadeja starc jansen maharaj ravindra santner yuvraj akram'.split(' ');
+const KEEPERS = 'pant carey jsmith verreynne blundell sangakkara'.split(' ');
 
-test('five nations of eleven, one keeper each, five who can bowl, hands and arms as they are', () => {
-  assert.deepEqual(NATIONS.map((t) => t.id), ['ind', 'aus', 'eng', 'rsa', 'nzl']);
+test('six sides of eleven, one keeper each, five who can bowl, hands and arms as they are', () => {
+  assert.deepEqual(NATIONS.map((t) => t.id), ['ind', 'aus', 'eng', 'rsa', 'nzl', 'grt']);
   for (const t of NATIONS) {
     assert.equal(t.players.map((p) => p.signature).join(' '), ELEVENS[t.id], t.name);
     assert.deepEqual(t.players.map((p) => p.id), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'the id is the place in the order');
@@ -40,13 +42,26 @@ test('five nations of eleven, one keeper each, five who can bowl, hands and arms
     }
   }
   const all = NATIONS.flatMap((t) => t.players.map((p) => p.signature));
-  assert.equal(new Set(all).size, 55, 'a signature belongs to one player');
+  assert.equal(new Set(all).size, 66, 'a signature belongs to one player');
   assert.match(DISCLAIMER, /Unofficial simulation.*not connected with or endorsed by any player or cricket board/);
 });
 
 test('the invented sides are untouched, and both kinds are found by id and by player', () => {
   assert.equal(TEAMS.length, 4); assert.ok(TEAMS.every((t) => !t.nation && t.players.every((p) => !p.signature)));
   for (const t of [...TEAMS, ...NATIONS]) { assert.equal(teamById(t.id), t); assert.equal(teamOf(keeperOf(t)), t); }
+});
+
+test('the greats: an eleven that stands beside the others, in a kit and with actions of its own', () => {
+  const t = teamById('grt'), by = (s: string): (typeof t.players)[number] => t.players.find((p) => p.signature === s)!, kits = NATIONS.map((n) => `${n.colours.shirt}/${n.colours.trousers}`);
+  assert.equal(t.name, 'All-Time Greats'); assert.equal(t.short, 'GRT'); assert.equal(new Set(kits).size, NATIONS.length, 'nobody else is dressed like that');
+  // heights as they are: the tall fast bowlers over the small masters
+  for (const [a, b] of [['mcgrath', 'ponting'], ['pollard', 'sehwag'], ['yuvraj', 'tendulkar'], ['akram', 'muralitharan'], ['dravid', 'tendulkar']]) assert.ok(by(a).look.height > by(b).look.height, `${a} is taller than ${b}`);
+  assert.ok(by('pollard').look.skin > 3.5 && by('pollard').look.skin < 4.8, 'dark brown, and not black');
+  for (const s of ['akram', 'mcgrath', 'muralitharan']) assert.ok(SIGNATURE_ACTIONS[s], `${s} bowls like himself`);
+  assert.ok(by('muralitharan').bowl!.repertoire.includes('doosra') && by('tendulkar').bowl!.style === 'wrist');
+  // the best against the best: good sides, not a side of gods
+  const mean = (x: (typeof NATIONS)[number]): number => x.players.slice(0, 7).reduce((n, p) => n + p.bat, 0) / 7, best = Math.max(...NATIONS.filter((n) => n !== t).map(mean));
+  assert.ok(mean(t) >= best - 0.03 && mean(t) < best + 0.12, `${mean(t).toFixed(2)} against ${best.toFixed(2)}`);
 });
 
 test('Test fields: nine men, all legal, close men apart from each other and out of the way of the ball', () => {

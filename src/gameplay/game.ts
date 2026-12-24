@@ -26,6 +26,9 @@ import type { TouchButton } from './touch.ts';
 import { DRIFTS, Director, Drone } from './director.ts';
 import type { MatchEvent } from './events.ts';
 import { Film } from './film.ts';
+import { LOOKS, Masterclass, SPEEDS, standpoint } from './masterclass.ts';
+import type { Choice } from './masterclass.ts';
+import { Desk } from './masterclass-desk.ts';
 import { TurfPlay } from './turf-play.ts';
 import { FieldEditor } from './field-map.ts';
 import { Hud } from './hud.ts';
@@ -49,8 +52,10 @@ import { canFollowOn } from '../physics/cricket-rules.ts';
 import { MatchView, toScene } from './view.ts';
 import type { Webcam } from './webcam.ts';
 
-export type Mode = 'menu' | 'match' | 'roam' | 'film';
+export type Mode = 'menu' | 'match' | 'roam' | 'film' | 'masterclass';
 const DIGIT = /^Digit([1-7])$/;
+/** the gamepad in the Masterclass, as the keys it stands for */
+const LESSON_PAD: Partial<Record<PadButton, string>> = { Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown', A: 'Space', X: 'KeyS', Y: 'KeyV', B: 'Escape', Start: 'Escape' };
 
 export interface GameParts { engine: Engine; world: World; figures: FigureFactory; audio: AudioEngine; input: Input; profile: Profile; ui: HTMLElement; crowd: CrowdModule | null }
 
@@ -58,7 +63,7 @@ export class Game {
   readonly engine: Engine; readonly world: World; readonly audio: AudioEngine; readonly input: Input; readonly profile: Profile;
   readonly view: MatchView; readonly rig: CameraRig; readonly marks = new Marks(); readonly director: Director; readonly drone = new Drone(); readonly controls: Controls;
   readonly hud = new Hud(); readonly card = new Scorecard(); readonly editor = new FieldEditor(); readonly menus: Menus; readonly roam: FreeRoam; readonly sound: MatchSound; readonly narrator = new Narrator();
-  readonly crowd: CrowdModule | null; readonly film = new Film(); readonly turf: TurfPlay;
+  readonly crowd: CrowdModule | null; readonly film = new Film(); readonly turf: TurfPlay; readonly lesson = new Masterclass(); readonly desk: Desk;
   m: MatchController;
   mode: Mode = 'menu';
   /** the match stands still under a menu or a sheet */ paused = false;
@@ -94,7 +99,7 @@ export class Game {
     this.roam = new FreeRoam(p.world);
     this.sound = new MatchSound(p.audio); this.sound.crowd = p.crowd;
     this.menus = new Menus(p.profile, p.engine.quality.name, {
-      start: (plan) => void this.start(plan), roam: () => void this.enterRoam(), film: () => void this.playFilm(), resume: () => this.resume(), quit: () => void this.quit(), scorecard: () => this.openCard(), webcam: () => void this.toggleWebcam(true),
+      start: (plan) => void this.start(plan), roam: () => void this.enterRoam(), film: () => void this.playFilm(), masterclass: () => void this.openMasterclass(), resume: () => this.resume(), quit: () => void this.quit(), scorecard: () => this.openCard(), webcam: () => void this.toggleWebcam(true),
       simulate: (n) => void this.simulate(n), declare: () => { this.resume(); this.m.declare(); }, again: () => { if (this.plan) void this.start(this.plan); }, carryOn: () => void this.carryOn(), restart: () => { saveProfile(p.profile); setTimeout(() => location.reload(), 450); },
       changed: (s) => this.apply(s), fullscreen: () => void toggleFullscreen(), time: (t, sky) => { if (this.demo) void this.changeTime(t, sky); }, sound: (k) => p.audio.ui(k),
     });
@@ -102,8 +107,10 @@ export class Game {
     this.hud.onKind = (k) => this.m.setDelivery(k);
     this.hud.onReview = () => this.m.requestReview();
     this.editor.onClose = () => { this.paused = false; };
+    this.desk = new Desk(this.lesson, { pick: (c) => { p.audio.ui('select'); void this.openMasterclass(c); }, pause: () => { this.lesson.paused = !this.lesson.paused; }, leave: () => { p.audio.ui('back'); void this.quit(); } });
+    this.lesson.onCue = (e, m) => this.sound.on(e, m);
     this.fingers = new Touch(p.input);
-    this.ui.append(this.bars, this.walk, this.hud.root, this.fingers.root, this.caption, this.card.root, this.editor.root, this.menus.root, this.fade);
+    this.ui.append(this.bars, this.walk, this.hud.root, this.fingers.root, this.caption, this.desk.root, this.card.root, this.editor.root, this.menus.root, this.fade);
     p.input.onGesture = () => p.audio.unlock();
     p.input.handler = { key: (c, e) => this.key(c, e), mouse: (b) => this.mouse(b), wheel: (n) => { if (this.mode === 'match' && !this.paused) this.controls.wheel(n, this.m); }, pad: (b) => this.pad(b) };
     this.roam.onStep = (on, at, hard) => p.audio.shoes(on, at, hard);
@@ -264,7 +271,7 @@ export class Game {
   resume(): void { this.menus.close(); this.card.close(); this.paused = false; this.hud.show(this.mode === 'match'); if (this.mode === 'match') this.breaks(true); }
   async quit(): Promise<void> {
     await this.dip(true);
-    this.leaveRoam(); this.mode = 'menu'; hush(); this.hud.show(false); this.card.close(); this.marks.hide();
+    this.leaveRoam(); this.leaveMasterclass(); this.mode = 'menu'; hush(); this.hud.show(false); this.card.close(); this.marks.hide();
     this.background(); this.drone.start(); this.menus.open('home', { inMatch: false });
     while (this.view.dress(this.m, 2) > 0) await nextFrame();
     await this.dip(false);
@@ -299,6 +306,61 @@ export class Game {
     void this.dip(true).then(() => { this.world.setTime(this.before); return this.quit(); });
     this.mode = 'menu';
   }
+
+  // ---- the Masterclass -----------------------------------------------------------------------------------------------
+
+  /** Any batter and stroke, from any side, at any speed, for as long as one likes to look: `{ batter: 'tendulkar', stroke: 'drive', view: 'side', speed: 0.25, at: 0 }`, every part of it optional. Done when it is on the screen. */
+  async openMasterclass(c: Choice = {}): Promise<void> {
+    const k = this.lesson, mine = ++this.asked, first = this.mode !== 'masterclass';
+    if (k.choose(c) || first || this.bowling) {
+      this.bowling = true;
+      await this.dip(true);
+      // (the demonstration behind the menu makes way: nothing of this is a match, so nothing of it is ever written down)
+      if (first && this.mode !== 'masterclass') { this.menus.close(); this.leaveRoam(); this.hud.show(false); this.mode = 'masterclass'; this.demo = true; this.m.hold = true; }
+      if (mine !== this.asked) return;
+      this.desk.show(); this.turf.clear();
+      if (!(await k.bowl(this.world.atmosphere.current, nextFrame, (e, m) => this.turf.note(e, m))) || mine !== this.asked || !k.m) return;
+      const m = k.m; m.hold = true;
+      // the people of the last lesson who are in this one as well keep their clothes on
+      if (this.demoed) this.ready(m, 'watch', true, false); else { this.m = m; m.pose(); capture(m, this.live); this.world.stadium.turf.clearMarks(); this.view.setBall(m); this.tellBoards(); }
+      this.demoed = false;
+      while (this.view.dress(m, 2) > 0) { await nextFrame(); if (mine !== this.asked) return; }
+      this.view.tidy(m); this.bowling = false;
+    } else if (c.speed !== undefined) k.setSpeed(k.speed);
+    if (c.at !== undefined && Number.isFinite(c.at)) k.seek(c.at);
+    this.desk.show(); this.desk.update();
+    await this.dip(false);
+  }
+  /** calls so far: only the last one counts */ private asked = 0; private bowling = false; /** the people on the ground are still those of the menu */ private demoed = true;
+  private leaveMasterclass(): void { this.asked++; if (this.mode !== 'masterclass') return; this.desk.close(); this.lesson.close(); this.bowling = false; this.demoed = true; }
+  private lessonKey(code: string): boolean {
+    const k = this.lesson, ask = (c: Choice): void => { this.audio.ui('move'); void this.openMasterclass(c); }, n = /^Digit([1-4])$/.exec(code);
+    if (n) { ask({ view: LOOKS[Number(n[1]) - 1] }); return true; }
+    switch (code) {
+      case 'Escape': if (this.desk.listed) this.desk.list(false); else { this.audio.ui('back'); void this.quit(); } return true;
+      case 'ArrowLeft': case 'ArrowRight': ask(k.nextBatter(code === 'ArrowRight' ? 1 : -1)); return true;
+      case 'ArrowUp': case 'ArrowDown': ask(k.nextStroke(code === 'ArrowDown' ? 1 : -1)); return true;
+      case 'KeyS': ask({ speed: SPEEDS[(SPEEDS.indexOf(k.speed) + 1) % SPEEDS.length] }); return true;
+      case 'KeyV': ask({ view: LOOKS[(LOOKS.indexOf(k.look) + 1) % LOOKS.length] }); return true;
+      case 'Space': k.paused = !k.paused; return true;
+      case 'Comma': case 'Period': k.seek(k.t + (code === 'Period' ? 1 : -1) / 50); return true;
+      case 'KeyH': this.desk.bare(); return true;
+      default: return false;
+    }
+  }
+  /** The camera of the Masterclass: four places, none of them the match's. */
+  private stand(stage: ReturnType<typeof makeStage>, dt: number, portrait: number): void {
+    const k = this.lesson, cam = this.engine.camera, hands = k.batter?.bat?.p, os = k.pupil.player.hand === 'left' ? 1 : -1;
+    // the hands are followed a little softly, by the clock of the tape
+    if (hands) { const f = Math.abs(stage.now - this.drawn) > 0.2 || this.grip[2] === 0 ? 1 : 1 - Math.exp(-Math.max(dt * k.rate, Math.abs(stage.now - this.drawn)) / 0.05); for (let i = 0; i < 3; i++) this.grip[i] += (hands[i] - this.grip[i]) * f; }
+    const p = standpoint(k.look, os, this.grip, k.note.advance), fov = Math.min(70, p.fov * portrait);
+    cam.up.set(0, 1, 0); toScene(p.eye, stage.end, cam.position); toScene(p.at, stage.end, _v);
+    const far = cam.position.distanceTo(_v), low = Math.max(0, this.desk.share - 0.19) * far * Math.tan(fov * Math.PI / 360);
+    _v.y -= low; cam.lookAt(_v);
+    if (cam.fov !== fov || cam.near !== 0.1) { cam.fov = fov; cam.near = 0.1; cam.updateProjectionMatrix(); }
+    this.engine.post.setShot({ focus: far, aperture: k.look === 'hands' ? 5.6 : 4, shutter: 180, cinema: 0.6 });
+  }
+  private readonly grip: [number, number, number] = [0, 0, 0];
 
   // ---- the breaks ----------------------------------------------------------------------------------------------------
 
@@ -405,6 +467,7 @@ export class Game {
       return false;
     }
     if (this.mode === 'film') { this.endFilm(); return true; }
+    if (this.mode === 'masterclass') return this.lessonKey(code);
     if (this.mode === 'roam') switch (code) {
       case 'KeyM': case 'Escape': void this.toMatch(); return true;
       case 'KeyE': this.read = !this.read; return true;
@@ -451,6 +514,7 @@ export class Game {
 
   private mouse(button: number): boolean {
     if (this.mode === 'film') { this.endFilm(); return true; }
+    if (this.mode === 'masterclass') { if (this.desk.listed) this.desk.list(false); else if (button === 0) this.lesson.paused = !this.lesson.paused; return true; }
     if (this.mode === 'roam') { if (button === 0 && !this.input.locked && this.input.last !== 'touch') this.input.lock(); return true; }
     if (this.mode !== 'match' || this.paused || this.card.shown || this.editor.shown || this.menus.screen) return false;
     if (this.director.busy || this.m.phase === 'dead' || this.m.phase === 'over') { this.skip(); return true; }
@@ -459,6 +523,7 @@ export class Game {
   private pad(b: PadButton): void {
     const m = this.m, sheet = this.card.shown || this.editor.shown;
     if (this.mode === 'film') { this.endFilm(); return; }
+    if (this.mode === 'masterclass') { const c = LESSON_PAD[b]; if (c) this.lessonKey(c); return; }
     if (this.menus.screen || sheet) {
       if (b === 'B' || (b === 'Start' && this.menus.screen === 'pause')) { if (this.editor.shown) this.editor.close(); else if (this.card.shown) { if (m.phase !== 'innings' && m.phase !== 'result') this.resume(); } else if (!this.menus.up() && this.mode === 'match') this.resume(); }
       else if (b === 'A') { if (sheet) this.press(); else this.menus.press(); } else if (b === 'Down') { if (sheet) this.tab(1); else this.menus.step(1); } else if (b === 'Up') { if (sheet) this.tab(-1); else this.menus.step(-1); }
@@ -524,7 +589,7 @@ export class Game {
     const e = this.engine, cam = e.camera, m = this.m, playing = this.mode === 'match', portrait = clamp(1.25 / Math.max(0.4, cam.aspect), 1, 1.9);
     this.time += dt;
     this.input.poll();
-    const frozen = this.simulating || this.mode === 'film' || (playing && (this.paused || this.director.holding));
+    const frozen = this.simulating || this.mode === 'film' || this.mode === 'masterclass' || (playing && (this.paused || this.director.holding));
     if (playing && !this.paused && !this.card.shown) { this.controls.update(dt, m); if (this.director.onAir.studio) this.director.scrub(this.input.axis(['ArrowLeft'], ['ArrowRight']) * 0.35 * dt); }
     if (!frozen) {
       const before = m.now;
@@ -545,6 +610,7 @@ export class Game {
       const shot = this.film.frame(dt, e, portrait);
       if (shot) { stage = shot; const k = this.film.dark; this.fade.style.opacity = String(k); (this.bars.firstElementChild as HTMLElement).style.opacity = String(this.film.title); } else this.endFilm();
     }
+    else if (this.mode === 'masterclass') { const seen = this.bowling ? null : this.lesson.frame(dt); if (seen) { stage = seen; this.stand(stage, dt, portrait); this.desk.update(); } }
     else if (this.mode === 'menu' || rest) { if (rest && !this.resting) this.drone.start(Math.floor(innings(m.match).balls / 6) % DRIFTS.length); toggle(this.fade, 'on', this.drone.update(dt, cam, portrait) || this.dark); }
     else stage = this.director.direct(this.paused ? 0 : dt, m, this.live, cam);
     this.resting = rest;
@@ -555,16 +621,16 @@ export class Game {
 
     const air = this.director.onAir, first = playing && !rest && this.rig.shot === 'helmet' && !air.replay;
     this.controls.paint(m, this.marks, playing && !rest && !air.replay && !this.director.busy && !this.paused);
-    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballPixels: playing ? 1.4 : this.mode === 'film' ? 0 : 1.2, slow: air.replay || this.mode === 'film' });
+    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballPixels: playing ? 1.4 : this.mode === 'film' || this.mode === 'masterclass' ? 0 : 1.2, slow: air.replay || this.mode === 'film' || (this.mode === 'masterclass' && (this.lesson.slow || this.lesson.paused)) });
     this.light(stage, rest);
     // in slow motion the whole world is slow: the dust, the wind in the grass, the hands in the crowd
-    const away = air.replay || (this.mode === 'film' && this.film.taped), pace = away ? clamp((stage.now - this.drawn) / Math.max(1e-4, dt), 0, 1) : 1;
+    const away = air.replay || (this.mode === 'film' && this.film.taped) || this.mode === 'masterclass', pace = away ? clamp((stage.now - this.drawn) / Math.max(1e-4, dt), 0, 1) : 1;
     this.drawn = stage.now; this.turf.frame(stage);
     this.world.update(dt * pace);
     if (this.crowd) { toScene(stage.ballOn ? stage.ball : [10, 0, 1], stage.end, _v); this.crowd.watch(_v.x, _v.y, _v.z); }
     this.sound.update(dt, cam, m, this.world.atmosphere.current, this.crowd ? 1 : 0.7, this.world.weather.kind === 'drizzle' ? 0.6 : 0);
     this.webcam?.frame(m, dt);
-    if (this.mode !== 'film') {
+    if (this.mode !== 'film' && this.mode !== 'masterclass') {
       const show = playing && !rest && this.director.busy, away = this.mode === 'menu' || rest;
       e.post.setShot({ focus: show ? this.rig.focus : null, aperture: 2.8, shutter: show || away ? 180 : 90, cinema: show ? 1 : away ? 0.6 : 0 });
     }
@@ -594,6 +660,7 @@ export class Game {
     const c = this.engine.camera, f = this.focus;
     if (this.mode === 'film') f.copy(this.film.heart).setY(0);
     else if (this.mode === 'roam') { c.getWorldDirection(_v); f.copy(c.position).addScaledVector(_v.setY(0).normalize(), 9); f.y = this.roam.position.y; }
+    else if (this.mode === 'masterclass') f.set(1.4, 0, 0);
     else if (this.mode === 'menu' || rest) f.set(10, 0, 0);
     else {
       // between the near end of the picture and the ball

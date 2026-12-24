@@ -3,6 +3,7 @@
 // The address may carry a few settings, for sharing a view and for the pictures the tests take:
 //   ?q=low|medium|high|ultra   graphics tier       ?tod=morning|midday|golden|dusk|overcast
 //   ?go=roam                   straight to the walk    ?qa   leaves `window.alpine` for scripts
+//   ?go=masterclass&batter=tendulkar&stroke=drive&view=side|front|behind|hands&speed=1|0.5|0.25&at=0   one stroke; `at` stops it, seconds from contact
 //   ?without=lake,village      a quicker start for work on something else
 import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-500.css';
@@ -48,7 +49,8 @@ async function open(): Promise<void> {
     game.frame(1 / 60); await nextFrame(); game.frame(1 / 60);
     if (q.has('qa')) Object.assign(window, { alpine: { game, loop, engine, world, audio, ready: true } });
     await game.recall();
-    if (q.get('go') === 'roam') void game.enterRoam(); else game.menus.open('home', { inMatch: false });
+    const say = (k: string): string | undefined => q.get(k) ?? undefined;
+    if (q.get('go') === 'roam') void game.enterRoam(); else if (q.get('go') === 'masterclass') void game.openMasterclass({ batter: say('batter'), stroke: say('stroke'), view: say('view'), speed: q.has('speed') ? Number(q.get('speed')) : undefined, at: q.has('at') ? Number(q.get('at')) : undefined }); else game.menus.open('home', { inMatch: false });
     if (!q.has('still')) loop.start();
     page.done();
     canvas.focus({ preventScroll: true });

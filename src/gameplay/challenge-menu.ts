@@ -1,4 +1,4 @@
-// The Test challenge in the menu: two nations, the moments on offer with the stars already won, and the two elevens with a
+// The Test challenge in the menu: two sides, the moments on offer with the stars already won, and the two elevens with a
 // line on how each of them plays. It fills in a plan; the game does the rest.
 import { h } from '../core/dom.ts';
 import type { Child } from '../core/dom.ts';
@@ -49,7 +49,7 @@ export class ChallengeMenu {
   private get scenario(): Scenario { const all = this.list(); return all.find((s) => s.id === this.chosen) ?? all[0]; }
 
   /** What it says on the front page. */
-  note(): string { const n = SCENARIOS.reduce((sum, s) => sum + (this.book.stars[s.id] ?? 0), 0); return n ? `${n} of ${SCENARIOS.length * 3} stars` : 'Five nations, red ball, whites'; }
+  note(): string { const n = SCENARIOS.reduce((sum, s) => sum + (this.book.stars[s.id] ?? 0), 0); return n ? `${n} of ${SCENARIOS.length * 3} stars` : 'Five nations and the greats, in whites'; }
   plan(): Plan { return { part: 'both', settings: settingsFor(this.scenario, this.book.us, this.book.them, this.first) }; }
   /** The one after this in the list, for whoever wants to go on. */
   after(id: string): Scenario { const all = this.list(); return all[(all.findIndex((s) => s.id === id) + 1) % all.length]; }

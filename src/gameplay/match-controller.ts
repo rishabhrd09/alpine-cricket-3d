@@ -85,6 +85,8 @@ export const LEAD = 0.21;
 const GATHER_WINDOW = 0.34, RELEASE_WINDOW = 0.25;
 
 interface Appeal { kind: 'lbw' | 'caught' | 'stumped'; at: number; decideAt: number; asked: boolean; out: boolean; given: boolean | null; touched: boolean; thin: number; facts: LbwFacts | null; by: Person | null }
+/** One ball arranged beforehand, with nothing left to chance, and the stroke that meets it (masterclass.ts). */
+export interface SetPiece { /** places in the two orders */ batter: number; bowler: number; plan: DeliveryPlan; stroke: Stroke; /** metres down the pitch to it */ advance?: number; /** the field it is played to */ field?: string }
 export interface LastBall {
   kind: DeliveryKind; label: string; kmh: number; noBall: boolean; wide: boolean;
   shot: ShotName | null; grade: TimingGrade | null; /** ms, + late */ timing: number;
@@ -147,6 +149,7 @@ export class MatchController implements PlayHost {
   /** the Test challenge this match is, and how it came out */ readonly challenge: Challenge | null = null; verdict: Verdict | null = null;
   /** the fielding captain's answer when the other side could be made to bat again; null leaves it to the computer */ followOn: boolean | null = null;
   /** dismissals in the nets */ outs = 0;
+  /** the next ball and the answer to it, when they are arranged beforehand */ set: SetPiece | null = null;
   bouncers = 0;
   readonly env: SurfaceEnv;
   readonly path: Shifted; readonly ghost: Shifted;
@@ -312,6 +315,14 @@ export class MatchController implements PlayHost {
 
   // ---- between balls -------------------------------------------------------------------------------------------------
 
+  /** This batter on strike to that bowler, and everybody in place for the ball that has been arranged. */
+  arrange(p: SetPiece): void {
+    const i = innings(this.match), bowling = this.teams[this.fielding];
+    i.batters[i.striker].id = p.batter; i.batters[i.nonStriker].id = p.batter ? 0 : 1; this.bats.length = 0; this.lineUp();
+    this.set = p; this.giveBall(bowling.players[p.bowler]); this.newOver(true); this.side = p.plan.side; if (p.field) this.setField(p.field);
+    this.mirrored = this.hand; this.prepare(true, true);
+  }
+
   /** First ball: everyone out and in position. */
   start(): void { this.choosing = false; this.prepare(true); }
 
@@ -364,6 +375,7 @@ export class MatchController implements PlayHost {
       this.plan = planBall({ profile: this.profile, hand: this.hand, sit: s, ball: this.cond, look: this.pitch.look, conditions: this.conditions, fieldId: this.fieldId, energy: f.energy, bouncers: this.bouncers, previous: this.previous, rng: this.rng, batter: st.player ?? undefined }, this.side);
       this.rhythm = aiRhythm(this.profile, f.energy, this.rng);
     } else { this.plan.side = this.side; this.rhythm = { gather: NaN, release: NaN }; }
+    if (this.set) { this.plan = { ...this.set.plan }; this.rhythm = { gather: 0, release: 0 }; }
     this.setAction();
     const a = this.action as BowlingAction;
     // men at their posts, still settling
@@ -510,7 +522,7 @@ export class MatchController implements PlayHost {
     if (this.rhythm.release > OVERSTEP) this.overstep();
     // the ball's own clock starts now, somewhere in the day's wind
     this.pitch.wind.offset = this.now;
-    const d = this.delivery = buildDelivery(this.profile, this.plan, this.rhythm, { ball: this.cond, conditions: this.conditions, batter: this.hand, fatigue: f, rng: this.rng, wind: this.pitch.wind }, a.run);
+    const d = this.delivery = buildDelivery(this.profile, this.plan, this.rhythm, { ball: this.cond, conditions: this.conditions, batter: this.hand, fatigue: f, rng: this.rng, wind: this.pitch.wind, scatter: this.set ? 0 : undefined }, a.run);
     this.rel = this.now; this.acc = 0;
     launchDelivery(this.ball, d);
     this.phase = 'flight'; this.phaseT = 0; this.carrier = null;
@@ -568,6 +580,7 @@ export class MatchController implements PlayHost {
   /** The computer batter makes up its mind. */
   private decide(): void {
     this.decideAt = Infinity;
+    if (this.set) { this.perform(this.set); return; }
     const p = this.striker.player as Player, line = innings(this.match).batters[innings(this.match).striker], d = this.delivery as Delivery, hard = this.settings.humans[0] === this.settings.humans[1] ? 0.5 : this.settings.difficulty;
     const skill = clamp(p.bat + (hard - 0.5) * 0.22, 0.08, 0.99);
     const c = this.decision = decideBat({ player: skill === p.bat ? p : { ...p, bat: skill }, hand: this.hand, faced: line.balls, sit: this.sit, delivery: d, path: this.path, ghost: this.ghost, field: [...this.posts.values(), [this.keeper.x, this.keeper.y], [16.2, this.bowler.y * 0.5]], keeperUp: this.keeper.x > -3, freeHit: innings(this.match).freeHit, lately: this.lately.get(p.name), rng: this.rng });
@@ -580,6 +593,16 @@ export class MatchController implements PlayHost {
     const s = c.stroke as Stroke, o = { assist: c.assist, advance, lateralError: this.edgy(c.lateral), heightError: c.height, edgeBias: c.edge, form: formOf(this.body.style, s.kind) }, probe = planSwing(s, this.hand, this.now + 0.4, this.path, { ...o, assist: 1 });
     if (!probe) return;
     const sw = planSwing(s, this.hand, probe.tArr + c.timing, this.path, o);
+    if (sw) { this.swung = true; this.pending = { swing: sw, at: Math.max(this.now, sw.tContact - 0.46) }; }
+  }
+
+  /** The stroke that was arranged, met in the middle as far as the ball allows. */
+  private perform(p: SetPiece): void {
+    const s = p.stroke, seen = Math.max(this.now, this.rel + (this.delivery?.spin ? 0.26 : 0.13));
+    if (s.kind === 'leave' || s.kind === 'duck') { const r = readBall(this.path, this.hand, false); this.later = { at: seen, run: () => (s.kind === 'duck' ? this.body.duck(this.now) : this.body.leave(this.now, r.line, r.height)) }; return; }
+    const advance = p.advance ? this.within(p.advance) : 0;
+    if (advance > 0) { this.advanced = advance; this.body.advance(this.now, advance); }
+    const o = { assist: 1, advance, form: formOf(this.body.style, s.kind) }, probe = planSwing(s, this.hand, this.now + 0.4, this.path, o), sw = probe && planSwing(s, this.hand, probe.tArr, this.path, o);
     if (sw) { this.swung = true; this.pending = { swing: sw, at: Math.max(this.now, sw.tContact - 0.46) }; }
   }
 
@@ -636,6 +659,8 @@ export class MatchController implements PlayHost {
     this.phase = 'play'; this.phaseT = 0; this.hitAt = this.clock;
     const pl = this.play = new LivePlay(this, this.striker, this.nonStriker, { control: human ? 'human' : 'auto', auto: !human || this.settings.autoRun || this.settings.assist === 'raw', tempo: sit.tempo, judgement: human ? 0.8 : clamp01(p.bat * 0.75 + 0.2), lane: this.lane() });
     this.bowlerFree();
+    // nobody runs in a lesson: the finish of the stroke is part of it
+    if (this.set) pl.still = true;
     pl.react(airborne);
     return pl;
   }
@@ -954,7 +979,7 @@ export class MatchController implements PlayHost {
       case 'runup': this.runUp(s); break;
       case 'flight': case 'play': this.liveStep(s); break;
       case 'review': { const r = this.review as Review, was = r.stage; this.now += s; const over = stepReview(r, dt); if (r.stage === 'verdict' && was !== 'verdict') this.signal(this.umpires[0], r.final ? 'out' : 'notout'); if (over) this.closeReview(); break; }
-      case 'dead': this.now += s; this.afterStep(s); if (this.phaseT >= this.deadFor) this.next(); break;
+      case 'dead': this.now += s; this.afterStep(s); if (this.phaseT >= this.deadFor && !this.set) this.next(); break;
       case 'over': this.now += s; if (!this.choosing && this.phaseT > (this.quick ? 0 : 2.6)) this.continue(); else if (this.quick) this.continue(); break;
       case 'innings': this.now += s; if (this.quick || (this.autopilotAll && this.phaseT > 6)) this.continue(); break;
       case 'result': this.now += s; break;

@@ -22,7 +22,7 @@ src/core/                    engine, shadows, shared shading, the film chain (fi
                              audio and its score, saved profile, loop
 src/physics/                 ball, air, wind, swing, ground, bat, boundary, pitch, wicket, rules  (no screen, no browser)
 src/gameplay/                the match and its people, AI, umpiring                              (no screen, no browser)
-                             plus view, stage, cameras, director, the opening film, HUD, menus, controls
+                             plus view, stage, cameras, director, the opening film, the Masterclass, HUD, menus, controls
 src/characters/              skeleton, motion, faces, bodies, kit, bats, balls, stumps
 src/world/                   stadium, turf, grass blades, crowd, valley, lake, village, sky, weather, birds, air, free roam
 src/vision/                  camera session, pose worker, stroke reader, calibration panel
@@ -115,7 +115,7 @@ Sixteen invented people have faces of their own. Heads, skin and hands are mixed
 
 ## Test cricket and the Test challenge
 
-- `nations.ts` has five elevens in the terms of `teams.ts`. A player's `signature` ('kohli', 'bumrah') is the key to every table of styles: how he bats, how he runs in, what he bowls. A side with a signature nobody knows still plays, by the book.
+- `nations.ts` has five Test elevens and one of all-time greats in the terms of `teams.ts`. A player's `signature` ('kohli', 'bumrah') is the key to every table of styles: how he bats, how he runs in, what he bowls. A side with a signature nobody knows still plays, by the book.
 - `tactics.ts` is two small tables read by `ai-bowler.ts`: what a named bowler likes to bowl and where, and what is bowled to a named batter. They nudge the ordinary plan and add no rules.
 - `fields.ts` marks its fields with the ball they are for. `chooseField` weighs the age of the ball, the pitch, the score, how long the batter has been in and how bold the captain is; close catchers under the bat wear helmets (`Person.lid`).
 - `situation.ts` turns the state of a match into a tempo for both sides. In whites it knows about time as well as runs, and when a declaration is due.
@@ -123,6 +123,10 @@ Sixteen invented people have faces of their own. Heads, skin and hands are mixed
 - `challenge-menu.ts` draws the two pages. Stars are kept per scenario in the profile (`challenge`).
 
 A last-day scenario sets `format.matchOvers`, so the draw comes from the laws and not from the challenge. The runs of a scenario stay out of the career book, since part of them were made before the player came in; whole matches go in.
+
+## The Masterclass
+
+`masterclass.ts` has the match engine bowl one arranged ball (`MatchController.arrange`, a `SetPiece`: batter, bowler, delivery and stroke) off screen, keeps it on a `Recorder` tape and shows the tape round and round. `BALLS` says which ball asks for which stroke; if the bat does not meet it cleanly, another is tried. The match is thrown away afterwards, so nothing reaches the career or a saved match. `masterclass-notes.ts` holds the strokes and the line about each, `masterclass-desk.ts` the buttons, and `game.ts` the mode. A script opens a stroke with `alpine.game.openMasterclass({ batter, stroke, view, speed, at })`; `at` stops it so many seconds from contact.
 
 ## World
 

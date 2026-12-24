@@ -44,6 +44,13 @@ export const BOWLING_PLANS: Record<string, Tactic> = {
   orourke: { kinds: { seam: 1.7, bouncer: 2 }, length: 0.45, field: 'test-short-ball' },
   mitchell: { kinds: { offcutter: 1.6, slower: 3 } },
   santner: { kinds: { slider: 1.8, armball: 1.5 }, field: 'test-left-arm' },
+  // the greats
+  akram: { opens: true, kinds: { inswinger: 2.2, outswinger: 1.8, yorker: 2.6, reverse: 3, seam: 0.6, wobble: 0.3 }, length: -0.5, side: { right: 'round', left: 'over' }, field: 'test-reverse' },
+  mcgrath: { opens: true, kinds: { seam: 3, offcutter: 1.3, wobble: 0.6, bouncer: 0.7, yorker: 0.3, slower: 0, knuckle: 0 }, line: 0.03, field: 'test-seven-two' },
+  muralitharan: { kinds: { doosra: 4, topspinner: 1.8, armball: 0.3 }, line: 0.12, side: { left: 'round' }, field: 'test-off-spin' },
+  pollard: { kinds: { slower: 5, offcutter: 2.2, yorker: 1.3 }, length: 0.2 },
+  yuvraj: { kinds: { armball: 1.4 }, field: 'test-left-arm' },
+  maxwell: { kinds: { slider: 1.8, armball: 1.3 }, length: 0.15 },
 };
 
 /** By the batter's signature: where a side that has done its homework bowls to him. */
@@ -67,4 +74,12 @@ export const PLANS_AGAINST: Record<string, Tactic> = {
   bavuma: { kinds: { bouncer: 1.3 } },
   williamson: { line: 0.06 },
   phillips: { kinds: { yorker: 1.4 } },
+  sehwag: { line: -0.12, length: 0.3, kinds: { bouncer: 1.9 }, field: 'test-in-out' },
+  tendulkar: { line: 0.06, kinds: { inswinger: 1.3 } },
+  dravid: { line: 0.05, kinds: { outswinger: 1.3 } },
+  ponting: { length: -0.3, kinds: { inswinger: 1.5 } },
+  sangakkara: { line: 0.05, side: { left: 'round' } },
+  yuvraj: { kinds: { bouncer: 1.6 }, side: { left: 'round' } },
+  maxwell: { kinds: { bouncer: 1.7 }, field: 'test-in-out' },
+  pollard: { length: -0.4, kinds: { yorker: 2, slower: 1.3 }, field: 'test-in-out' },
 };

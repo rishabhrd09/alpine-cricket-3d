@@ -66,7 +66,7 @@ const SPINNER: ActionStyle = {
 const LEGGIE: ActionStyle = { ...SPINNER, run: 7.4, top: 3, step: 1.02, knees: 1, load: 0.55, hips: 78, shoulders: 108, away: 10, tilt: 24, slot: 17, over: 16, whip: 1.8, round: 112, fold: 38, pivot: 74, palm: [-150, -62, 24], cock: 0.55, flick: 0.7 };
 
 /**
- * Bowlers of the Test sides, by the signature of their profile: the rhythm of the run, the outline of the action and the
+ * Bowlers of the Test sides and the greats, by the signature of their profile: the rhythm of the run, the outline of the action and the
  * way it finishes, as anybody would describe them from the boundary.
  */
 export const SIGNATURE_ACTIONS: Record<string, ActionStyle> = {
@@ -121,6 +121,19 @@ export const SIGNATURE_ACTIONS: Record<string, ActionStyle> = {
   ravindra: { ...SPINNER, run: 5.8, top: 2.9, build: TROT, leap: 0.21, load: 0.65, hips: 70, shoulders: 92, front: 0.8, slot: 16, round: 96, fold: 28, pivot: 56 },
   phillips: { ...SPINNER, run: 5.6, top: 3.4, build: BURST, lean: 8, elbows: 1.45, quiet: 0.25, clasp: 0.05, leap: 0.2, knee: 0.08, load: 0.45, hips: 50, shoulders: 76, away: 5, front: 0.62, inside: -0.1, stride: 1.08, time: 0.235, plant: 0.112, whip: 1.9, drop: 184, slot: 28, tilt: 12, over: 18, rise: -0.1, round: 94, fold: 40, kick: 0.22, pivot: 36, land: 0.36 },
   mitchell: { ...QUICK, run: 13, top: 5.4, build: TROT, knees: 0.85, bounce: 0.8, lean: 8, leap: 0.23, knee: 0.14, load: 0.8, hips: 54, shoulders: 80, away: 9, stride: 1.14, slot: 9, over: 23, fold: 50, kick: 0.3, round: 88 },
+  // ---- the greats
+  // half the run anybody else needs, quick feet, and a left arm that is there and gone
+  akram: { ...QUICK, run: 12.5, top: 6.4, build: BURST, step: 0.94, patter: 0.2, knees: 0.95, bounce: 0.9, lean: 12, elbows: 1.6, swing: 1.1, quiet: 0.15, clasp: 0.03, wide: 0.5, leap: 0.22, knee: 0.16, load: 0.55, hips: 56, shoulders: 94, away: 10, front: 0.78, inside: 0.2, stride: 1.24, time: 0.182, plant: 0.092, give: 0.02, whip: 2.5, drop: 194, slot: 15, tilt: 22, over: 29, round: 110, fold: 58, kick: 0.46, veer: 1.1, palm: [6, 3, -12], cock: 0.75, flick: 1.1 },
+  // tall and quiet: the same steps to the same spot, an arm that brushes his ear, and hardly anything afterwards
+  mcgrath: { ...QUICK, run: 15.5, top: 5.7, build: EVEN, step: 1.06, knees: 0.8, bounce: 0.55, lean: 5, elbows: 1.35, swing: 0.65, quiet: 0.7, clasp: 0.26, wide: 0.2, leap: 0.25, knee: 0.18, load: 1, hips: 50, shoulders: 76, away: 8, front: 1, inside: 0.05, stride: 1.14, time: 0.193, plant: 0.1, give: 0, whip: 1.9, slot: 2, tilt: 26, over: 19, round: 82, fold: 40, kick: 0.26, veer: 0.9, pivot: 9, ease: 1.6, palm: [0, 0, -4], cock: 0.5, flick: 0.85 },
+  // chest to the batter all the way, the hand turned right over, and round he goes after it
+  muralitharan: { ...SPINNER, run: 7, top: 3.1, build: TROT, step: 0.98, knees: 1.1, bounce: 1.25, lean: 6, elbows: 1.4, swing: 0.95, quiet: 0.25, clasp: 0.08, wide: 0.6, leap: 0.27, knee: 0.2, load: 0.7, hips: 38, shoulders: 60, away: 5, front: 0.86, inside: -0.2, stride: 0.98, time: 0.26, plant: 0.122, closed: -0.06, give: 0.015, whip: 1.9, drop: 188, slot: 21, tilt: 11, over: 17, round: 118, fold: 36, kick: 0.2, pivot: 80, land: 0.42, keep: 0.68, palm: [66, -8, -128], cock: 0.6, flick: 1 },
+  // the rest of them bowl a little
+  sehwag: { ...SPINNER, run: 4.6, top: 2.3, build: STROLL, leap: 0.19, load: 0.6, hips: 60, shoulders: 84, away: 5, front: 0.7, stride: 0.9, slot: 11, tilt: 15, round: 86, fold: 24, pivot: 44 },
+  tendulkar: { ...LEGGIE, run: 6.2, top: 2.9, build: TROT, bounce: 1.1, leap: 0.24, knee: 0.16, load: 0.6, hips: 72, shoulders: 102, front: 0.9, stride: 0.98, time: 0.27, slot: 13, round: 106, fold: 36, pivot: 68 },
+  yuvraj: { ...SPINNER, run: 5.2, top: 2.6, build: EASY, clasp: 0.3, leap: 0.2, load: 0.8, hips: 66, shoulders: 90, away: 6, front: 0.85, stride: 0.98, slot: 13, tilt: 16, round: 94, fold: 26, pivot: 54 },
+  maxwell: { ...SPINNER, run: 5.2, top: 3, build: TROT, lean: 7, elbows: 1.4, quiet: 0.3, clasp: 0.08, leap: 0.2, load: 0.5, hips: 52, shoulders: 76, away: 5, front: 0.68, stride: 1.02, time: 0.245, plant: 0.118, slot: 17, tilt: 14, over: 16, round: 88, fold: 30, pivot: 42, land: 0.39 },
+  pollard: { ...QUICK, run: 10.5, top: 5, build: TROT, knees: 0.8, bounce: 0.75, lean: 8, elbows: 1.4, leap: 0.22, knee: 0.12, load: 0.7, hips: 48, shoulders: 74, away: 8, front: 0.82, stride: 1.1, time: 0.205, plant: 0.108, give: 0.03, whip: 1.9, slot: 8, tilt: 23, over: 23, round: 86, fold: 48, kick: 0.26 },
 };
 /** The ways of bowling of the invented sides. */
 const WAYS = {
