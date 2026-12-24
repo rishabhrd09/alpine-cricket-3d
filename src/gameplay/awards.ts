@@ -16,7 +16,7 @@ export function headlines(m: MatchController, i: Innings): Award[] {
   if (best) out.push({ label: 'Best bowling', name: bowl[best.id].name, note: `${best.wickets} for ${best.runs} in ${oversText(best.balls)} overs` });
   const stands = [...i.fow.map((f, n) => ({ runs: f.partnership, n: n + 1 })), ...(i.partnership.runs && i.wickets < 10 ? [{ runs: i.partnership.runs, n: i.wickets + 1 }] : [])].sort((a, b) => b.runs - a.runs)[0];
   if (stands && stands.runs > 1) out.push({ label: 'Best stand', name: `${stands.runs} runs`, note: `for the ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][stands.n] ?? 'last'} wicket` });
-  const fours = i.batters.reduce((n, b) => n + b.fours, 0), sixes = i.batters.reduce((n, b) => n + b.sixes, 0), dots = i.log.filter((b) => b.legal && !b.total).length;
+  const fours = i.batters.reduce((n, b) => n + b.fours, 0), sixes = i.batters.reduce((n, b) => n + b.sixes, 0), dots = i.bowlers.reduce((n, b) => n + b.dots, 0);
   out.push({ label: 'Boundaries', name: `${fours} fours, ${sixes} six${sixes === 1 ? '' : 'es'}`, note: i.balls ? `${Math.round((dots / i.balls) * 100)}% dot balls` : '' });
   return out;
 }
