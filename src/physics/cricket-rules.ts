@@ -39,8 +39,8 @@ export interface ShotInfo {
 }
 export interface ShotName { id: string; name: string }
 
-const CROSS_INTENT = new Set(['pull', 'hook', 'cut', 'latecut', 'sweep', 'reversesweep', 'slogsweep']);
-const LOW_INTENT = new Set(['sweep', 'reversesweep', 'slogsweep']);
+const CROSS_INTENT = new Set(['pull', 'hook', 'cut', 'latecut', 'sweep', 'reversesweep', 'slogsweep', 'uppercut', 'slog', 'paddle']);
+const LOW_INTENT = new Set(['sweep', 'reversesweep', 'slogsweep', 'paddle']);
 
 /** Names a stroke from what the ball did off the bat, not only from what was intended. */
 export function classifyShot(info: ShotInfo): ShotName {
@@ -57,8 +57,17 @@ export function classifyShot(info: ShotInfo): ShotName {
   const lofted = elev > 14 && speed > 15;
   const loft = (s: ShotName): ShotName => (lofted ? { id: `lofted-${s.id}`, name: `Lofted ${s.name.charAt(0).toLowerCase()}${s.name.slice(1)}` } : s);
   if (intent === 'scoop' && a > 120) return { id: 'scoop', name: 'Scoop over the keeper' };
-  const defending = intent === 'defence' || intent === 'backdefence';
-  if ((defending && speed < 17) || (speed < 11 && (info.batSpeed ?? 0) < 7 && !cross && intent !== 'glance')) {
+  if (intent === 'uppercut' && off && a > 90) return { id: 'upper-cut', name: 'Upper cut' };
+  if (intent === 'steer' && off && a > 95) return { id: 'steer', name: 'Steered to third' };
+  if (intent === 'paddle' && !off && a > 120) return { id: 'paddle', name: 'Paddle sweep' };
+  if (lofted && a < 120 && (!off || a < 15)) {
+    if (intent === 'slog') return { id: 'slog', name: a < 35 ? 'Slog over long-on' : 'Slog over mid-wicket' };
+    if (intent === 'pickup' && a > 25) return { id: 'pick-up', name: a > 75 ? 'Pick-up over square leg' : 'Pick-up over mid-wicket' };
+  }
+  const defending = intent === 'defence' || intent === 'backdefence', gentle = speed < 11 && (info.batSpeed ?? 0) < 7 && !cross;
+  // a stroke meant for runs and played softly is a push, not a block
+  if (gentle && intent && !defending && intent !== 'glance' && speed > 3.5 && a > 14 && a < 125) return off ? { id: 'push', name: 'Pushed into the off side' } : { id: 'work', name: 'Worked to leg' };
+  if ((defending && speed < 17) || (gentle && intent !== 'glance')) {
     return z > 0.75 || intent === 'backdefence' ? { id: 'back-defence', name: 'Back-foot defence' } : { id: 'forward-defence', name: 'Forward defence' };
   }
   if (cross) {
@@ -70,6 +79,7 @@ export function classifyShot(info: ShotInfo): ShotName {
     if (!off && a >= 150) return { id: 'glance', name: 'Fine glance' };
     if (off && a <= 55) return loft({ id: 'slash', name: 'Slash through cover' });
   }
+  if (intent === 'punch' && !lofted && a <= 80) return { id: 'back-foot-punch', name: off || a <= 12 ? 'Back-foot punch' : 'Punched through mid-on' };
   if (a <= 12) return loft({ id: 'straight-drive', name: 'Straight drive' });
   if (off) {
     if (a <= 32) return loft({ id: 'off-drive', name: 'Off drive' });

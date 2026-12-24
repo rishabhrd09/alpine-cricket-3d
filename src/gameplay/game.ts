@@ -15,6 +15,7 @@ import { SKIES } from '../physics/weather-play.ts';
 import type { Sky } from '../physics/weather-play.ts';
 import { TIMES, timeLabel } from '../world/atmosphere.ts';
 import type { World } from '../world/world.ts';
+import { hush, speak } from '../core/voice.ts';
 import { FreeRoam } from '../world/free-roam.ts';
 import type { CrowdModule } from '../world/types.ts';
 import { CAMERAS, CameraRig } from './cameras.ts';
@@ -32,6 +33,9 @@ import { Marks } from './marks.ts';
 import { MatchController } from './match-controller.ts';
 import type { MatchSettings } from './match-controller.ts';
 import { Menus } from './menus.ts';
+import { headlines, playerOfTheMatch } from './awards.ts';
+import { Narrator } from './narrator.ts';
+import type { StoryLine } from './narrator.ts';
 import type { Part, Plan } from './menus.ts';
 import { Scorecard } from './scorecard.ts';
 import { goalText } from './scenarios.ts';
@@ -52,7 +56,7 @@ export interface GameParts { engine: Engine; world: World; figures: FigureFactor
 export class Game {
   readonly engine: Engine; readonly world: World; readonly audio: AudioEngine; readonly input: Input; readonly profile: Profile;
   readonly view: MatchView; readonly rig: CameraRig; readonly marks = new Marks(); readonly director: Director; readonly drone = new Drone(); readonly controls: Controls;
-  readonly hud = new Hud(); readonly card = new Scorecard(); readonly editor = new FieldEditor(); readonly menus: Menus; readonly roam: FreeRoam; readonly sound: MatchSound;
+  readonly hud = new Hud(); readonly card = new Scorecard(); readonly editor = new FieldEditor(); readonly menus: Menus; readonly roam: FreeRoam; readonly sound: MatchSound; readonly narrator = new Narrator();
   readonly crowd: CrowdModule | null; readonly film = new Film(); readonly turf: TurfPlay;
   m: MatchController;
   mode: Mode = 'menu';
@@ -118,7 +122,7 @@ export class Game {
     this.m = m; this.part = part; this.demo = demo; this.saved = false; this.paused = false;
     this.view.clear(); this.view.root.visible = true; if (fresh) this.turf.clear();
     this.hud.reset(); this.card.close(); this.editor.close(); this.marks.hide(); this.marks.tracking.close();
-    this.director.reset();
+    this.director.reset(); this.narrator.reset(); this.card.story = this.narrator.story; hush();
     const t = this.world.stadium;
     t.turf.setPitch(m.pitch.look); t.turf.clearMarks(); t.setSightScreens(m.match.format.ball !== 'red' && m.settings.tod === 'dusk');
     this.view.setBall(m); this.tellBoards();
@@ -226,7 +230,7 @@ export class Game {
   resume(): void { this.menus.close(); this.card.close(); this.paused = false; this.hud.show(this.mode === 'match'); if (this.mode === 'match') this.breaks(true); }
   async quit(): Promise<void> {
     await this.dip(true);
-    this.leaveRoam(); this.mode = 'menu'; this.hud.show(false); this.card.close(); this.marks.hide();
+    this.leaveRoam(); this.mode = 'menu'; hush(); this.hud.show(false); this.card.close(); this.marks.hide();
     this.background(); this.drone.start(); this.menus.open('home', { inMatch: false });
     while (this.view.dress(this.m, 2) > 0) await nextFrame();
     await this.dip(false);
@@ -276,10 +280,10 @@ export class Game {
     if (m.phase === 'innings') {
       const side = m.match.order[m.match.current + 1], next = t[side], limited = Number.isFinite(m.match.format.overs), chase = m.match.current === m.match.order.length - 2, need = 1 + m.match.innings.reduce((n, x) => n + (x.side === side ? -x.runs : x.runs), 0);
       const ahead = (this.part === 'bat' || this.part === 'bowl') && (this.part === 'bat') !== (side === 0), go = (): void => { this.card.close(); m.continue(); this.assign(); this.view.tidy(m); this.view.dress(m, 9); this.director.reset(); this.point(); this.tellBoards(); this.askBowler(); };
-      this.card.open(m, { title: `${t[i.side].name} ${i.runs}/${i.wickets}${i.declared ? ' declared' : ''}`, headline: chase ? `${next.name} need ${need} to win${limited ? ` from ${oversText(m.match.format.overs * 6)} overs` : ''}` : `${next.name} to bat`, actions: [...(ahead ? [{ label: 'Simulate it', run: () => { go(); void this.simulate('innings'); } }] : []), { label: `${next.name} innings`, primary: true, run: go }] });
+      this.card.open(m, { title: `${t[i.side].name} ${i.runs}/${i.wickets}${i.declared ? ' declared' : ''}`, headline: chase ? `${next.name} need ${need} to win${limited ? ` from ${oversText(m.match.format.overs * 6)} overs` : ''}` : `${next.name} to bat`, awards: headlines(m, i), actions: [...(ahead ? [{ label: 'Simulate it', run: () => { go(); void this.simulate('innings'); } }] : []), { label: `${next.name} innings`, primary: true, run: go }] });
     } else {
       this.keep();
-      this.card.open(m, { title: m.match.result || 'Stumps', headline: `${t[0].name} and ${t[1].name}, ${m.match.format.label}`, actions: [{ label: 'Menu', run: () => void this.quit() }, { label: 'Play again', primary: true, run: () => { if (this.plan) void this.start(this.plan); } }] });
+      this.card.open(m, { title: m.match.result || 'Stumps', headline: `${t[0].name} and ${t[1].name}, ${m.match.format.label}`, awards: [playerOfTheMatch(m), ...headlines(m, i)].filter((a) => a !== null), actions: [{ label: 'Menu', run: () => void this.quit() }, { label: 'Play again', primary: true, run: () => { if (this.plan) void this.start(this.plan); } }] });
     }
     // two hundred ahead on first innings, the player's side may ask the other to bat again
     if (m.phase === 'innings' && canFollowOn(m.match) && m.settings.humans[m.match.innings[0].side]) this.card.offer('Enforce the follow-on', () => { m.followOn = true; });
@@ -292,7 +296,7 @@ export class Game {
     if (s.goal.kind === 'match') this.keep();
     if (v.stars > before) { book.stars[s.id] = v.stars; saveProfile(this.profile); }
     const on = { label: `Next: ${next.label}`, primary: v.outcome === 'won', run: (): void => { this.menus.challenge.choose(next.id); void this.start(this.menus.challenge.plan()); } };
-    this.card.open(m, { title: { won: 'Challenge won', drawn: 'Drawn', lost: 'Not this time' }[v.outcome], headline: '', actions: [{ label: 'Challenges', run: () => void this.quit() }, { label: 'Try again', primary: v.outcome !== 'won', run: again }, on] });
+    this.card.open(m, { title: { won: 'Challenge won', drawn: 'Drawn', lost: 'Not this time' }[v.outcome], headline: '', awards: [s.goal.kind === 'match' ? playerOfTheMatch(m) : null, ...headlines(m, innings(m.match))].filter((a) => a !== null), actions: [{ label: 'Challenges', run: () => void this.quit() }, { label: 'Try again', primary: v.outcome !== 'won', run: again }, on] });
     this.card.crown(stars(v.stars), `${s.label}. ${v.text}${/[.!?]$/.test(v.text) ? '' : '.'}`, v.stars > before && before ? 'Your best yet' : '');
   }
 
@@ -381,7 +385,7 @@ export class Game {
   private matchKey(code: string, e: KeyboardEvent): boolean {
     const m = this.m;
     if (this.director.studioKey(code)) return true;
-    if (this.hud.picking) { const n = /^Digit([1-9])$/.exec(code); if (n) { this.hud.pickKey(Number(n[1])); return true; } if (code === 'Space') { this.hud.pickBest(); return true; } }
+    if (this.hud.picking) { const n = /^Digit([1-9])$/.exec(code); if (n) { this.hud.pickKey(Number(n[1])); return true; } if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') { this.hud.pickBest(); return true; } }
     switch (code) {
       case 'Escape': this.pause(); return true;
       case 'KeyC': void this.toggleWebcam(); return true;
@@ -442,10 +446,16 @@ export class Game {
 
   // ---- news ----------------------------------------------------------------------------------------------------------
 
+  private tell(l: StoryLine): void {
+    const how = this.profile.settings.commentary, v = this.profile.settings.volume;
+    if (how === 'off') return;
+    this.hud.tell(l);
+    if (how === 'spoken') speak(l.text, v.master * 0.9, l.tone === 'six' || l.tone === 'wicket' || l.tone === 'four');
+  }
   private happen(e: MatchEvent): void {
     const m = this.m, t = this.world.stadium.turf;
     this.sound.on(e, m); this.director.on(e, m); this.turf.note(e, m);
-    if (this.mode === 'match') this.hud.on(e, m);
+    if (this.mode === 'match') { this.hud.on(e, m); const told = this.narrator.on(e, m); if (told) this.tell(told); }
     switch (e.type) {
       case 'setup': this.controls.newBall(); this.point(); if (this.live.end !== m.end) this.rig.cut(); break;
       case 'release': { const b = m.ball; holdSeam(this.live.spin, b.wx, b.wy, b.wz, m.delivery?.spin ? 0.5 : 0.04); this.controls.bowled(m); this.webcam?.released(m); break; }
@@ -486,7 +496,7 @@ export class Game {
       m.step(dt);
       for (const x of m.take()) this.happen(x);
       if (m.live) { const b = m.ball; turnBall(this.live.spin, b.wx, b.wy, b.wz, m.now - before); }
-      m.pose(); capture(m, this.live);
+      m.pose(); capture(m, this.live); m.seam(this.live.spin);
       if (!m.review && (m.live || m.phase === 'dead' || m.phase === 'runup')) this.tape.push(this.live);
       if (this.demo && m.phase === 'result') this.background();
     }

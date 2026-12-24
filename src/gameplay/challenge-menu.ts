@@ -72,10 +72,9 @@ export class ChallengeMenu {
         h('div', {},
           h('div.sides-pick', {}, h('div', {}, h('h3', {}, 'Your side'), this.side(0)), h('div', {}, h('h3', {}, 'Opponents'), this.side(1))),
           h('button.quiet', { type: 'button', 'data-key': 'elevens', onclick: () => { this.t.sound('select'); this.t.elevens(); } }, 'See both elevens'),
-          this.about(s, us, them)),
+          this.about(s, us, them), h('p.small-print', {}, DISCLAIMER)),
         h('div', {},
-          group(`${us.name} against ${them.name}`, all.filter((x) => x.theme)), group(all.some((x) => x.theme) ? 'Any two sides' : 'Moments of a Test', all.filter((x) => !x.theme && x.goal.kind !== 'match')), group('Whole matches', all.filter((x) => x.goal.kind === 'match')))),
-      h('p.small-print', {}, DISCLAIMER));
+          group(`${us.name} against ${them.name}`, all.filter((x) => x.theme)), group(all.some((x) => x.theme) ? 'Any two sides' : 'Moments of a Test', all.filter((x) => !x.theme && x.goal.kind !== 'match')), group('Whole matches', all.filter((x) => x.goal.kind === 'match')))));
   }
   private card(s: Scenario): HTMLElement {
     const on = s.id === this.scenario.id;

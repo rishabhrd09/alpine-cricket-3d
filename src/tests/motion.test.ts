@@ -183,6 +183,8 @@ test('a batter holds on to the bat, stands on his feet as he hits, and moves wit
       body.update(s, DT); if (s > -1.4) w.frame(body.rig, `${hand} ${kind} at ${(s - (body.swing?.tContact ?? tc)).toFixed(2)}`, rest);
       // both hands on the handle, all the time
       for (const side of [0, 1] as const) {
+        // the bottom hand may let go once the stroke is over, never before
+        if (body.loose(s) > 0 && side === (hand === 'right' ? 1 : 0)) { assert.ok(body.swing && s > body.swing.tContact + 0.05, `${hand} ${kind}: a hand let go too soon`); continue; }
         fistAt(body.rig, side, v); qRotate(body.bat.q, 0, 1, 0, up);
         const d = [v[0] - body.bat.p[0], v[1] - body.bat.p[1], v[2] - body.bat.p[2]], along = d[0] * up[0] + d[1] * up[1] + d[2] * up[2], off = Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - along * along));
         loose = Math.max(loose, off); assert.ok(off < 0.045 && Math.abs(along) < BAT.bladeTop, `${hand} ${kind}: hand ${side} off the handle at ${(s - tc).toFixed(2)} (${off.toFixed(3)} m beside it, ${along.toFixed(3)} m along)`);

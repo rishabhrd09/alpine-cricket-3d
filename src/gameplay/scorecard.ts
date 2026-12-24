@@ -3,10 +3,12 @@ import { h, toggle } from '../core/dom.ts';
 import { dismissalText, innings, oversText, runRate, totalExtras } from '../physics/cricket-rules.ts';
 import type { BowlerLine, Hand, Innings } from '../physics/cricket-rules.ts';
 import type { MatchController } from './match-controller.ts';
+import type { Award } from './awards.ts';
+import type { StoryLine } from './narrator.ts';
 import { beehive, hideTip, overBars, pickBalls, pitchMap, wagonWheel, worm } from './charts.ts';
 
-type Tab = 'card' | 'wheel' | 'pitch' | 'worm';
-const TABS: readonly (readonly [Tab, string])[] = [['card', 'Scorecard'], ['wheel', 'Wagon wheel'], ['pitch', 'Pitch map'], ['worm', 'Run rate']];
+type Tab = 'card' | 'story' | 'wheel' | 'pitch' | 'worm';
+const TABS: readonly (readonly [Tab, string])[] = [['card', 'Scorecard'], ['story', 'Ball by ball'], ['wheel', 'Wagon wheel'], ['pitch', 'Pitch map'], ['worm', 'Run rate']];
 const rate = (runs: number, balls: number): string => (balls ? ((runs / balls) * 100).toFixed(1) : '');
 const economy = (b: BowlerLine): string => (b.balls ? ((b.runs * 6) / b.balls).toFixed(2) : '');
 
@@ -22,6 +24,8 @@ export class Scorecard {
   private tab: Tab = 'card';
   private which = 0;
   private who = -1;
+  /** everything the commentator has said */ story: readonly StoryLine[] = [];
+  private awards: readonly Award[] = [];
 
   constructor() {
     this.root = h('section.sheet.scorecard', { hidden: true, 'aria-label': 'Scorecard' }, h('header', {}, h('div', {}, this.title, this.headline), this.actions), h('div.bar', {}, this.tabs, this.sides), this.body);
@@ -29,8 +33,8 @@ export class Scorecard {
   }
   get shown(): boolean { return !this.root.hidden; }
 
-  open(m: MatchController, o: { title: string; headline: string; actions: { label: string; primary?: boolean; run: () => void }[]; tab?: Tab }): void {
-    this.m = m; this.which = m.match.current; this.tab = o.tab ?? 'card'; this.who = -1;
+  open(m: MatchController, o: { title: string; headline: string; actions: { label: string; primary?: boolean; run: () => void }[]; tab?: Tab; /** set above the figures */ awards?: readonly Award[] }): void {
+    this.m = m; this.which = m.match.current; this.tab = o.tab ?? 'card'; this.who = -1; this.awards = o.awards ?? [];
     this.title.textContent = o.title; this.headline.textContent = o.headline;
     this.actions.replaceChildren(...o.actions.map((a) => h(a.primary ? 'button.primary' : 'button.quiet', { type: 'button', onclick: a.run }, a.label)));
     this.root.hidden = false; this.draw();
@@ -53,7 +57,7 @@ export class Scorecard {
     this.sides.replaceChildren(...all.map((x, n) => h('button', { type: 'button', class: n === this.which ? 'on' : undefined, onclick: () => { this.which = n; this.who = -1; this.draw(); } }, `${m.teams[x.side].name}${many ? (all.slice(0, n).some((q) => q.side === x.side) ? ' 2nd' : ' 1st') : ''}`)));
     this.sides.hidden = all.length < 2 || this.tab === 'worm';
     for (const b of this.tabs.children) { const on = (b as HTMLElement).dataset.id === this.tab; toggle(b, 'on', on); b.setAttribute('aria-selected', String(on)); }
-    this.body.replaceChildren(...(this.tab === 'card' ? this.card(m, i) : this.tab === 'wheel' ? this.wheel(m, i) : this.tab === 'pitch' ? this.pitch(m, i) : [worm(m.match, m.teams.map((t) => t.short)), overBars(i, m.match.format.overs)]));
+    this.body.replaceChildren(...(this.tab === 'card' ? this.card(m, i) : this.tab === 'story' ? this.told() : this.tab === 'wheel' ? this.wheel(m, i) : this.tab === 'pitch' ? this.pitch(m, i) : [worm(m.match, m.teams.map((t) => t.short)), overBars(i, m.match.format.overs)]));
   }
 
   private card(m: MatchController, i: Innings): Node[] {
@@ -65,7 +69,8 @@ export class Scorecard {
     const waiting = bat.filter((p) => !i.batters.some((b) => b.id === p.id)).map((p) => p.name);
     const extras = [[e.byes, 'b'], [e.legbyes, 'lb'], [e.wides, 'w'], [e.noballs, 'nb']].filter(([n]) => n).map(([n, k]) => `${k} ${n}`).join(', ');
     const table = (head: readonly string[], body: Node[], cls: string): HTMLElement => h('table', { class: cls }, h('thead', {}, h('tr', {}, ...head.map((t, n) => h('th', { scope: 'col', class: n < (cls === 'bat' ? 2 : 1) ? (n ? 'left how' : 'left') : undefined }, t)))), h('tbody', {}, ...body));
-    return [h('div.columns', {},
+    const lead = this.which === m.match.current && this.awards.length ? [h('div.awards', {}, ...this.awards.map((a) => h('div', {}, h('span', {}, a.label), h('b', {}, a.name), h('span', {}, a.note))))] : [];
+    return [...lead, h('div.columns', {},
       h('div', {}, table([m.teams[i.side].name, '', 'R', 'B', '4s', '6s', 'SR'], rows, 'bat'),
         h('p.total', {}, h('span', {}, `Extras ${totalExtras(i)}${extras ? ` (${extras})` : ''}`), h('b', {}, `${i.runs}/${i.wickets}${i.declared ? ' dec' : ''}`), h('span', {}, `${oversText(i.balls)} overs, ${runRate(i).toFixed(2)} an over`)),
         waiting.length ? h('p.note', {}, `${i.closed ? 'Did not bat' : 'Still to bat'}: ${waiting.join(', ')}`) : null),
@@ -73,6 +78,12 @@ export class Scorecard {
         i.fow.length ? h('div.fow', {}, h('h3', {}, 'Fall of wickets'), h('p', {}, i.fow.map((f, n) => `${n + 1}-${f.runs} (${bat[f.batter]?.short ?? ''}, ${oversText(f.balls)})`).join(', '))) : null))];
   }
 
+  /** Ball by ball, the latest first. */
+  private told(): Node[] {
+    const list = this.story.filter((l) => l.innings === this.which);
+    if (!list.length) return [h('p.note', {}, 'Nothing told yet. Balls that were simulated are only in the figures.')];
+    return [h('ol.story', { tabindex: '0' }, ...[...list].reverse().map((l) => h('li', { 'data-tone': l.tone || undefined }, h('b', {}, l.at), h('span', {}, l.text), h('i', {}, l.score))))];
+  }
   /** A row of names to narrow a chart to one person. */
   private people(list: readonly { id: number; label: string }[], all: string): HTMLElement {
     const b = (id: number, label: string): HTMLElement => h('button', { type: 'button', class: id === this.who ? 'on' : undefined, onclick: () => { this.who = id; this.draw(); } }, label);
