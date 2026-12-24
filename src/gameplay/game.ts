@@ -38,7 +38,6 @@ import { Narrator } from './narrator.ts';
 import type { StoryLine } from './narrator.ts';
 import type { Part, Plan } from './menus.ts';
 import { Scorecard } from './scorecard.ts';
-import { goalText } from './scenarios.ts';
 import type { Scenario, Verdict } from './scenarios.ts';
 import { MatchSound } from './sounds.ts';
 import { Recorder, capture, holdSeam, makeStage, turnBall } from './stage.ts';
@@ -154,7 +153,6 @@ export class Game {
     while (this.view.dress(m, 2) > 0) await nextFrame();
     saveProfile(this.profile);
     this.askBowler();
-    if (m.challenge) this.hud.say(m.challenge.scenario.label, goalText(m.challenge.scenario), 6, 'gold');
     await this.dip(false);
   }
   /** for tests: the seed in the plan is used as given */ fixedSeed = false;

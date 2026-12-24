@@ -276,7 +276,11 @@ export class MatchController implements PlayHost {
   // ---- the field -----------------------------------------------------------------------------------------------------
 
   /** What the computer captain would set for this bowler and batter now. */
-  private captainsField(): string { const p = this.striker.player; return chooseField(this.profile, this.sit, this.cond, this.rng, { batter: p ?? undefined, hand: this.hand, look: this.pitch.look, faced: strikerLine(innings(this.match)).balls, bold: this.teams[this.fielding].captain?.bold }); }
+  private captainsField(): string {
+    const p = this.striker.player, own = this.humanBowls && this.challenge?.scenario.field;
+    if (own && fieldById(own).for === (this.profile.style === 'pace' ? 'pace' : 'spin')) return own;
+    return chooseField(this.profile, this.sit, this.cond, this.rng, { batter: p ?? undefined, hand: this.hand, look: this.pitch.look, faced: strikerLine(innings(this.match)).balls, bold: this.teams[this.fielding].captain?.bold });
+  }
   /** How far back the keeper stands. */
   private keeperBack(): number { const b = this.profile; return b.style !== 'pace' || b.pace < 118 ? 1.22 : lerp(10.5, 18, smooth(118, 148, b.pace)); }
   setField(id: string): void {

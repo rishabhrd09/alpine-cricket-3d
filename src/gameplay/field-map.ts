@@ -31,8 +31,16 @@ export function drawField(c: HTMLCanvasElement, m: MatchController, ball: readon
     dot(x, y, (o.names ? 3.4 : 2.9) * u + 1.2, p === m.bowler ? '#e8b34b' : p === m.keeper ? '#f2d9a0' : '#ffffff');
   }
   if (o.names) {
-    g.font = `500 ${Math.round(13 * Math.max(1, u * 0.8))}px "Barlow Condensed", sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.92)'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4;
-    m.spots.forEach(([x, y], i) => { const near = m.spots.some(([p, q], j) => j < i && Math.abs(Y(p) - Y(x)) < 15 && Math.abs(X(q) - X(y)) < 60); g.fillText(nameOf(x, y, m.hand), X(y), Y(x) + (near ? 7.4 * u + 12 : -5.2 * u - 3)); });
+    const size = Math.round(13 * Math.max(1, u * 0.8)), off = 5.2 * u + 3;
+    g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.textAlign = 'left'; g.fillStyle = 'rgba(255,255,255,.92)'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4;
+    // a cordon of slips has one name between them; every other name goes above its man, or wherever beside him there is room
+    const men = m.spots.map(([x, y]) => ({ name: nameOf(x, y, m.hand) as string, x: X(y), y: Y(x) })), cordon = men.filter((p) => / slip$/.test(p.name) && !p.name.startsWith('Leg')), taken: [number, number, number, number][] = men.map((p) => [p.x - 4 * u, p.y - 4 * u, p.x + 4 * u, p.y + 4 * u]);
+    const labels = cordon.length > 1 ? [{ name: `${['', '', 'Two', 'Three', 'Four', 'Five'][cordon.length]} slips`, x: cordon.reduce((n, p) => n + p.x, 0) / cordon.length, y: cordon.reduce((n, p) => n + p.y, 0) / cordon.length }, ...men.filter((p) => !cordon.includes(p))] : men;
+    for (const { name, x, y } of labels) {
+      const w = g.measureText(name).width, tries: [number, number][] = [[x - w / 2, y - off], [x - w / 2, y + off + size * 0.72], [x + off, y + size * 0.35], [x - off - w, y + size * 0.35], [x - w / 2, y - off - size], [x - w / 2, y + off + size * 1.7]];
+      const free = ([a, b]: [number, number]): boolean => !taken.some((t) => a < t[2] && a + w > t[0] && b - size * 0.72 < t[3] && b > t[1]), [a, b] = tries.find(free) ?? tries[0];
+      g.fillText(name, a, b); taken.push([a, b - size * 0.72, a + w, b]);
+    }
     g.shadowBlur = 0;
   }
   if (ball) dot(ball[0], ball[1], 2.2 * u + 1.2, '#ff5a48', '#ffffff');
