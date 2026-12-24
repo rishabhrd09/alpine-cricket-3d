@@ -1,0 +1,159 @@
+// Every bowler of every side, and every signature action: feet that stay where they come down, joints that never jump,
+// and the ball in the right place at the moment it is let go.
+//
+// Limits stand a little above what the movement does today, so that they notice when something gets worse.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ballInHand, bowlingPose, breaksOff, planAction, seamInHand } from '../characters/bowling-anim.ts';
+import type { BowlingAction } from '../characters/bowling-anim.ts';
+import { SIGNATURE_ACTIONS, styleOf } from '../characters/bowling-style.ts';
+import { B, BONE_NAMES, jointAt, makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
+import type { Rig } from '../characters/skeleton.ts';
+import type { Quat, Vec3 } from '../core/math.ts';
+import { MatchController } from '../gameplay/match-controller.ts';
+import { TEAMS } from '../gameplay/teams.ts';
+import { PITCH, qRotate } from '../physics/cricket-ball.ts';
+import { paceBowler, spinBowler } from '../physics/cricket-bowling.ts';
+import type { BowlerProfile } from '../physics/cricket-bowling.ts';
+
+const HZ = 120, P = makeBodyPose(), far = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const at = (r: Rig, b: number, x = 0, y = 0, z = 0): Vec3 => jointAt(r, b, [0, 0, 0], x, y, z);
+const SOLES = [[B.FOOT_L, 0.055], [B.FOOT_L, -0.15], [B.FOOT_R, 0.055], [B.FOOT_R, -0.15]] as const;
+const BODY = [B.HIPS, B.HEAD, B.UARM_L, B.UARM_R, B.SHIN_L, B.SHIN_R, B.FOOT_L, B.FOOT_R], ARMS = [B.FARM_L, B.FARM_R, B.HAND_L, B.HAND_R], ALL = [...BODY, ...ARMS];
+
+// who bowls with the left arm, who spins the ball and off what
+const LEFT = 'starc jansen jadeja axar kuldeep maharaj santner ravindra'.split(' '), FINGER = 'ashwin jadeja axar sundar lyon head root bashir maharaj markram santner ravindra phillips'.split(' '), WRIST = 'kuldeep labuschagne smith'.split(' ');
+/** A bowler with this signature, of a given height. */
+function signed(signature: string, height: number): BowlerProfile {
+  const arm = LEFT.includes(signature) ? 'left' : 'right';
+  if (FINGER.includes(signature) || WRIST.includes(signature)) return spinBowler(WRIST.includes(signature) ? 'wrist' : 'finger', { signature, arm, releaseZ: 0.92 + 0.62 * height });
+  return paceBowler({ signature, arm, pace: 140, releaseZ: 1.03 + 0.62 * height });
+}
+const sides = TEAMS.flatMap((t) => t.players.flatMap((p): [string, BowlerProfile, number][] => (p.bowl ? [[`${p.name} of ${t.name}`, p.bowl, p.look.height]] : [])));
+const signatures = Object.keys(SIGNATURE_ACTIONS).map((k): [string, BowlerProfile, number] => [k, signed(k, 1.86), 1.86 / 1.79]);
+const everybody = [...sides, ...signatures];
+
+/** Plays an action from the mark to the end of the follow-through. */
+function play(act: BowlingAction, look: (r: Rig, t: number) => void): Rig {
+  const r = makeRig(act.scale), n = Math.ceil(act.run.tEnd * HZ);
+  for (let i = 0; i <= n; i++) { solveRig(bowlingPose(P, act, i / HZ), r); look(r, i / HZ); }
+  return r;
+}
+
+test('the ball is let go where and when the delivery starts, by everybody, over and round the wicket', () => {
+  let worst = 0, who = '';
+  for (const [name, b, scale] of everybody) for (const side of ['over', 'round'] as const) {
+    const act = planAction(b, side, 0, 0, scale), r = makeRig(act.scale), t = act.run.tRelease, h: Vec3 = [0, 0, 0];
+    for (let i = 40; i >= 0; i--) solveRig(bowlingPose(P, act, t - i / HZ), r);
+    const d = far(ballInHand(r, b.arm, h), act.run.release);
+    if (d > worst) { worst = d; who = `${name} ${side}`; }
+    assert.ok(d < 0.01, `${name}, ${side}: ${(d * 100).toFixed(1)} cm from the release point`);
+    // all of a front foot behind the popping crease is not asked for, some of it is
+    const front = act.falls.find((f) => f.kind === 'front');
+    assert.ok(front && PITCH.length - front.a > PITCH.length - PITCH.popping, `${name}, ${side}: over the line`);
+    // the ring walks in for two seconds before the ball is bowled
+    assert.ok(t > 2.4 && act.run.tEnd > t + 1.2, `${name}: ${t.toFixed(2)} s from the mark to the release`);
+  }
+  assert.ok(who, `worst ${worst}`);
+});
+
+test('planted feet stay planted, no joint jumps and nothing goes into the ground', (t) => {
+  let slides = 0, jump = 0, whip = 0, jumper = '', whipper = '';
+  for (const [name, b, scale] of everybody) for (const side of ['over', 'round'] as const) {
+    if (side === 'round' && b.signature && SIGNATURE_ACTIONS[b.signature]) continue;
+    const act = planAction(b, side, 0, 0, scale);
+    let one: Vec3[] = [], two: Vec3[] = [], sole: Vec3[] = [], slip = 0, stood = 0, body = 0, arm = 0, bw = '', aw = '', under = 0;
+    play(act, (r, time) => {
+      const now = ALL.map((j) => at(r, j)), s = SOLES.map(([j, z]) => at(r, j, 0, -0.098, z)), when = (time - act.run.tRelease).toFixed(2);
+      if (two.length) now.forEach((p, i) => {
+        // how far from where it was going, in a hundred-and-twentieth of a second
+        const d = Math.hypot(...[0, 1, 2].map((c) => p[c] - 2 * one[i][c] + two[i][c]));
+        if (i < BODY.length) { if (d > body) { body = d; bw = `${BONE_NAMES[ALL[i]]} at ${when}`; } } else if (d > arm) { arm = d; aw = `${BONE_NAMES[ALL[i]]} at ${when}`; }
+      });
+      for (const p of s) under = Math.max(under, -p[2]);
+      if (sole.length) for (const k of [0, 2]) {
+        let d = Infinity;
+        for (const q of [k, k + 1]) if (s[q][2] < 0.01 && sole[q][2] < 0.01) d = Math.min(d, Math.hypot(s[q][0] - sole[q][0], s[q][1] - sole[q][1]));
+        if (d < Infinity) { slip += d; stood += 1 / HZ; }
+      }
+      two = one; one = now; sole = s;
+    });
+    const slide = (slip / stood) * 100;
+    assert.ok(slide < 7.5, `${name}, ${side}: planted feet slide ${slide.toFixed(1)} cm/s`);
+    assert.ok(body < 0.08, `${name}, ${side}: ${bw} is ${(body * 100).toFixed(1)} cm off its course`);
+    assert.ok(arm < 0.075, `${name}, ${side}: ${aw} is ${(arm * 100).toFixed(1)} cm off its course`);
+    assert.ok(under < 0.01, `${name}, ${side}: ${(under * 100).toFixed(1)} cm into the ground`);
+    slides = Math.max(slides, slide); if (body > jump) { jump = body; jumper = `${name}, ${bw}`; } if (arm > whip) { whip = arm; whipper = `${name}, ${aw}`; }
+  }
+  t.diagnostic(`slides ${slides.toFixed(1)} cm/s; body off course by ${(jump * 100).toFixed(1)} cm (${jumper}), arms by ${(whip * 100).toFixed(1)} cm (${whipper})`);
+});
+
+test('the arm comes over straight and the knee of the front leg holds', () => {
+  for (const [name, b, scale] of everybody) {
+    const act = planAction(b, 'over', 0, 0, scale), left = b.arm === 'left', S = left ? B.UARM_L : B.UARM_R, K = left ? [B.THIGH_R, B.SHIN_R, B.FOOT_R] : [B.THIGH_L, B.SHIN_L, B.FOOT_L], bend: number[] = [];
+    const angle = (r: Rig, p: number, q: number, s: number): number => { const a = at(r, p), m = at(r, q), c = at(r, s), x = far(a, m), y = far(m, c), z = far(a, c); return Math.acos(Math.max(-1, Math.min(1, (x * x + y * y - z * z) / (2 * x * y)))) * (180 / Math.PI); };
+    let knee = 180, up = false;
+    play(act, (r, t) => {
+      if (t > act.run.tRelease + 0.004) return;
+      if (t > act.run.tBackFoot && at(r, S + 2)[2] > at(r, S)[2]) up = true;
+      if (up) bend.push(angle(r, S, S + 1, S + 2));
+      if (t > act.run.tFrontFoot) knee = Math.min(knee, angle(r, K[0], K[1], K[2]));
+    });
+    // fifteen degrees are what the law allows it to straighten by
+    assert.ok(up && Math.max(...bend) - Math.min(...bend) < 15, `${name}: the elbow goes from ${Math.min(...bend).toFixed(0)} to ${Math.max(...bend).toFixed(0)}`);
+    assert.ok(knee > 110, `${name}: collapses on the front leg, ${knee.toFixed(0)}`);
+  }
+});
+
+test('nobody bowls like anybody else', () => {
+  const ways = sides.map(([, b]) => styleOf(b));
+  assert.equal(new Set(ways).size, ways.length, 'two bowlers of the invented sides share an action');
+  const told = new Set(signatures.map(([, b, s]) => { const a = planAction(b, 'over', 0, 0, s); return `${a.run.length} ${a.run.speed} ${a.run.tRelease.toFixed(2)} ${a.style.load} ${a.style.slot}`; }));
+  assert.equal(told.size, signatures.length);
+  // without a signature a bowler still gets an action that suits him
+  assert.ok(styleOf(paceBowler({ pace: 146 })).top > styleOf(paceBowler({ pace: 122 })).top);
+  assert.notEqual(styleOf(spinBowler('wrist')), styleOf(spinBowler('finger')));
+  assert.equal(styleOf(paceBowler({ pace: 130, signature: 'nobody' })).stiff, 0);
+});
+
+test('a seam bowler holds the seam up towards the batter and a spinner across his fingers', () => {
+  const q: Quat = [0, 0, 0, 1], n: Vec3 = [0, 0, 0];
+  for (const [name, b, scale] of sides) {
+    const act = planAction(b, 'over', 0, 0, scale), r = makeRig(act.scale);
+    for (let i = 30; i >= 0; i--) solveRig(bowlingPose(P, act, act.run.tRelease - i / HZ), r);
+    seamInHand(r, b.arm, b.style !== 'pace', q); qRotate(q, 1, 0, 0, n);
+    assert.ok(Math.abs(Math.hypot(...q) - 1) < 1e-6);
+    // the axis the seam goes round lies across the pitch for one, and along the fingers, more or less upright, for the other
+    if (b.style === 'pace') assert.ok(Math.abs(n[1]) > 0.8, `${name}: ${n.map((x) => x.toFixed(2))}`); else assert.ok(Math.abs(n[2]) > 0.5, `${name}: ${n.map((x) => x.toFixed(2))}`);
+  }
+});
+
+test('from the walk to his mark into the run, and from the follow-through into the field, a bowler never jumps', (t) => {
+  let worst = 0, what = '', breaks = 0;
+  for (const seed of [41, 77]) {
+    const m = new MatchController({ format: 't20', humans: [false, false], seed, tod: 'midday' });
+    let one: Vec3[] = [], two: Vec3[] = [], who: unknown = null, end = -1, was = false, since = 9, balls = 0;
+    m.start();
+    for (let i = 0; i < 60 * 60 * 12 && balls < 40; i++) {
+      const before = m.now;
+      m.step(1 / 60); m.pose();
+      for (const e of m.take()) if (e.type === 'setup') { one = []; balls++; }
+      if (m.bowler !== who || m.end !== end || m.now - before < 1 / 61) { one = []; who = m.bowler; end = m.end; }
+      if (!one.length) two = [];
+      if (was && !m.bowling) { since = 0; breaks++; } else since += 1 / 60;
+      was = m.bowling;
+      const now = BODY.map((j) => at(m.bowler.rig, j));
+      // setting off, and the third of a second in which he becomes a fielder
+      if (two.length && ((m.phase === 'runup' && m.runT < 0.5) || (since < 0.33 && m.bowler.act === 'move'))) now.forEach((p, k) => {
+        const d = Math.hypot(...[0, 1, 2].map((c) => p[c] - 2 * one[k][c] + two[k][c]));
+        if (d > worst) { worst = d; what = `${BONE_NAMES[BODY[k]]} of ${m.bowler.player?.name}, ${m.phase} ${m.runT.toFixed(2)}`; }
+      });
+      two = one; one = now;
+    }
+  }
+  t.diagnostic(`off course by ${(worst * 100).toFixed(1)} cm at most, ${what}; ${breaks} follow-throughs`);
+  assert.ok(breaks > 40 && worst < 0.18, `${what}: ${(worst * 100).toFixed(1)} cm`);
+  // he breaks off with a foot coming down, not a moment before it
+  const act = planAction(sides[0][1], 'over'), f = act.falls.filter((x) => x.on > act.run.tRelease)[1];
+  assert.ok(breaksOff(act, f.on - 0.1) > f.on && breaksOff(act, f.on + 0.01) === f.on + 0.01);
+});

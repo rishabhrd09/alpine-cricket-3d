@@ -77,7 +77,7 @@ export class Person implements Mover {
     this.mixT = Math.max(0.01, seconds, (0.8 - this.rig.wp[1]) * 1.5);
   }
   /** Continues from a pose solved elsewhere: the bowler's action, the batter's stroke. */
-  adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; if (this.carried > 0) { this.v = this.carried; this.carried = 0; } this.ease(seconds); }
+  adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; this.ease(seconds); }
 
   place(x: number, y: number, hd = this.hd): void { this.elsewhere = Math.hypot(x - this.x, y - this.y) > 0.35; this.x = this.gx = x; this.y = this.gy = y; this.hd = this.dir = hd; this.v = this.spin = 0; this.through = false; this.mix = 1; }
   go(x: number, y: number, pace = 1.5, through = false): void { this.gx = x; this.gy = y; this.pace = pace; this.through = through; }
@@ -98,12 +98,7 @@ export class Person implements Mover {
   get busy(): boolean { return STILL.has(this.act) && this.t < LASTS[this.act]; }
 
   /** Moves the change from one pose to the next along, for somebody whose pose is solved elsewhere. */
-  blend(dt: number): void {
-    if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.mixT);
-    // how fast that takes him along, so that he goes on as fast when it is over
-    if (this.led && dt > 0) { const v = Math.hypot(this.x - this.wasX, this.y - this.wasY) / dt; this.carried += (Math.min(v, 7) - this.carried) * Math.min(1, dt * 14); this.wasX = this.x; this.wasY = this.y; }
-  }
-  private carried = 0; private wasX = 0; private wasY = 0;
+  blend(dt: number): void { if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.mixT); }
 
   step(dt: number): void {
     this.elsewhere = false; this.t += dt; this.hold = Math.max(0, this.hold - dt); this.wait = Math.max(0, this.wait - dt);

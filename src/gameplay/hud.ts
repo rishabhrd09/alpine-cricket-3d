@@ -9,6 +9,7 @@ import { chaseState, fieldPhase, innings, mayBowl, nonStrikerLine, oversText, ru
 import type { BatterLine, Hand } from '../physics/cricket-rules.ts';
 import { drawTrace } from './charts.ts';
 import type { MatchEvent } from './events.ts';
+import type { StoryLine } from './narrator.ts';
 import { drawField } from './field-map.ts';
 import { HELP } from './match-controller.ts';
 import type { LastBall, MatchController } from './match-controller.ts';
@@ -42,6 +43,7 @@ export class Hud {
   private readonly hints = h('ul.hints'); private readonly prompt = h('p.prompt', { role: 'status' }); private readonly toast = h('p.toast', { role: 'status' });
   private readonly picker = h('section.sheet.bowlers', { hidden: true, 'aria-label': 'Next bowler' });
   /** the timing of this ball has been told */ private timed = false;
+  private readonly told = h('p.told', { role: 'log', 'aria-live': 'polite' }); private toldLeft = 0; private toldFor = 0; private next: StoryLine | null = null;
   private bannerLeft = 0; private timingLeft = 0; private cardLeft = 0; private toastLeft = 0;
   private seen = ''; private hinted = ''; private listed = ''; private tick = 0;
   private stageShown = '';
@@ -57,20 +59,23 @@ export class Hud {
     this.bowl.append(this.list, h('div.dials', {}, h('label', {}, h('span', {}, 'Seam', h('kbd', {}, 'Q'), h('kbd', {}, 'E')), h('div.dial', {}, h('i.mid'), this.seam)), h('label', {}, h('span', {}, 'Effort', h('kbd', {}, 'Z'), h('kbd', {}, 'X')), h('div.dial', {}, this.effort)), h('label', {}, h('span', {}, 'Energy'), h('div.dial.energy', {}, this.energy))), this.side, this.target);
     this.meter.append(h('div.track', {}, ...this.beats, this.over, ...this.ticks, this.cursor));
     this.review.append(h('h2', {}, 'Decision review'), this.asked, this.trace, this.rows, this.verdict);
-    this.root = h('div.hud', { hidden: true }, this.card, this.radar, this.banner, this.bowl, this.meter, this.timing, this.review, this.prompt, this.hints, this.toast, this.bug, this.picker);
+    this.root = h('div.hud', { hidden: true }, this.card, this.radar, this.banner, this.bowl, this.meter, this.timing, this.review, this.prompt, this.hints, this.toast, this.told, this.bug, this.picker);
   }
 
   get shown(): boolean { return !this.root.hidden; }
   show(on: boolean): void { this.root.hidden = !on; }
   /** The match graphics step aside for a full-screen picture, a replay for instance. */
   quiet(on: boolean): void { toggle(this.root, 'quiet', on); }
-  reset(): void { this.bannerLeft = this.timingLeft = this.cardLeft = this.toastLeft = 0; this.seen = this.listed = '?'; this.timed = false; this.closeReview(); this.picker.hidden = true; }
+  reset(): void { this.bannerLeft = this.timingLeft = this.cardLeft = this.toastLeft = 0; this.toldLeft = 0; this.next = null; this.seen = this.listed = '?'; this.timed = false; this.closeReview(); this.picker.hidden = true; }
 
   // ---- every frame ---------------------------------------------------------------------------------------------------
 
   update(m: MatchController, s: Stage, dt: number, f: HudFrame): void {
     if (this.root.hidden) return;
     this.scoreBar(m);
+    this.toldLeft -= dt; this.toldFor += dt;
+    if (this.next && (this.toldFor > 2.6 || this.toldLeft <= 0)) { const n = this.next; this.next = null; this.write(n); }
+    toggle(this.told, 'on', this.toldLeft > 0); toggle(this.root, 'telling', this.toldLeft > 0);
     this.bannerLeft -= dt; this.timingLeft -= dt; this.cardLeft -= dt; this.toastLeft -= dt;
     toggle(this.banner, 'on', this.bannerLeft > 0); toggle(this.timing, 'on', this.timingLeft > 0); toggle(this.card, 'on', this.cardLeft > 0); toggle(this.toast, 'on', this.toastLeft > 0);
     this.bowling(m);
@@ -139,7 +144,8 @@ export class Hud {
     const human = m.humanBats;
     switch (e.type) {
       case 'setup': this.timingLeft = 0; this.cardLeft = Math.min(this.cardLeft, 0.8); break;
-      case 'release': this.timed = false; this.hand = m.hand; this.showBall(m.last, this.hand, m, !human); this.cardLeft = 6; if (e.noBall) this.say('No-ball', '', 1.4); break;
+      case 'runup': if (!human) { this.toldLeft = 0; this.next = null; } break;
+      case 'release': this.toldLeft = 0; this.next = null; this.timed = false; this.hand = m.hand; this.showBall(m.last, this.hand, m, !human); this.cardLeft = 6; if (e.noBall) this.say('No-ball', '', 1.4); break;
       case 'scored': {
         this.showBall(m.last, this.hand, m, true); this.cardLeft = 4.2;
         if (human && !this.timed && m.last?.grade && m.settings.assist !== 'raw') this.showTiming(m.last, HELP[m.settings.assist].assist);
@@ -176,6 +182,9 @@ export class Hud {
     put(this.bannerTitle, title); put(this.bannerNote, note); this.banner.dataset.kind = kind; this.bannerLeft = seconds;
     this.banner.style.animation = 'none'; void this.banner.offsetWidth; this.banner.style.animation = '';
   }
+  /** What the commentator makes of it, over the score bar. A second line waits until the first can have been read. */
+  tell(l: StoryLine): void { if (this.toldLeft > 0 && this.toldFor < 2.6 && l.tone === 'over') this.next = l; else this.write(l); }
+  private write(l: StoryLine): void { put(this.told, l.text); this.told.dataset.tone = l.tone; this.toldFor = 0; this.toldLeft = clamp(1.6 + l.text.length * 0.055, 3, 7); }
   note(text: string, seconds = 1.6): void { put(this.toast, text); this.toastLeft = seconds; }
   /** `row`: along the foot of the picture, where a list down the side would be in the way. */
   hint(list: readonly Hint[], row = false): void {
@@ -230,5 +239,6 @@ export class Hud {
   get picking(): boolean { return !this.picker.hidden; }
   /** A number key while choosing. */
   pickKey(n: number): void { this.picker.querySelector<HTMLElement>(`[data-key="${n}"]`)?.click(); }
-  pickBest(): void { this.picker.querySelector<HTMLElement>('.best, [data-key="1"]')?.click(); }
+  /** The one the keys have moved to, or the captain's own choice. */
+  pickBest(): void { const a = document.activeElement; (a instanceof HTMLElement && this.picker.contains(a) ? a : this.picker.querySelector<HTMLElement>('.best, [data-key="1"]'))?.click(); }
 }

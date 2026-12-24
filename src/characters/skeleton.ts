@@ -493,7 +493,7 @@ function armIkHeld(r: Rig, s: 0 | 1, A: ArmPose): void {
   unit(v3);
   const cA = clamp((UARM * UARM + D * D - L2 * L2) / (2 * UARM * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
   clearElbow(r, side, v2, v3, cA, sA, D);
-  if (A.fixed) r.elbows[s * 3] = r.elbows[s * 3 + 1] = r.elbows[s * 3 + 2] = 0; else bring(r, s, sA);
+  bring(r, s, sA);
   for (let k = 0; k < 3; k++) v4[k] = v2[k] * UARM * cA + v3[k] * UARM * sA;               // shoulder to elbow
   // the elbow folds the forearm towards -z
   for (let k = 0; k < 3; k++) { Y[k] = -v4[k] / UARM; Z[k] = -(v2[k] * D - v4[k]); }

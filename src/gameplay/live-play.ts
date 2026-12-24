@@ -272,7 +272,11 @@ export class LivePlay {
     this.holder = null; this.throwing = null;
     this.track.trace(s, h.env, -240, 6);
     this.flight = { to: e, taker, take: taker ? this.meet(taker, s.t) : null };
-    if (this.flight.take && taker) { const k = this.flight.take, back = 0.35, l = Math.hypot(vx, vy) || 1; taker.strafe = true; taker.go(k.x + (vx / l) * back, k.y + (vy / l) * back, 4.5); taker.watch(from[0], from[1], 1); }
+    if (this.flight.take && taker) {
+      // a little beyond the place where they meet, and as fast as it takes to be there: he turns to the ball for the last steps only
+      const k = this.flight.take, back = 0.35, l = Math.hypot(vx, vy) || 1, x = k.x + (vx / l) * back, y = k.y + (vy / l) * back, far = taker.distance(x, y);
+      taker.strafe = far < 2; taker.go(x, y, clamp((far / Math.max(0.15, k.t - s.t - 0.25)) * 1.15, Math.min(4.5, taker.top), taker.top * 1.04)); taker.watch(from[0], from[1], 1);
+    }
     // the man backing up starts now
     let far: Person | null = null, bd = Infinity;
     for (const m of h.men) { if (m === taker || m === p || m === this.covers[1 - e]) continue; const lx = STUMPS[e] + (vx / (Math.hypot(vx, vy) || 1)) * 12, ly = (vy / (Math.hypot(vx, vy) || 1)) * 12, q2 = m.distance(lx, ly); if (q2 < bd) { bd = q2; far = m; } }
@@ -283,7 +287,7 @@ export class LivePlay {
     const tr = this.track;
     let best: Cut | null = null, bd = Infinity;
     for (let i = 1; i < tr.n; i++) {
-      const d = Math.hypot(tr.x[i] - p.gx, tr.y[i] - p.gy), z = tr.z[i], w = d + Math.max(0, z - 1.9) * 2;
+      const d = Math.hypot(tr.x[i] - p.gx, tr.y[i] - p.gy), z = tr.z[i], late = p.distance(tr.x[i], tr.y[i]) - 0.75 - Math.max(p.v * 0.9, 3.4) * (tr.t[i] - t0) - 0.5 * p.acc * Math.min(0.5, tr.t[i] - t0) ** 2, w = d + Math.max(0, z - 1.9) * 2 + Math.max(0, late) * 3;
       if (w < bd) { bd = w; best = { t: tr.t[i], x: tr.x[i], y: tr.y[i], z, speed: 20, need: Math.max(0, d - 0.7), margin: 0, dive: false }; }
       if (d > bd + 6) break;
     }
@@ -434,7 +438,9 @@ export class LivePlay {
       const give = (k: Person): number => (k.busy || k === this.spot?.by || k === this.flight?.taker || k === this.holder ? 0 : 1), a = give(p), b = give(q), w = a + b;
       if (!w) continue;
       const s = Math.min(1.1 * dt, (0.8 - d) * 5 * dt) / w, nx = dx / d, ny = dy / d;
-      p.x -= nx * s * a; p.y -= ny * s * a; q.x += nx * s * b; q.y += ny * s * b;
+      // (somebody who has got where he was going stays where that leaves him)
+      const shift = (k: Person, x: number, y: number): void => { if (k.there) { k.gx += x; k.gy += y; } k.x += x; k.y += y; };
+      shift(p, -nx * s * a, -ny * s * a); shift(q, nx * s * b, ny * s * b);
     }
   }
 
@@ -458,7 +464,7 @@ export class LivePlay {
     if (plan) { this.steer(); for (const p of h.men) if (p.wait <= 0 && (p.act === 'ready' || p.act === 'crouch') && !p.there) p.do('move', 0.2); }
     if (plan?.catcher && plan.catchAt) this.ready(plan.catcher, plan.catchAt, true);
     else if (plan?.chaser && plan.chaseAt) this.ready(plan.chaser, plan.chaseAt, false);
-    if (this.flight?.take && this.flight.taker) this.ready(this.flight.taker, this.flight.take, true);
+    if (this.flight?.take && this.flight.taker) { const p = this.flight.taker; if (!p.strafe && p.distance(p.gx, p.gy) < 1.8) p.strafe = true; this.ready(p, this.flight.take, true); }
     if (this.breaking && c >= this.breaking.at) { const b = this.breaking; this.breaking = null; if (this.holder === b.by && this.running) this.smash(b.end, b.by); }
     if (this.holder) {
       if (this.throwing) { if (c >= this.throwing.at + (this.throwing.flick ? FLICK : WIND)) this.release(); }

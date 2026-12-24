@@ -204,7 +204,7 @@ export function swingToStroke(s: Pick<SwingReading, 'kind' | 'side' | 'dx' | 'dy
   const off = -offOf(hand), side = s.side * off, back = s.foot === 'back';
   if (s.kind === 'defence') return { kind: back ? 'backdefence' : 'defence', aim: side * 12, power: Math.min(0.35, s.power), loft: 0, foot: back ? 'back' : 'front' };
   if (s.kind === 'cross') {
-    if (side > 0 && !s.low) return { kind: 'cut', aim: 80, power: s.power, loft: s.loft * 0.6, foot: 'back' };
+    if (side > 0 && !s.low) return s.loft > 0.8 ? { kind: 'uppercut', aim: 130, power: s.power, loft: s.loft, foot: 'back' } : { kind: 'cut', aim: 80, power: s.power, loft: s.loft * 0.6, foot: 'back' };
     // from the knee it is a sweep; the reverse of it has to travel a long way to the off side to be believed
     if (side > 0 && Math.abs(s.dx) > 0.3) return { kind: 'reversesweep', aim: 106, power: s.power, loft: 0, foot: 'front' };
     if (s.low) return { kind: s.loft > 0.5 ? 'slogsweep' : 'sweep', aim: s.loft > 0.5 ? -62 : -92, power: s.power, loft: s.loft > 0.5 ? s.loft : 0, foot: 'front' };
@@ -214,7 +214,7 @@ export function swingToStroke(s: Pick<SwingReading, 'kind' | 'side' | 'dx' | 'dy
   // meant to be straight still wanders by a hand's width.
   const share = clamp(s.dx / Math.max(0.05, Math.abs(s.dy)), -1, 1) * off;
   const aim = side === 0 ? share * 12 : side * (25 + Math.abs(share) * 35);
-  const kind: StrokeKind = aim > 24 ? (s.loft > 0.6 ? 'insideout' : 'coverdrive') : aim < -24 ? (aim < -42 ? 'flick' : 'ondrive') : s.loft > 0.6 ? 'loft' : 'drive';
+  const kind: StrokeKind = aim > 24 ? (s.loft > 0.6 ? 'insideout' : 'coverdrive') : aim < -24 ? (aim < -42 ? (s.loft > 0.6 ? 'pickup' : 'flick') : 'ondrive') : s.loft > 0.6 ? 'loft' : 'drive';
   return { kind, aim, power: s.power, loft: s.loft, foot: back ? 'back' : 'front' };
 }
 
@@ -1387,15 +1387,16 @@ const wrap = (a: number): number => (a > Math.PI ? a - TAU : a < -Math.PI ? a + 
 export function nameStroke(base: StrokeKind, aim: number, power: number, loft: number, stride: Stride, out: Stroke = { kind: base, aim, power, loft }): Stroke {
   const down = stride.crouch > 0.55, back = stride.foot === 'back';
   let kind = base;
-  if (base === 'coverdrive') kind = loft > 0.6 ? 'insideout' : aim > 66 ? 'squaredrive' : 'coverdrive';
-  else if (base === 'cut') { kind = down ? 'reversesweep' : power < 0.2 ? 'latecut' : 'cut'; aim = kind === 'latecut' ? 142 : kind === 'reversesweep' ? 106 : aim; }
-  else if (base === 'flick') { kind = power < 0.2 ? 'glance' : 'flick'; if (kind === 'glance') aim = -142; }
-  else if (base === 'sweep') { kind = loft > 0.6 ? 'slogsweep' : 'sweep'; if (kind === 'slogsweep') aim = -62; }
+  if (base === 'coverdrive') kind = loft > 0.6 ? 'insideout' : aim > 66 ? 'squaredrive' : back ? 'punch' : 'coverdrive';
+  else if (base === 'drive' && back && loft <= 0.6) kind = 'punch';
+  else if (base === 'cut') { kind = down ? 'reversesweep' : power < 0.2 ? 'latecut' : loft > 0.6 ? 'uppercut' : 'cut'; aim = kind === 'latecut' ? 142 : kind === 'reversesweep' ? 106 : kind === 'uppercut' ? 130 : aim; }
+  else if (base === 'flick') { kind = power < 0.2 ? 'glance' : loft > 0.6 ? 'pickup' : 'flick'; if (kind === 'glance') aim = -142; }
+  else if (base === 'sweep') { kind = loft > 0.6 ? 'slogsweep' : power < 0.2 ? 'paddle' : 'sweep'; if (kind === 'slogsweep') aim = -62; else if (kind === 'paddle') aim = -152; }
   else if (base === 'pull' && down) { kind = 'sweep'; aim = -96; }
   else if (base === 'defence' && back) kind = 'backdefence';
-  const rear = kind === 'cut' || kind === 'latecut' || kind === 'pull' || kind === 'hook' || kind === 'backdefence';
+  const rear = kind === 'cut' || kind === 'latecut' || kind === 'uppercut' || kind === 'punch' || kind === 'pull' || kind === 'hook' || kind === 'backdefence';
   out.kind = kind; out.aim = aim; out.power = power; out.foot = rear || back ? 'back' : 'front';
-  out.loft = kind === 'sweep' || kind === 'latecut' || kind === 'glance' ? 0 : loft;
+  out.loft = kind === 'sweep' || kind === 'latecut' || kind === 'glance' || kind === 'paddle' ? 0 : loft;
   return out;
 }
 

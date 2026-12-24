@@ -15,7 +15,8 @@ import type { Hand } from './cricket-rules.ts';
 
 export type StrokeKind =
   | 'leave' | 'duck' | 'defence' | 'backdefence' | 'drive' | 'ondrive' | 'coverdrive' | 'squaredrive' | 'latecut' | 'cut' | 'pull' | 'hook'
-  | 'glance' | 'flick' | 'sweep' | 'reversesweep' | 'scoop' | 'loft' | 'slogsweep' | 'insideout';
+  | 'glance' | 'flick' | 'sweep' | 'reversesweep' | 'scoop' | 'loft' | 'slogsweep' | 'insideout'
+  | 'punch' | 'steer' | 'uppercut' | 'pickup' | 'slog' | 'paddle';
 
 export interface Stroke {
   kind: StrokeKind;
@@ -40,11 +41,12 @@ interface StrokeSpec {
   /** multiplier on restitution: soft hands */ soft: number;
   /** lowest and highest contact */ zMin: number; zMax: number;
   /** body: 0 upright to 1 down on one knee */ crouch: number;
+  /** cross bat: how far the blade slopes down from level, degrees; unset, it depends on the height of the ball */ slope: number;
 }
 
 const S = (label: string, plane: Plane, foot: 'front' | 'back', full: number, short: number, aim: number, aimMin: number, aimMax: number, v0: number, v1: number, o: Partial<StrokeSpec> = {}): StrokeSpec => ({
   label, plane, foot, full, short, aim, aimMin, aimMax, v0, v1, r: plane === 'vertical' ? 1 : 0.92, e0: -4, e1: 40, back: plane === 'vertical' ? -2.5 : -2.05, through: 2.1, soft: 1,
-  zMin: 0.19, zMax: plane === 'vertical' ? 1.35 : 1.9, crouch: 0.12, ...o,
+  zMin: 0.19, zMax: plane === 'vertical' ? 1.35 : 1.9, crouch: 0.12, slope: NaN, ...o,
 });
 
 export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> = {
@@ -54,18 +56,24 @@ export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> 
   ondrive: S('On drive', 'vertical', 'front', 1.72, 1.15, -24, -50, -8, 4.2, 24, { crouch: 0.26 }),
   coverdrive: S('Cover drive', 'vertical', 'front', 1.68, 1.2, 48, 18, 72, 4.5, 26, { crouch: 0.3 }),
   squaredrive: S('Square drive', 'vertical', 'front', 1.45, 1.0, 80, 60, 105, 4.5, 23, { crouch: 0.3 }),
-  latecut: S('Late cut', 'cross', 'back', 0.5, 0.42, 142, 112, 168, 3, 8, { back: -1.4, through: 0.9, soft: 0.85, r: 0.86 }),
+  latecut: S('Late cut', 'cross', 'back', 0.5, 0.42, 142, 112, 168, 3, 8, { back: -1.4, through: 0.9, soft: 0.85, r: 0.86, slope: 48 }),
   cut: S('Square cut', 'cross', 'back', 0.72, 0.62, 88, 48, 118, 5, 25, { back: -2.1, through: 1.9 }),
   pull: S('Pull', 'cross', 'back', 1.15, 1.02, -84, -122, -38, 6, 26, { back: -2.0, through: 2.5 }),
   hook: S('Hook', 'cross', 'back', 1.05, 0.95, -122, -158, -92, 7, 24, { back: -1.9, through: 2.5, e0: 2 }),
   glance: S('Leg glance', 'vertical', 'front', 1.35, 0.95, -142, -170, -112, 2.5, 7, { r: 0.86, back: -1.0, through: 0.8, soft: 0.85, crouch: 0.16 }),
   flick: S('Flick off the pads', 'vertical', 'front', 1.5, 1.05, -66, -115, -34, 4, 21, { r: 0.92, back: -1.9, through: 2.0, crouch: 0.2 }),
-  sweep: S('Sweep', 'cross', 'front', 1.85, 1.6, -98, -140, -58, 6, 18, { back: -1.8, through: 2.1, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
-  reversesweep: S('Reverse sweep', 'cross', 'front', 1.8, 1.55, 106, 72, 150, 6, 17, { back: -1.6, through: 1.9, zMin: 0.16, zMax: 1.1, crouch: 0.92 }),
+  sweep: S('Sweep', 'cross', 'front', 1.85, 1.6, -98, -140, -58, 6, 18, { back: -1.8, through: 2.1, zMin: 0.16, zMax: 1.1, crouch: 0.92, slope: 26 }),
+  reversesweep: S('Reverse sweep', 'cross', 'front', 1.8, 1.55, 106, 72, 150, 6, 17, { back: -1.6, through: 1.9, zMin: 0.16, zMax: 1.1, crouch: 0.92, slope: 26 }),
   scoop: S('Scoop', 'under', 'front', 1.35, 1.15, -172, -215, -130, 4, 8, { r: 0.8, back: -0.8, through: 1.1, soft: 0.95, e0: 40, e1: 54, zMin: 0.2, zMax: 1.3, crouch: 0.7 }),
   loft: S('Lofted drive', 'vertical', 'front', 1.75, 1.2, 0, -45, 45, 15.2, 30, { e0: 24, e1: 40, through: 2.6, crouch: 0.18 }),
-  slogsweep: S('Slog sweep', 'cross', 'front', 1.9, 1.6, -62, -92, -36, 14.7, 27, { e0: 22, e1: 40, back: -2.0, through: 2.6, zMin: 0.2, zMax: 1.2, crouch: 0.86 }),
+  slogsweep: S('Slog sweep', 'cross', 'front', 1.9, 1.6, -62, -92, -36, 14.7, 27, { e0: 22, e1: 40, back: -2.0, through: 2.6, zMin: 0.2, zMax: 1.2, crouch: 0.86, slope: 26 }),
   insideout: S('Inside-out drive', 'vertical', 'front', 1.72, 1.2, 52, 28, 76, 14.7, 28, { e0: 20, e1: 38, through: 2.5, crouch: 0.22 }),
+  punch: S('Back-foot punch', 'vertical', 'back', 1.1, 0.95, 22, -16, 64, 4.5, 22, { r: 0.94, back: -1.9, through: 1.7, crouch: 0.04 }),
+  steer: S('Steer to third', 'vertical', 'front', 1.15, 0.86, 138, 114, 164, 2, 6, { r: 0.86, back: -0.9, through: 0.5, soft: 0.8, crouch: 0.16 }),
+  uppercut: S('Upper cut', 'cross', 'back', 0.72, 0.6, 130, 104, 168, 6, 14, { back: -1.7, through: 1.7, e0: 16, e1: 36, zMin: 0.8, zMax: 2.1, crouch: 0 }),
+  pickup: S('Pick-up over mid-wicket', 'vertical', 'front', 1.5, 1.1, -64, -112, -30, 14.2, 27, { r: 0.95, e0: 22, e1: 38, back: -2.1, through: 2.6, crouch: 0.16 }),
+  slog: S('Slog over mid-wicket', 'cross', 'front', 1.62, 1.2, -50, -82, -22, 15, 29, { e0: 22, e1: 40, back: -2.2, through: 2.7, zMin: 0.2, zMax: 1.4, crouch: 0.24, slope: 60 }),
+  paddle: S('Paddle sweep', 'cross', 'front', 1.5, 1.35, -152, -164, -134, 1.5, 3, { r: 0.86, back: -1.0, through: 1.0, soft: 0.85, zMin: 0.16, zMax: 1.0, crouch: 0.88, slope: 30 }),
 };
 
 export const strokeLabel = (k: StrokeKind): string => (k === 'leave' ? 'Leave' : k === 'duck' ? 'Duck' : STROKES[k].label);
@@ -94,20 +102,23 @@ export function chooseStroke(i: ShotIntent, b: BallRead): Stroke {
   const a = Math.abs(i.aim), off = i.aim >= 0, loft = i.mode === 'loft' ? clamp(0.55 + 0.45 * i.power, 0, 1) : 0;
   let kind: StrokeKind;
   if (i.mode === 'defend') kind = foot === 'front' ? 'defence' : 'backdefence';
-  else if (a > 150 && i.mode === 'loft') { kind = 'scoop'; foot = 'front'; }
+  else if (a > 150 && i.mode === 'loft' && !(off && high)) { kind = 'scoop'; foot = 'front'; }
   else if (off) {
-    if (a <= 20) kind = loft ? 'loft' : 'drive';
-    else if (a <= 66) kind = loft ? 'insideout' : foot === 'back' && b.line > 0.18 && b.height > 0.55 ? 'cut' : 'coverdrive';
+    if (a <= 20) kind = loft ? 'loft' : foot === 'back' ? 'punch' : 'drive';
+    else if (a <= 66) kind = loft ? 'insideout' : foot === 'back' ? (a > 42 && b.line > 0.18 && b.height > 0.55 ? 'cut' : 'punch') : 'coverdrive';
     else if (a <= 112) {
       kind = foot === 'back' || b.height > 0.6 ? 'cut' : b.spin && b.line < 0.25 ? 'reversesweep' : 'squaredrive';
-    } else kind = b.spin && foot === 'front' ? 'reversesweep' : 'latecut';
-  } else if (a <= 20) kind = loft ? 'loft' : 'drive';
-  else if (a <= 42) kind = loft ? (b.spin && full ? 'slogsweep' : 'loft') : 'ondrive';
+    } else if (loft && b.height > 0.85) kind = 'uppercut';
+    // behind square: run down off the face to a good length, cut late to a short one
+    else kind = b.spin && foot === 'front' ? 'reversesweep' : !loft && !b.spin && !short ? 'steer' : 'latecut';
+  } else if (a <= 20) kind = loft ? 'loft' : foot === 'back' ? 'punch' : 'drive';
+  else if (a <= 42) kind = loft ? (b.spin && full ? 'slogsweep' : a > 30 ? 'slog' : 'loft') : 'ondrive';
   else if (a <= 112) {
     if (foot === 'back' || high) kind = b.height > 0.7 || short ? 'pull' : 'flick';
     else if (b.spin) kind = loft ? 'slogsweep' : a > 72 ? 'sweep' : 'flick';
-    else kind = loft && full ? 'slogsweep' : 'flick';
-  } else kind = high ? 'hook' : b.spin && foot === 'front' ? 'sweep' : 'glance';
+    // off the pads it is lifted with the wrists; from outside off it has to be dragged across
+    else kind = loft ? (b.line < 0.06 || a > 82 ? 'pickup' : 'slog') : 'flick';
+  } else kind = high ? 'hook' : b.spin && foot === 'front' ? (a > 140 ? 'paddle' : 'sweep') : 'glance';
   const spec = STROKES[kind as Exclude<StrokeKind, 'leave' | 'duck'>];
   const aim = clamp(kind === 'scoop' && i.aim > 0 ? i.aim - 360 : i.aim, spec.aimMin, spec.aimMax);
   return { kind, aim, power: clamp01(i.power), loft, foot: spec.foot === 'back' ? 'back' : foot };
@@ -235,15 +246,15 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
     // hands a little ahead of the blade, less so when lifting it; a high ball is met further up the blade, then flattens
     // the bat, since the pivot stays near the shoulders
     let beta = lerp(12, 2, loft) * DEG;
-    const top = spec.soft < 0.9 ? 1.46 : 1.62;
-    choke = clamp(C[2] + r * Math.cos(beta) - top, 0, spec.soft < 0.9 ? 0.24 : 0.12);
+    const top = spec.soft < 0.7 ? 1.46 : 1.62;
+    choke = clamp(C[2] + r * Math.cos(beta) - top, 0, spec.soft < 0.7 ? 0.24 : spec.foot === 'back' ? 0.03 : 0.12);
     const cosMax = (top - C[2]) / (r - choke);
     if (Math.cos(beta) > cosMax) beta = Math.acos(clamp(cosMax, 0.15, 1));
     const l = Math.hypot(tv[0], tv[1]) || 1;
     rv = [(-tv[0] / l) * Math.sin(beta), (-tv[1] / l) * Math.sin(beta), -Math.cos(beta)];
   } else if (spec.plane === 'cross') {
     // across the line: the blade reaches away from the body, which stands to the leg side of the ball
-    const tilt = (stroke.kind === 'latecut' ? 48 : spec.crouch > 0.6 ? 26 : clamp(38 - 22 * C[2], 6, 34)) * DEG;
+    const tilt = (Number.isFinite(spec.slope) ? spec.slope : clamp(38 - 22 * C[2], 6, 34)) * DEG;
     let hx = tv[1], hy = -tv[0];
     const reverse = stroke.kind === 'reversesweep';
     // toward the off side for cuts and pulls; the reversed grip of a reverse sweep points it at the bowler

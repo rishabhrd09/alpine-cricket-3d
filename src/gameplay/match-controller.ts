@@ -5,7 +5,7 @@
 // comes from +x. When an over ends the frame turns half a circle about the middle of the pitch (`end` flips) and every
 // person's coordinates turn with it, so on the ground nobody has moved.
 import { clamp, clamp01, gauss, lerp, mulberry32, smooth } from '../core/math.ts';
-import type { Rng, Vec3 } from '../core/math.ts';
+import type { Quat, Rng, Vec3 } from '../core/math.ts';
 import { BALL, KMH, PITCH, STEP, capsuleToi, collideBat, collideCapsule, collideStumps, copyBall, copyPose, createBall, deflectOffStump, lerpPose, makePose, speedOf, stepBall } from '../physics/cricket-ball.ts';
 import type { BallState, Pose, SurfaceEnv } from '../physics/cricket-ball.ts';
 import { agedBall, hardness, newBall, wearBall } from '../physics/ball-condition.ts';
@@ -24,9 +24,12 @@ import type { BallPath, ShotIntent, Stroke, Swing, TimingGrade } from '../physic
 import { Wicket } from '../physics/wicket.ts';
 import { classifyShot, createMatch, declare, dismissalText, fieldAngle, innings, nextInnings, offSign, oversText, recordBall, setBowler, startOver } from '../physics/cricket-rules.ts';
 import type { BallOutcome, BallResult, DismissalKind, FormatId, Hand, Match, ShotName } from '../physics/cricket-rules.ts';
-import { ballInHand, bowlingPose, planAction } from '../characters/bowling-anim.ts';
+import { ballInHand, bowlingPose, breaksOff, planAction, seamInHand } from '../characters/bowling-anim.ts';
 import type { BowlingAction } from '../characters/bowling-anim.ts';
 import { BatterBody, batFromHand } from '../characters/batting-anim.ts';
+import { styleOf } from '../characters/batting-style.ts';
+import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
+import type { BattingStyle } from '../characters/batting-style.ts';
 import type { Signal } from '../characters/fielding-anim.ts';
 import { makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
 import type { Rig } from '../characters/skeleton.ts';
@@ -153,6 +156,7 @@ export class MatchController implements PlayHost {
   private pending: { swing: Swing; at: number } | null = null;
   /** what the computer batter chose this ball */ decision: BatDecision | null = null;
   private decideAt = Infinity;
+  /** when a player's batter shapes up for the stroke he is pointing at */ private shapeAt = Infinity;
   private advanced = 0;
   private rel = 0;
   private acc = 0;
@@ -299,7 +303,7 @@ export class MatchController implements PlayHost {
     this.lineUp();
     this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
     this.play = null; this.review = null; this.offer = null; this.appeal = null; this.delivery = null; this.result = null;
-    this.pending = null; this.decision = null; this.decideAt = Infinity; this.swung = false; this.advanced = 0; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
+    this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
     this.pitchedAt = null; this.byes = null; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
@@ -328,7 +332,7 @@ export class MatchController implements PlayHost {
     st.place(1.2, 0.4 * -os, 0); ns.place(CREASE[1] + 0.35, lane, Math.PI); ns.do('lean', 0.3); ns.watch(8, 0, 1);
     st.do('idle', 0.01);
     this.body = this.bodies.get(st) as BatterBody; this.atCrease = true; this.facing = st;
-    this.body.guardX = 0; this.body.guardY = 0; this.body.reset(this.hand, this.now);
+    this.body.guardX = 0; this.body.guardY = 0; this.body.style = this.styles(this.striker.player); this.body.reset(this.hand, this.now);
     this.umpires[0].place(L + 1.75, 0.14, Math.PI); this.umpires[0].do('idle', 0.3); this.umpires[0].watch(0, 0, 0.6);
     this.umpires[1].place(0.9, -os * 21.5, os > 0 ? Math.PI / 2 : -Math.PI / 2); this.umpires[1].do('idle', 0.3); this.umpires[1].watch(1, 0, 0.6);
     // the ball
@@ -342,7 +346,7 @@ export class MatchController implements PlayHost {
   private mirrored: Hand = 'right';
   /** The non-striker keeps out of the bowler's way; the batters pass on opposite sides. */
   private lane(): number { return this.action && this.action.run.release[1] < 0 ? 1.35 : -1.35; }
-  private setAction(): void { this.action = planAction(this.profile, this.plan.side, this.plan.wide ?? 0); }
+  private setAction(): void { this.action = planAction(this.profile, this.plan.side, this.plan.wide ?? 0, 0, this.bowler.scale); }
 
   /** A person bowling changes over or round the wicket. */
   setSide(side: Side): void { if (this.phase !== 'setup' || !this.humanBowls) return; this.side = side; this.plan.side = side; this.setAction(); const a = this.action as BowlingAction; this.bowler.go(a.start[0], a.start[1], 3); this.nonStriker.go(CREASE[1] + 0.35, this.lane(), 2); }
@@ -355,6 +359,8 @@ export class MatchController implements PlayHost {
     this.setAction();
     const a = this.action as BowlingAction;
     this.bowler.place(a.start[0], a.start[1], Math.PI); this.bowler.ease(0.35);
+    // his limbs carry on from where they are by the clock of the action, which starts now
+    this.bowler.rig.time = -1 / 60;
     this.phase = 'runup'; this.phaseT = 0; this.runT = 0; this.wasBowling = false; this.carrier = this.bowler; this.toss = null;
     this.umpires[0].do('watch', 0.5); this.umpires[1].do('watch', 0.5); this.keeper.do('crouch', 0.5);
     const close = (x: number, y: number): boolean => Math.hypot(x, y) < 19;
@@ -439,6 +445,8 @@ export class MatchController implements PlayHost {
     this.path.at(t, _a); this.ghost.at(g, _b);
     return [_a[1] - _b[1], _a[2] - _b[2]];
   }
+  private styles(p: Player | null): BattingStyle { const k = p?.look.seed ?? 0; let s = this.styled.get(k); if (!s) this.styled.set(k, (s = p?.signature && SIGNATURE_BATTING[p.signature] ? { ...SIGNATURE_BATTING[p.signature], seed: (k % 997) / 997 } : styleOf((k % 997) / 997, p?.attack, p?.power))); return s; }
+  private readonly styled = new Map<number, BattingStyle>();
   private commit(sw: Swing, t: number): void { this.pending = null; this.body.play(sw, t); }
 
   // ---- release -------------------------------------------------------------------------------------------------------
@@ -467,6 +475,7 @@ export class MatchController implements PlayHost {
     if (g.crossing(this.keeper.gx + 0.3, _a)) this.keeperTake = { t: g.timeAtX(this.keeper.gx + 0.3), y: _a[1], z: _a[2] };
     this.timeScale = this.humanBats && !this.quick ? HELP[this.settings.assist].scale : 1;
     if (!this.humanBats) this.decideAt = this.now + (d.spin ? 0.26 : 0.13);
+    else if (!this.raw) this.shapeAt = Math.max(this.now + (d.spin ? 0.24 : 0.12), this.path.timeAtX(1.5) - 0.44);
     this.body.batAt(this.now, this.batA);
     this.pitch.recordFootmark(a.run.release[1], 1);
     this.emit({ type: 'release', kind: d.kind, label: d.label, kmh: d.kmh, grade: d.grade, noBall: d.noBall, x: s.x, y: s.y, z: s.z });
@@ -481,6 +490,14 @@ export class MatchController implements PlayHost {
     else if (!sure) { const arm = this.profile.arm === 'right' ? 1 : -1, stock = DELIVERIES[this.profile.repertoire[0]].turn * arm; if (DELIVERIES[d.kind].turn * arm * stock < 0.3) { g.wx = -Math.sign(stock) * Math.max(120, Math.abs(g.wx)); } }
     const e = this.env;
     this.ghost.base.trace(g, { bounceScale: e.bounceScale, gripScale: e.gripScale, seamScale: e.seamScale, outfieldScale: e.outfieldScale, rho: e.rho, wind: e.wind }, -2, 2.4);
+  }
+
+  /** Before he presses, the batter already moves towards the ball: forward or back, on the side he is aiming at. */
+  private shapeUp(): void {
+    this.shapeAt = Infinity;
+    if (this.swung || this.body.mode !== 'ready') return;
+    const s = this.preview('ground', 0.7), sw = s && s.kind !== 'leave' ? planSwing(s, this.hand, this.now + 0.42, this.path, { assist: 1, advance: this.advanced }) : null;
+    if (sw) this.body.prime(sw, this.now);
   }
 
   /** The computer batter makes up its mind. */
@@ -555,7 +572,7 @@ export class MatchController implements PlayHost {
     return pl;
   }
   /** The bowler can break off his follow-through once he is balanced. */
-  private bowlerFree(): void { const a = this.action as BowlingAction, t = this.runT, free = a.run.tRelease + (this.profile.style === 'pace' ? 0.62 : 0.42); this.bowler.hold = Math.max(0, free - t); this.bowler.x = this.bowler.rig.x; this.bowler.y = this.bowler.rig.y; }
+  private bowlerFree(): void { const a = this.action as BowlingAction, t = this.runT, free = breaksOff(a, Math.max(t, a.run.tRelease + (this.profile.style === 'pace' ? 0.62 : 0.42))); this.bowler.hold = Math.max(0, free - t); this.bowler.x = this.bowler.rig.x; this.bowler.y = this.bowler.rig.y; }
 
   private onBat(): void {
     const s = this.ball, c = s.contact, sw = this.body.swing, h = this.hand, d = this.pre;
@@ -887,6 +904,7 @@ export class MatchController implements PlayHost {
     for (let i = 0; i < n; i++) {
       this.now += STEP; this.bodyAcc += STEP;
       if (this.now >= this.decideAt) this.decide();
+      if (this.now >= this.shapeAt) this.shapeUp();
       if (this.pending && this.now >= this.pending.at) this.commit(this.pending.swing, this.now);
       if (this.atCrease && this.bodyAcc >= 1 / 120) this.moveBody();
       if (this.phase === 'flight' || this.play) this.tick();
@@ -979,17 +997,17 @@ export class MatchController implements PlayHost {
   private movePeople(s: number): void {
     const b = this.ball, pl = this.play, moving = this.live && !pl?.holder, bowling = this.phase === 'runup' || (this.live && this.runT < (this.action as BowlingAction).run.tEnd && !(this.bowler.v > 0 && this.bowler.hold <= 0 && pl));
     // (and once he has broken off his follow-through it is over, whatever holds him up afterwards)
-    this.bowling = bowling && this.runT > 0 && (this.wasBowling || !pl) && !(pl && this.bowler.hold <= 0 && this.runT > (this.action as BowlingAction).run.tRelease + 0.42);
+    this.bowling = bowling && (this.phase === 'runup' || this.runT > 0) && (this.wasBowling || !pl) && !(pl && this.bowler.hold <= 0 && this.runT > (this.action as BowlingAction).run.tRelease + 0.42);
     this.bowler.led = this.bowling;
-    if (this.bowling) { this.bowler.blend(s); const a = this.action as BowlingAction; solveRig(bowlingPose(BP, a, this.runT), this.rigFor(this.bowler)); this.bowler.x = this.rigB.x; this.bowler.y = this.rigB.y; this.bowler.hd = this.bowler.dir = this.rigB.yaw; this.bowler.hold = Math.max(0, this.bowler.hold - s); this.wasBowling = true; }
-    else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; if (had) { p.gx = gx; p.gy = gy; } else p.stop(); }
+    if (this.bowling) { this.bowler.blend(s); const a = this.action as BowlingAction; solveRig(bowlingPose(BP, a, this.runT), this.rigFor(this.bowler)); if (s > 0) this.going = this.wasBowling ? Math.hypot(this.rigB.x - this.bowler.x, this.rigB.y - this.bowler.y) / s : 0; this.bowler.x = this.rigB.x; this.bowler.y = this.rigB.y; this.bowler.hd = this.bowler.dir = this.rigB.yaw; this.bowler.hold = Math.max(0, this.bowler.hold - s); this.wasBowling = true; }
+    else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; this.rigB.time = this.now - s; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; if (had) { p.gx = gx; p.gy = gy; } else p.stop(); p.v = Math.min(4.5, this.going); }
     for (const m of this.men) { if (moving && !m.busy && m.act !== 'take' && m.act !== 'catch') m.watch(b.x, b.y, clamp(b.z, 0.3, 40)); if (m !== this.bowler || !this.bowling) m.step(s); }
     for (const p of this.bats) { if (this.atBat(p)) continue; if (this.live && !pl?.running) p.watch(b.x, b.y, 1); p.step(s); }
     for (const u of this.umpires) { if (this.live && u.act !== 'signal') u.watch(b.x, b.y, Math.min(20, b.z)); u.step(s); }
     if (this.phase === 'flight' && this.clock > 0.02 && this.nonStriker.act === 'watch' && !this.nonStriker.strafe) { this.nonStriker.do('move', 0.3); this.nonStriker.go(CREASE[1] - 1.0, this.lane(), 2.4); }
   }
   /** the bowler is under the control of his action */ bowling = false;
-  private wasBowling = false;
+  private wasBowling = false; /** speed his action carries him at, m/s */ private going = 0;
   private rigFor(p: Person): Rig { this.rigB.scale = p.scale === 0 ? 1 : (this.action as BowlingAction).scale; return this.rigB; }
 
   // ---- for the view --------------------------------------------------------------------------------------------------
@@ -1017,6 +1035,8 @@ export class MatchController implements PlayHost {
     out[0] = s.x; out[1] = s.y; out[2] = s.z;
     return !this.wet;
   }
+  /** How the ball lies in the bowler's hand; anywhere else it keeps the way it was turning. */
+  seam(out: Quat): void { if (!this.play && !this.toss && this.carrier === this.bowler && (this.bowling || this.phase === 'setup')) seamInHand(this.bowler.rig, this.profile.arm, this.profile.style !== 'pace', out); }
   /** Score line as text: 47/2 (5.3). */
   scoreText(): string { const i = innings(this.match); return `${i.runs}/${i.wickets} (${oversText(i.balls)})`; }
   /** Gauss from the match's own dice, for the view's harmless variety. */

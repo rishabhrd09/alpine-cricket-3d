@@ -226,6 +226,7 @@ test('every stroke, well timed, sends the ball where it was aimed and names itse
     coverdrive: [[4.4, -0.38], 37, 'cover-drive'], squaredrive: [[4.6, -0.5], 36, 'square-drive'], latecut: [[8.2, -0.55], 36, 'late-cut'], cut: [[9.2, -0.6], 36, 'cut'],
     pull: [[10, -0.05], 36, 'pull'], hook: [[11.6, 0.05], 39, 'hook'], glance: [[6, 0.2], 37, 'glance'], flick: [[4.8, 0.12], 37, 'flick'], sweep: [[3.6, 0], 23, 'sweep'],
     reversesweep: [[3.6, -0.1], 23, 'reverse-sweep'], scoop: [[3.2, 0], 36, 'scoop'], loft: [[3.8, -0.1], 35, 'lofted-straight-drive'], slogsweep: [[3.6, 0], 23, 'slog-sweep'], insideout: [[3.8, 0], 23, 'inside-out'],
+    punch: [[8, -0.25], 37, 'back-foot-punch'], steer: [[7, -0.4], 37, 'steer'], uppercut: [[10.6, -0.4], 38, 'upper-cut'], pickup: [[4.6, 0.1], 36, 'pick-up'], slog: [[4.4, -0.2], 35, 'slog'], paddle: [[3.8, 0], 23, 'paddle'],
   };
   for (const hand of ['right', 'left'] as const) for (const kind of Object.keys(STROKES) as (keyof typeof STROKES)[]) {
     const spec = STROKES[kind], [[tx, ty], v, name] = balls[kind];
