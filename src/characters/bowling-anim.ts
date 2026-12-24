@@ -67,6 +67,7 @@ interface Fall {
   /** way the foot points, + to his left, and how far it turns on its ball before it leaves the ground */ h: number; turn: number;
   /** how it gets here, when it is not the ordinary stride of the recordings */ swing?: Swing;
   /** heel up while it is on the ground, and which way the knee points, when they are not those of a runner */ heel?: Curve; face?: Curve;
+  /** how far the toe is pulled along the grass once his weight is off it, until it comes away */ drag?: Curve;
   /** what lies between the recorded path and the ground it left and comes down on: along, across, up, heading, pitch, twice */ gap?: Float64Array;
 }
 export interface BowlingAction {
@@ -103,7 +104,7 @@ export function planAction(profile: BowlerProfile, side: Side, wide = 0, over = 
   const style = styleOf(profile), pace = profile.style === 'pace', way = approachOf(style), run = planRunUp(profile, side, wide, way), book = run.release[2];
   const act: BowlingAction = {
     run, profile, side, style, scale: clamp(scale, 0.9, 1.18), over, falls: [], start: [0, 0, 0], end: [0, 0, 0],
-    ahead: -0.12, aside: 0, lean: style.over, slot: style.slot, low: 0, past: 14 + style.reach * 95, curves: {} as Curves, give: new Float32Array(0),
+    ahead: pace ? -0.32 : -0.2, aside: 0, lean: style.over, slot: style.slot, low: 0, past: 13 + (style.reach - (pace ? -0.14 : 0)) * 95, curves: {} as Curves, give: new Float32Array(0),
   };
   const m = profile.arm === 'left' ? -1 : 1, P = makeBodyPose(), r = makeRig(act.scale), h: Vec3 = [0, 0, 0];
   // Bring the solved hand to the planned release point. Along and across, the body simply moves. Height comes from what a
@@ -143,8 +144,8 @@ interface Approaching { times: { left: boolean; on: number; off: number }[]; alo
 const pushes = (v: number): number => lerp(0.23, 0.15, smooth(2.5, 5.5, v));
 /** The speed he moves as if he had: whoever is getting faster already runs like it. */
 const likeOf = (v: number, faster: number): number => v + clamp(faster, 0, 4) * 0.15;
-/** Cycles a second at a speed: longer legs and longer strides take fewer. */
-const beatOf = (w: ActionStyle, k: number, like: number): number => (cadenceOf(like / k) * lerp(1, 1.06 - 0.6 * (w.step - 1), smooth(2.5, 5, like))) / Math.sqrt(k);
+/** Cycles a second at a speed: longer legs and longer strides take fewer, and a bowler, who has room and time, strides out more than other runners. */
+const beatOf = (w: ActionStyle, k: number, like: number): number => (cadenceOf(like / k) * lerp(1, 0.94 - 0.5 * (w.step - 1), smooth(2.5, 5, like))) / Math.sqrt(k);
 /** Metres he can go over a foot before it has to leave the ground: a leg reaches only so far back. */
 const over = (v: number): number => lerp(1, 0.9, smooth(2, 4, v));
 function approach(act: BowlingAction): Approaching {
@@ -153,7 +154,7 @@ function approach(act: BowlingAction): Approaching {
   const speed = (t: number): number => run.speed * share(t), gone = (t: number): number => { const u = clamp01(t / tJ) * n, i = Math.min(n - 1, Math.floor(u)); return run.speed * lerp(sum[i], sum[i + 1], u - i); };
   // the front foot lands with some of it behind the popping crease, the back foot a delivery stride behind that, and he
   // takes off as far from there as the leap carries him
-  const back = PITCH.popping - (act.profile.style === 'pace' ? 0.07 : 0.19) - w.stride * k, hipJ = back - backOf(w) * k - run.speed * 0.9 * (run.tBackFoot - tJ), along = (t: number): number => hipJ - (gone(tJ) - gone(t));
+  const back = PITCH.popping - (act.profile.style === 'pace' ? 0.04 : 0.15) - w.stride * k, hipJ = back - backOf(w) * k - run.speed * 0.9 * (run.tBackFoot - tJ), along = (t: number): number => hipJ - (gone(tJ) - gone(t));
   // backwards from the take-off: when each foot comes down
   const on = [tJ - pushes(run.speed)], pace = (t: number): number => likeOf(speed(t), (speed(t + 0.1) - speed(t - 0.1)) / 0.2);
   for (let t = on[0]; ;) {
@@ -187,6 +188,7 @@ function lineOf(act: BowlingAction, aJ: number): (a: number) => number {
   return (a) => { const s = 0.3 - a, u = clamp01(s / L); return y + out * (at(bow, s) + wide * u * u * (3 - 2 * u)); };
 }
 
+/** seconds the hips take to catch up with the trunk after the release */ const CATCH = 0.34;
 /** Hips past the foot of a runner as he pushes off, for a person of ordinary size. */
 const PAST = 0.59;
 
@@ -194,9 +196,9 @@ const PAST = 0.59;
 function shape(act: BowlingAction, up: Approaching): void {
   const { run: r, style: w, scale: k } = act, tJ = r.tLeap, tB = r.tBackFoot, tF = r.tFrontFoot, tR = r.tRelease, T = tB - tJ, D = tF - tB, Q = tR - tF, v = r.speed, aJ = up.along(tJ), line = lineOf(act, aJ);
   const out = line(-99) < line(0) ? -1 : 1, aB = up.back, aF = aB + w.stride * k, lB = line(aB), lF = act.run.release[1] * (act.profile.arm === 'left' ? -1 : 1) + w.closed * k, tL = tR + w.land, tZ = tR + w.ease;
-  // ---- the body along the ground: slowest over the braced front leg, and then no faster again
-  const vR = v * w.keep, hipB = aB - backOf(w) * k, hipF = aF - 0.37 * w.stride * k, hipR = aF + act.ahead, a: Key[] = [];
-  const gone = (s: number): number => { const u = clamp01(s / w.ease); return vR * w.ease * (u - u * u * u + 0.5 * u ** 4); }, left = (s: number): number => { const u = clamp01(s / w.ease); return vR * (1 - 3 * u * u + 2 * u * u * u); };
+  // ---- the body along the ground. The braced front leg stops the hips and the trunk goes on over it; then they catch up again
+  const vP = v * w.keep, dip = v * w.brace, vR = vP - dip, hipB = aB - backOf(w) * k, hipF = aF - 0.5 * w.stride * k, hipR = aF + act.ahead, a: Key[] = [];
+  const gone = (s: number): number => { const u = clamp01(s / w.ease); const x = clamp01(s / CATCH); return vP * w.ease * (u - u * u * u + 0.5 * u ** 4) - dip * CATCH * (x - x * x * x + 0.5 * x ** 4); }, left = (s: number): number => vP * (1 - smooth(0, w.ease, s)) - dip * (1 - smooth(0, CATCH, s));
   for (let t = 0; t < tJ - 0.04; t += 0.1) a.push([t, up.along(t), up.speed(t)]);
   a.push([tJ, up.along(tJ), v * 0.94], [tB, hipB, v * 0.87], [tF, hipF, clamp(((hipR - hipF) / Q) * 1.15, vR, v)], [tR, hipR, vR]);
   for (let s = 0.1; s < w.ease + 0.09; s += 0.1) a.push([tR + Math.min(s, w.ease), hipR + gone(s), left(s)]);
@@ -215,9 +217,10 @@ function shape(act: BowlingAction, up: Approaching): void {
   const jump = falls[falls.length - 1], prior = falls[falls.length - 2];
   // the front foot holds until the hips are as far past it as a leg on its toes can follow
   let leave = tR + 0.08;
-  while (leave < tR + w.land * 0.8 && along(leave) < aF + 0.54 * k) leave += 0.01;
-  // and the back foot goes when he is as far in front of it as he can be without going down for it
-  let quit = tF - 0.012;
+  while (leave < tR + w.land * 0.92 && along(leave) < aF + 0.54 * k) leave += 0.01;
+  // and his weight is off the back foot when he is as far in front of it as he can be without going down for it. Its toe is
+  // pulled along behind him until the ball has gone
+  let quit = tF - 0.03;
   while (quit > tB + 0.4 * D && along(quit) > aB + 0.68 * k) quit -= 0.004;
   const back = fall(false, tB, quit, 'back'), front = fall(true, tF, leave, 'front');
   // afterwards the back leg swings through and he runs himself to a stop
@@ -246,11 +249,12 @@ function shape(act: BowlingAction, up: Approaching): void {
   C.lead = curveOf(ts.map((t): Key => [t, clamp(faster(t) * 0.075, -0.13, 0.15) * k * (t < tR ? 1 - smooth(tJ - 0.5, tJ - 0.2, t) : smooth(tL - 0.2, tL + 0.1, t))]));
 
   // ---- the trunk
-  const { hips, shoulders, round, pivot, tilt, away } = w, fold = Math.max(w.fold, act.lean + 12);
-  C.cf = curveOf([[0, 3], [tJ - 0.2, 8], [tJ, 1], [tJ + 0.55 * T, -away * 0.6], [tB, -away], [tB + 0.55 * D, -away * 0.78], [tF, -away * 0.1], [tR, act.lean, (fold - act.lean) * 6], [tR + 0.17, fold, 0], [tR + 0.3, fold * 0.92], [tL + 0.2, fold * 0.55], [tL + 0.6, 14], [tZ, 5], [tZ + 0.5, 2]]);
-  C.cs = curveOf([[tJ - 0.1, 0], [tB, -3], [tB + 0.6 * D, -tilt * 0.16], [tF, -tilt * 0.55], [tR, -tilt], [tR + 0.15, -tilt * 0.8], [tL, -tilt * 0.3], [tL + 0.4, 0]]);
-  C.ct = curveOf([[tJ - 0.24, 0], [tJ, -shoulders * 0.3], [tJ + 0.5 * T, -shoulders * 0.78], [tB, -shoulders], [tB + 0.45 * D, -shoulders * 1.03], [tF, -shoulders * 0.76], [tR, 9], [tR + 0.08, lerp(9, round, 0.62)], [tR + 0.17, round], [tL - 0.04, round * 0.94], [tL + 0.25, round * 0.4], [tL + 0.6, 4], [tZ, 0]]);
-  C.hf = curveOf([[0, 1], [tJ - 0.2, 6], [tJ, 3], [tB, -away * 0.5], [tF, 0], [tR, act.lean * 0.5], [tR + 0.17, fold * 0.56, 0], [tR + 0.3, fold * 0.52], [tL + 0.2, fold * 0.28], [tL + 0.6, 6], [tZ, 1]]);
+  const { hips, shoulders, round, pivot, tilt, away } = w, fold = Math.max(w.fold, act.lean + 12), q = w.land;
+  // over the braced leg he folds right down, stays there until the back leg has come through and gets up over the next strides
+  C.cf = curveOf([[0, 3], [tJ - 0.45, 6], [tJ - 0.15, 0], [tJ, -away * 0.45], [tJ + 0.55 * T, -away * 0.9], [tB, -away], [tB + 0.55 * D, -away * 0.7], [tF, lerp(-away * 0.1, act.lean, 0.18)], [tR, act.lean, (fold - act.lean) * 8], [tR + 0.11, fold * 0.95], [tR + 0.2, fold], [tL - 0.06, fold * 0.96], [tL + 0.1, fold * 0.8], [tL + 0.3, fold * 0.5], [tL + 0.5, fold * 0.24], [tL + 0.8, 8], [tZ, 5], [tZ + 0.5, 2]]);
+  C.cs = curveOf([[tJ - 0.1, 0], [tB, -3], [tB + 0.6 * D, -tilt * 0.16], [tF, -tilt * 0.55], [tR, -tilt], [tR + 0.15, -tilt * 0.7], [tL, -tilt * 0.3], [tL + 0.4, 0]]);
+  C.ct = curveOf([[tJ - 0.3, 0], [tJ, -shoulders * 0.36], [tJ + 0.5 * T, -shoulders * 0.8], [tB, -shoulders], [tB + 0.45 * D, -shoulders * 1.03], [tF, -shoulders * 0.76], [tR, 9], [tR + 0.08, lerp(9, round, 0.62)], [tR + 0.17, round], [tR + 0.6 * q, round * 0.98], [tL, round * 0.72], [tL + 0.25, round * 0.3], [tL + 0.6, 4], [tZ, 0]]);
+  C.hf = curveOf([[0, 1], [tJ - 0.2, 4], [tJ, 1], [tB, -away * 0.4], [tF, 2], [tR, act.lean * 0.5], [tR + 0.17, fold * 0.6, 0], [tL - 0.08, fold * 0.62], [tL + 0.15, fold * 0.42], [tL + 0.45, fold * 0.16], [tL + 0.8, 4], [tZ, 1]]);
   C.hs = curveOf([[tJ - 0.1, 0], [tJ + 0.4 * T, 4], [tB, 3], [tB + 0.4 * D, -4], [tF, -tilt * 0.2], [tR, -tilt * 0.4], [tR + 0.15, -tilt * 0.28], [tL + 0.2, 0]]);
   C.ht = curveOf([[tJ - 0.24, 0], [tJ, -hips * 0.22], [tJ + 0.5 * T, -hips * 0.7], [tB, -hips], [tB + 0.42 * D, -hips * 0.94], [tF, -hips * 0.4], [tR, 14], [tR + 0.08, 28 + pivot * 0.2], [tR + 0.17, 38 + pivot * 0.38], [tL - 0.05, 36 + pivot * 0.4], [tL + 0.25, 14], [tL + 0.6, 0]]);
 
@@ -268,8 +272,9 @@ function shape(act: BowlingAction, up: Approaching): void {
   recorded(act, u.on, u.left, _s1);
   u.heel = curveOf([[u.on, _s1.p], [u.on + 0.12, 0], [u.off - 0.2, 0.02], [u.off, 0.5]]);
   jump.face = curveOf([[jump.on, 0], [tJ, -hips * 0.1]]);
-  back.heel = curveOf([[tB, 0.3], [tB + 0.05, 0], [tB + 0.38 * D, 0.04], [quit, 1.05]]);
-  back.face = curveOf([[tB, -hips * 0.85], [tB + 0.35 * D, -hips * 0.7], [quit, -hips * 0.2]]);
+  back.drag = curveOf([[quit, 0, 0], [tR + 0.03, w.drag * k, vR]]);
+  back.heel = curveOf([[tB, 0.3], [tB + 0.05, 0], [tB + 0.38 * D, 0.04], [quit, 0.95], [tR + 0.03, 1.2]]);
+  back.face = curveOf([[tB, -hips * 0.85], [tB + 0.35 * D, -hips * 0.7], [quit, -hips * 0.3], [tR + 0.03, 0]]);
   front.heel = curveOf([[tF, HEEL_FIRST], [tF + 0.055, 0], [Math.max(tR + 0.05, leave - 0.13), 0.02], [leave, 1.05]]);
   front.face = curveOf([[tF, -8], [tR, 4], [leave, 10 + pivot * 0.5]]);
 
@@ -280,21 +285,23 @@ function shape(act: BowlingAction, up: Approaching): void {
   z.push([tJ, zJ, rise], [tJ + T / 2, zJ + (rise * T) / 2 - (G * T * T) / 8, rise - (G * T) / 2], [tB, zB, rise - G * T]);
   put(tB + 0.42 * D, back, 136 - 40 * w.give); put(tF, front, 168); put(lerp(tF, tR, 0.45), front, 163 - 200 * w.give);
   z.push([tR, level(act, tR, front, brace) - act.low]);
-  put(tR + 0.07, front, brace - 7); put(tR + 0.15, front, 147);
+  put(tR + 0.08, front, brace - 1); put(lerp(tR, leave, 0.62), front, 166);
   const step = falls[falls.indexOf(front) + 1];
-  put(tL, step, 142); z.push([tL + 0.4, 0.93 * k], [tZ, 0.95 * k], [tZ + 0.4, 0.955 * k]);
+  put(tL, step, 142); z.push([tL + 0.3, 0.9 * k], [tL + 0.65, 0.93 * k], [tZ, 0.95 * k], [tZ + 0.4, 0.955 * k]);
   C.z = curveOf(z);
 
   // ---- legs in the air. The ends follow from where the foot was and is going to be
   const legs = (f: Fall, from: Fall, fwd: number, downward: number, keys: readonly (readonly [t: number, thigh: number, knee: number, face: number, out: number, heel: number])[]): void => {
-    const t0 = from.off, t1 = f.on, [th0, kn0] = legTo(act, t0, from), h0 = _s2.p, [th1, kn1] = legTo(act, t1, f), { p: h1, kf, kl, kz } = _s2, f0 = from.face ? at(from.face, t0) : 0, f1 = f.face ? at(f.face, t1) : 0, c = (i: number, a: number, b: number): Curve => curveOf([[t0, a], ...keys.map((q): Key => [q[0], q[i]]), [t1, b]]);
+    const t0 = leaves(from), t1 = f.on, [th0, kn0] = legTo(act, t0, from), h0 = _s2.p, [th1, kn1] = legTo(act, t1, f), { p: h1, kf, kl, kz } = _s2, f0 = from.face ? at(from.face, t0) : 0, f1 = f.face ? at(f.face, t1) : 0, c = (i: number, a: number, b: number): Curve => curveOf([[t0, a], ...keys.map((q): Key => [q[0], q[i]]), [t1, b]]);
     f.swing = { thigh: c(1, th0, th1), knee: c(2, kn0, kn1), face: c(3, f0, f1), out: c(4, 0, 0), heel: c(5, h0 / DEG, h1 / DEG), fwd, down: downward, kf, kl, kz };
   };
-  const high = 50 + 100 * w.knee, lift = 48 + 70 * w.knee;
+  const high = 50 + 100 * w.knee, lift = 62 + 90 * w.knee;
   legs(back, prior, 1.6, 1.6, [[lerp(prior.off, tJ, 0.4), -10, 86, 0, 0, 80], [lerp(prior.off, tJ, 0.75), 34, 108, 0, 1, 60], [tJ + 0.02, high, 100, -hips * 0.1, 3, 22], [tJ + 0.32 * T, high + 1, 82, -hips * 0.35, 5, 14], [tJ + 0.7 * T, high * 0.55, 50, -hips * 0.7, 4, 16]]);
-  legs(front, jump, 1.4, 1.2, [[tJ + 0.16 * T, -23, 42, -hips * 0.12, -2, 64], [tJ + 0.36 * T, -14, 74, -hips * 0.22, -3, 54], [tJ + 0.62 * T, 6, 96, -hips * 0.32, -3, 40], [tB - 0.02, lift * 0.62, 88, -hips * 0.42, -3, 22], [tB + 0.32 * D, lift, 74, -hips * 0.42, -2, 6], [tB + 0.62 * D, lift * 0.94, 38, -hips * 0.3, -1, -8], [tB + 0.86 * D, lift * 0.7, 12, -14, 0, -18]]);
-  const kick = w.kick, q = w.land;
-  legs(step, back, 1.2, 1.3, [[tR, -(28 + 6 * kick), 30 + 14 * kick, -4, 3, 74], [tR + 0.26 * q, -(18 + 18 * kick), 46 + 52 * kick, 8, 6, 80 + 12 * kick], [tR + 0.5 * q, 2, 62 + 58 * kick, 14, 8, 72], [tR + 0.76 * q, 38, 62 + 28 * kick, 12, 5, 26]]);
+  // the front knee comes up to its highest as he lands; then the leg is thrown out ahead of him, straight, toes up
+  legs(front, jump, 1.4, 1.2, [[tJ + 0.16 * T, -23, 46, -hips * 0.12, -2, 64], [tJ + 0.36 * T, -12, 84, -hips * 0.22, -3, 54], [tJ + 0.62 * T, 14, 112, -hips * 0.32, -3, 36], [tB - 0.02, lift * 0.72, 112, -hips * 0.42, -3, 14], [tB + 0.22 * D, lift, 98, -hips * 0.42, -2, 0], [tB + 0.45 * D, lift * 0.96, 62, -hips * 0.34, -1, -10], [tB + 0.66 * D, lift * 0.82, 26, -hips * 0.2, 0, -16], [tB + 0.86 * D, lerp(lift * 0.6, 50, 0.5), 12, -12, 0, -20]]);
+  // the back leg goes up behind him as the trunk goes down in front, folds and only then swings through
+  const kick = w.kick * 2, q1 = tR + 0.03, qs = tL - q1;
+  legs(step, back, 1.2, 1.3, [[q1 + 0.2 * qs, -(20 + 14 * kick), 30, 2, 4, 74], [q1 + 0.42 * qs, -(18 + 34 * kick), 44 + 26 * kick, 10, 7, 80], [q1 + 0.6 * qs, -(4 + 28 * kick), 64 + 40 * kick, 14, 8, 72], [q1 + 0.76 * qs, 20 - 12 * kick, 70 + 30 * kick, 12, 6, 48], [q1 + 0.88 * qs, 32 - 4 * kick, 56 + 10 * kick, 8, 3, 18]]);
 
   // from a walk into a run, or back, there is no recording: the step between them swings through like this
   for (let i = 0; i < falls.length; i++) {
@@ -309,19 +316,22 @@ function shape(act: BowlingAction, up: Approaching): void {
   // ---- hands
   const c = w.load, b = Math.max(0, c - 1) * 2, g = Math.min(1, c), I = w.inside, F = w.front, soft = 1 - 0.92 * w.stiff, t0 = armFrom(act), join = armAngle(act, t0);
   const mix = (low: number, chin: number, head: number): number => lerp(lerp(low, chin, g), head, b);
-  const mid = lerp(tJ, t0, 0.52), late = lerp(tJ, t0, 0.84);
+  const mid = lerp(tJ, t0, 0.5), late = lerp(tJ, t0, 0.84), up0 = tJ - GATHER, side = smooth(60, 110, shoulders);
+  // the ball comes up from the belt to the face while he is still on the ground, and drops past the hip as he lands
   C.ball = {
-    up: curveOf([[tJ - 0.24, 172], [tJ - 0.01, mix(172, 146, 128)], [mid, lerp(mix(176, 150, 96), w.drop, 0.15)], [late, lerp(mix(180, 162, 150), w.drop, 0.5)], [t0, join, armRate]]),
-    out: curveOf([[tJ - 0.24, 0.12], [tJ, 0.12], [mid, mix(0.25, 0.42, 0.56)], [t0, 0.36]]),
-    bend: curveOf([[tJ - 0.24, 88], [tJ - 0.01, mix(40, 108, 122) * soft], [mid, mix(26, 122, 138) * soft], [late, mix(16, 82, 112) * soft], [t0 + 0.07, 20 * soft], [tB + 0.55 * D, 10 * soft], [tR, 6 * soft], [tR + 0.06, 6], [tR + 0.17, 14], [tR + 0.34, 34], [tL + 0.4, 70]]),
-    fold: curveOf([[tJ - 0.24, 24], [tJ, 32], [mid, 18], [tB, 34], [tB + 0.5 * D, 74], [tF, 90], [tR + 0.03, 90], [tR + 0.2, 30]]),
+    up: curveOf([[up0, 172], [tJ - 0.12, mix(172, 156, 142)], [tJ, mix(172, 136, 116)], [mid, lerp(mix(176, 142, 94), w.drop, 0.1)], [late, lerp(mix(180, 162, 150), w.drop, 0.5)], [t0, join, armRate]]),
+    // turned side-on, in front of his chest is out to his side
+    out: curveOf([[up0, 0.14], [tJ, mix(0.14, 0.24, 0.3) + 0.1 * side], [mid, mix(0.25, 0.42, 0.56) + 0.5 * side], [late, 0.42 + 0.3 * side], [t0, 0.36]]),
+    bend: curveOf([[up0, 88], [tJ - 0.12, mix(44, 112, 122) * soft], [tJ, mix(40, 122, 134) * soft], [mid, mix(26, 126, 138) * soft], [late, mix(16, 84, 112) * soft], [t0 + 0.07, 24 * soft], [tB + 0.55 * D, 12 * soft], [tR, 6 * soft], [tR + 0.06, 6], [tR + 0.17, 14], [tR + 0.34, 26], [tL + 0.4, 50]]),
+    fold: curveOf([[up0, 24], [tJ, 34], [mid, 20], [tB, 34], [tB + 0.5 * D, 74], [tF, 90], [tR + 0.03, 90], [tR + 0.2, 30]]),
   };
-  const top = lerp(100, 42, F);
+  // the other one reaches up, comes down like a lever into the ribs, and what is left of it flies on back and up behind him
+  const top = lerp(95, 24, F), peak = lerp(234, 360, w.fling), loose = smooth(0.1, 0.45, w.fling), stiffly = lerp(1, 0.4, w.stiff);
   C.other = {
-    up: curveOf([[tJ - 0.24, 172], [tJ - 0.01, lerp(160, 132, F)], [tJ + 0.5 * T, lerp(120, 72, F)], [tB, top], [tB + 0.45 * D, top + 14], [tF, 104], [lerp(tF, tR, 0.5), 160], [tR, 224], [tR + 0.08, 256], [tR + 0.17, 270], [tL - 0.04, 262], [tL + 0.3, 200]]),
-    out: curveOf([[tJ - 0.24, -0.14], [tJ, -0.1 + 0.3 * I], [tJ + 0.5 * T, -0.06 + 0.5 * I], [tB, -0.04 + 0.5 * I], [tF, -0.2], [tR, -0.42], [tR + 0.17, -0.34], [tL + 0.3, -0.2]]),
-    bend: curveOf([[tJ - 0.24, 88], [tJ - 0.01, 104 * soft], [tJ + 0.5 * T, 66 * soft], [tB, 26 * soft], [tB + 0.45 * D, 20 * soft], [tF, 48 * lerp(1, 0.4, w.stiff)], [lerp(tF, tR, 0.5), 98], [tR, 122], [tR + 0.08, 104], [tR + 0.17, 62], [tL - 0.04, 50], [tL + 0.3, 70]]),
-    fold: curveOf([[tJ - 0.24, 22], [tJ, 28], [tJ + 0.5 * T, 14], [tB, 12], [tF, 30], [tR, 12], [tR + 0.17, 0]]),
+    up: curveOf([[up0, 172], [tJ - 0.1, lerp(162, 132, F)], [tJ + 0.1 * T, lerp(140, 98, F)], [tJ + 0.6 * T, lerp(116, 62, F)], [tB, top + 6], [tB + 0.35 * D, top], [tB + 0.6 * D, lerp(top, 60, 0.5)], [tB + 0.85 * D, 96], [tF, 132], [tF + 0.45 * Q, 200], [tR, 234], [tR + 0.05, 242], [tR + 0.11, Math.min(250, peak)], [tR + 0.17, lerp(250, peak, 0.42)], [tR + 0.25, lerp(250, peak, 0.86)], [tL - 0.02, peak], [tL + 0.14, peak - 14], [tL + 0.36, 248], [tL + 0.62, 200]]),
+    out: curveOf([[up0, -0.14], [tJ, -0.1 + 0.34 * I + 0.12 * F], [tJ + 0.5 * T, -0.06 + 0.5 * I + 0.14 * F], [tB, -0.06 + 0.5 * I], [tB + 0.7 * D, -0.1 + 0.2 * I], [tF, -0.24], [tR, -0.42], [tR + 0.17, -0.36], [tL + 0.3, -0.24]]),
+    bend: curveOf([[up0, 88], [tJ - 0.05, 112 * soft], [tJ + 0.5 * T, 104 * soft], [tB, 62 * soft], [tB + 0.45 * D, 34 * soft], [tB + 0.8 * D, 16 * soft], [tF + 0.2 * Q, 22 * stiffly], [tR - 0.02, 62 * stiffly], [tR + 0.05, 108 * stiffly], [tR + 0.1, 92 * stiffly], [tR + 0.2, lerp(74, 30, loose)], [tR + 0.28, lerp(64, 12, loose)], [tL + 0.2, lerp(58, 14, loose)], [tL + 0.6, 60]]),
+    fold: curveOf([[up0, 22], [tJ, 46], [tJ + 0.5 * T, 34], [tB, 14], [tF, 20], [tR, 36], [tR + 0.12, 26], [tR + 0.22, 4]]),
   };
 
   // ---- what lies between the recorded path of a foot and the places it really leaves and comes down on
@@ -367,15 +377,18 @@ function giveWay(act: BowlingAction, P: BodyPose, from: number, to: number): voi
 let _low = new Float32Array(0);
 
 /** When the bowling arm starts on its way round. */
-const armFrom = (act: BowlingAction): number => act.run.tBackFoot - 0.05;
+const armFrom = (act: BowlingAction): number => act.run.tBackFoot - 0.03;
+/** Seconds before he takes off in which his hands leave the run and come up for the gather. */ const GATHER = 0.34;
 /** how fast it was turning when last asked, deg/s */ let armRate = 0;
+/** and the most it ever turns, deg/s */ const FASTEST = 1750;
 /** Angle of the bowling arm once it is on its way: 0 straight up, growing as it comes over; released just past the vertical. */
 function armAngle(act: BowlingAction, t: number): number {
-  const r = act.run, w = act.style, t0 = armFrom(act) - 0.06, span = r.tRelease - t0, go = 360 + act.past, far = go - w.drop;
-  if (t <= r.tRelease) { const u = Math.max(0, t - t0) / span; armRate = (far * w.whip * Math.pow(u, w.whip - 1)) / span; return w.drop + far * Math.pow(u, w.whip); }
-  const rest = 172 + 0.6 * w.fold, x = ((t - r.tRelease) * far * w.whip) / (span * rest), e = Math.exp(-x * (1 + x));
-  armRate = (far * w.whip * e * (1 + 2 * x)) / span;
-  return go + rest * (1 - e);
+  const r = act.run, w = act.style, t0 = armFrom(act) - 0.06, span = r.tRelease - t0, go = 360 + act.past, far = go - w.drop, late = Math.min(1 + 1.3 * w.whip, (FASTEST * span) / far);
+  if (t <= r.tRelease) { const u = Math.max(0, t - t0) / span; armRate = (far * late * Math.pow(u, late - 1)) / span; return w.drop + far * Math.pow(u, late); }
+  const rest = 172 + 0.6 * w.fold, x = ((t - r.tRelease) * far * late) / (span * rest), e = Math.exp(-x * (1 + 0.5 * x));
+  armRate = (far * late * e * (1 + x)) / span;
+  // down past the other knee, and then it hangs
+  return go + rest * (1 - e) - 46 * smooth(r.tRelease + 0.22, r.tRelease + w.land + 0.12, t);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -388,7 +401,19 @@ function runner(act: BowlingAction, t: number): void {
   gaitAt(_g, v, phase, clamp01((w.knees - 0.8) / 0.4), at(C.beat, t), at(C.like, t) / k);
   // some come in on springs, others hardly leave the ground
   _g.pz += -Math.cos((phase * 2 - 0.17) * TAU) * 0.018 * (w.bounce - 1) * smooth(2, 4, v);
-  for (let s = 0; s < 2; s++) { const u = phase + s * 0.5, through = u - Math.floor(u); _g.feet[s].z += (w.knees - 1) * 0.3 * smooth(0.45, 0.72, through) * (1 - smooth(0.72, 0.98, through)) * smooth(2, 5, v); }
+  // his heel comes up to his seat and his knee well out in front of him, more than with the runners of the recordings
+  const far = smooth(2.6, 5, v), duty = contactOf(v);
+  if (far > 0) for (let s = 0; s < 2; s++) {
+    const u = phase + s * 0.5, q = (u - Math.floor(u) - duty) / (1 - duty);
+    if (q > 0) higher(_g.feet[s], _g.pz, far * (30 * w.knees - 4) * DEG * smooth(0, 0.4, q) * (1 - smooth(0.44, 0.86, q)), far * (12 + 34 * (w.knees - 1)) * DEG * smooth(0.3, 0.72, q) * (1 - smooth(0.8, 1, q)));
+  }
+}
+/** A foot in the air when the knee is bent and the thigh lifted by so much more. */
+function higher(F: Limb, hip: number, knee: number, thigh: number): void {
+  const { ahead, up } = rollOver(F.pitch), x = F.x + ahead, z = hip - Math.max(0, F.z) - up, d = clamp(Math.hypot(x, z), 0.2, (THIGH + SHIN) * 0.995);
+  const bend = Math.PI - Math.acos(clamp((THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN), -1, 1)), open = Math.acos(clamp((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), -1, 1)), a = Math.atan2(x, z) + open, b = Math.min(2.45, bend + knee), a1 = a + thigh, b1 = a1 - b;
+  F.x += Math.sin(a1) * THIGH + Math.sin(b1) * SHIN - (Math.sin(a) * THIGH + Math.sin(a - bend) * SHIN);
+  F.z += Math.cos(a) * THIGH + Math.cos(a - bend) * SHIN - (Math.cos(a1) * THIGH + Math.cos(b1) * SHIN);
 }
 
 /** A foot in his own frame: along, to his right, up, heading, heel up, and the way the knee points: ahead, right, up. */
@@ -419,7 +444,7 @@ function point(A: ArmPose, f: number, l: number, z: number, len: number, ef: num
 export function bowlingPose(P: BodyPose, act: BowlingAction, t: number, carry = 1): BodyPose {
   const r = act.run, k = act.scale, w = act.style, C = act.curves, m = _m = act.profile.arm === 'left' ? -1 : 1, tB = r.tBackFoot, tR = r.tRelease, tJ = r.tLeap, tL = tR + w.land, tZ = tR + w.ease;
   // how much of the recorded run there is in him: none from the gather until he has landed again
-  const free = t < tJ ? smooth(0, 0.45, t) * (1 - smooth(tJ - 0.2, tJ, t)) : smooth(tL - 0.1, tL + 0.52, t) * (1 - smooth(tZ - 0.3, tZ + 0.3, t));
+  const free = t < tJ ? smooth(0, 0.45, t) * (1 - smooth(tJ - 0.2, tJ, t)) : smooth(tL - 0.05, tL + 0.72, t) * (1 - smooth(tZ - 0.3, tZ + 0.3, t));
   const turn = at(C.yaw, t), yaw = Math.PI + m * turn, cy = Math.cos(turn), sy = Math.sin(turn);
   _c = Math.cos(yaw); _s = Math.sin(yaw);
   if (free > 0) runner(act, t);
@@ -433,8 +458,8 @@ export function bowlingPose(P: BodyPose, act: BowlingAction, t: number, carry = 
   P.px = toX(a); P.py = m * l; P.pz = lerp(at(C.z, t), _g.pz * k, free) - give;
   trunk(at(C.hf, t) * DEG, at(C.hs, t) * DEG, at(C.ht, t) * DEG, at(C.cf, t) * DEG, at(C.cs, t) * DEG, at(C.ct, t) * DEG);
   if (free > 0) {
-    // whoever is getting faster leans into it
-    const lean = (w.lean - 9) * DEG * smooth(1.5, 4.5, at(C.v, t)) + at(C.lead, t) * 0.7, b = _bend;
+    // whoever is getting faster leans into it; by the time he gets to the crease he is upright
+    const lean = (w.lean - 9 - (t < tJ ? 7 * smooth(tJ - 2.4, tJ - 0.9, t) + 5 * smooth(tJ - 0.9, tJ - 0.25, t) : 0)) * DEG * smooth(1.5, 4.5, at(C.v, t)) + at(C.lead, t) * 0.7, b = _bend;
     b[0] = lerp(b[0], _g.hipYaw, free); b[1] = lerp(b[1], _g.hipLean + lean * 0.4, free); b[2] = lerp(b[2], _g.hipBend, free);
     b[3] = lerp(b[3], _g.chestYaw, free); b[4] = lerp(b[4], _g.chestLean + lean * 0.4, free); b[5] = lerp(b[5], _g.chestBend, free);
   }
@@ -463,7 +488,7 @@ function stands(act: BowlingAction, f: Fall, t: number, o: Spot): Spot {
     o.kf = Math.cos(face); o.kl = -Math.sin(face); o.kz = 0.12;
   }
   // it turns about its ball, never about the heel
-  o.a = f.a + (Math.cos(f.h) - Math.cos(h)) * BALL * act.scale; o.l = f.l + (Math.sin(h) - Math.sin(f.h)) * BALL * act.scale; o.z = 0; o.h = h;
+  o.a = f.a + (f.drag ? at(f.drag, t) : 0) + (Math.cos(f.h) - Math.cos(h)) * BALL * act.scale; o.l = f.l + (Math.sin(h) - Math.sin(f.h)) * BALL * act.scale; o.z = 0; o.h = h;
   return o;
 }
 function standing(act: BowlingAction, f: Fall, t: number, o: Spot): Spot { if (!f.heel) runner(act, t); return stands(act, f, t, o); }
@@ -508,11 +533,13 @@ function hangs(act: BowlingAction, f: Fall, w: Swing, hip: Vec3, turn: number, t
   return o;
 }
 const _hip: Vec3 = [0, 0, 0];
+/** The moment a foot comes away from the ground for good. */
+const leaves = (f: Fall): number => (f.drag ? f.drag[f.drag.length - 3] : f.off);
 /** Seconds a foot takes to come away from the ground, and those before it lands in which it makes for its place. */
 const AWAY = 0.1, HOME = 0.1;
 
 /** A foot in the air is off the grass from the first moment to the last. */
-const clears = (t: number, from: Fall, to: Fall): number => (0.013 + 0.009 * smooth(2, 4, from.v) * smooth(0, 0.03, to.on - t)) * smooth(0, 0.014, t - from.off) * smooth(0, 0.004, to.on - t) + (to.swing ? 0.05 * smooth(0, 0.08, t - from.off) * smooth(0, 0.07, to.on - t) : 0);
+const clears = (t: number, from: Fall, to: Fall): number => (0.013 + 0.009 * smooth(2, 4, from.v) * smooth(0, 0.03, to.on - t)) * smooth(0, 0.014, t - from.off) * smooth(0, 0.004, to.on - t) + (to.swing ? 0.05 * smooth(0, 0.08, t - leaves(from)) * smooth(0, 0.07, to.on - t) : 0);
 
 /** A leg in the air never locks: what would pull it straight brings the foot along instead. `g` is how much of that there is by now. */
 function soft(act: BowlingAction, P: BodyPose, right: boolean, t: number, o: Spot, g: number): void {
@@ -534,7 +561,7 @@ function legs(P: BodyPose, act: BowlingAction, t: number, free: number): void {
     const down = t <= cur.off || !next;
     if (down) { if (!cur.heel && !ran) { runner(act, t); ran = true; } stands(act, cur, t, o); }
     else if (next && next.swing) {
-      const w = next.swing, u = (t - cur.off) / (next.on - cur.off), from = stands(act, cur, cur.off, _s2), go = smooth(0, AWAY, t - cur.off), home = smooth(-HOME, 0, t - next.on), turn = at(act.curves.yaw, t);
+      const w = next.swing, gone = leaves(cur), u = clamp01((t - gone) / (next.on - gone)), from = stands(act, cur, clamp(t, cur.off, gone), _s2), go = smooth(0, AWAY, t - gone), home = smooth(-HOME, 0, t - next.on), turn = at(act.curves.yaw, t);
       o.h = lerp(from.h, next.h, smooth(0.1, 0.92, u));
       hipJoint(act, !isLeft, toX(P.px), m * P.py - act.aside, P.pz, turn, m * P.hipYaw, P.hipLean, m * P.hipBend, _hip);
       hangs(act, next, w, _hip, turn, t, o);
@@ -620,7 +647,7 @@ function swung(o: Reach, right: boolean, w: ActionStyle, still: number): Reach {
   const U = UARM / ARM, L = 1 - U, far = Math.max(0.12, Math.hypot(x, y, z)), d = far > 0.86 ? 0.86 + 0.12 * (1 - Math.exp((0.86 - far) / 0.12)) : far, dx = x / far, dy = y / far, dz = z / far, p = A.kx * dx + A.ky * dy + A.kz * dz;
   let ex = A.kx - p * dx, ey = A.ky - p * dy, ez = A.kz - p * dz; const n = 1 / Math.max(1e-3, Math.hypot(ex, ey, ez)); ex *= n; ey *= n; ez *= n;
   const ca = clamp((U * U + d * d - L * L) / (2 * U * d), -1, 1), sa = Math.sqrt(1 - ca * ca), ux = dx * ca + ex * sa, uy = dy * ca + ey * sa, uz = dz * ca + ez * sa;
-  const bend = Math.PI - Math.acos(clamp((U * U + L * L - d * d) / (2 * U * L), -1, 1)), to = clamp(bend + (w.elbows - 1.5) * 0.8, 0.12, 2.3);
+  const bend = Math.PI - Math.acos(clamp((U * U + L * L - d * d) / (2 * U * L), -1, 1)), to = clamp(bend + (w.elbows - 1.85) * 0.8, 0.12, 2.3);
   // forearm: along the upper arm, folded towards the hand
   const bx = dx * sa - ex * ca, by = dy * sa - ey * ca, bz = dz * sa - ez * ca;
   const c = Math.cos(to), s = Math.sin(to);
@@ -638,7 +665,7 @@ function arms(P: BodyPose, act: BowlingAction, t: number, free: number, carry: n
   turned(_bend[0], _bend[1], _bend[2], _h); turned(_bend[3], _bend[4], _bend[5], _q);
   const [a, b, c, d] = _h, [x, y, z, q] = _q; _chest[0] = d * x + a * q + b * z - c * y; _chest[1] = d * y - a * z + b * q + c * x; _chest[2] = d * z + a * y - b * x + c * q; _chest[3] = d * q - a * x - b * y - c * z;
   // how much of the bowling there is in the arms, and how far they have come out of the stand at the mark
-  const g = t < tJ ? smooth(tJ - 0.24, tJ - 0.02, t) : 1 - smooth(tR + 0.31, tR + 0.84, t), rest = t < tJ ? 1 - smooth(0, 0.45, t) : smooth(tR + w.ease - 0.3, tR + w.ease + 0.3, t), both = carry * (1 - smooth(tJ * w.clasp * 0.6 + 0.12, tJ * w.clasp + 0.6, t));
+  const g = t < tJ ? smooth(tJ - GATHER, tJ - 0.08, t) : 1 - smooth(tL + 0.02, tL + 0.66, t), rest = t < tJ ? 1 - smooth(0, 0.45, t) : smooth(tR + w.ease - 0.3, tR + w.ease + 0.3, t), both = carry * (1 - smooth(tJ * w.clasp * 0.6 + 0.12, tJ * w.clasp + 0.6, t));
   let grip = 0;
   for (let i = 0; i < 2; i++) {
     const right = i === 0, o = _a1, A = right ? ball : other, side = right ? 1 : -1;
@@ -685,7 +712,7 @@ function held(P: BodyPose, o: Reach, g: number, right: boolean, k: number): void
 /** When he can best break off after `t`: with the next foot down, if that is about to happen, for a foot on its way to the ground cannot turn back. */
 export function breaksOff(act: BowlingAction, t: number): number {
   const next = act.falls.find((f) => f.on > t);
-  return next && next.on < t + 0.16 ? next.on + 0.02 : t;
+  return next && next.on < t + 0.25 ? next.on + 0.02 : t;
 }
 /** Centre of the ball in the bowling hand. */
 export function ballInHand(r: Rig, arm: 'left' | 'right', out: Vec3): Vec3 {
