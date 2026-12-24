@@ -779,11 +779,13 @@ export class MatchController implements PlayHost {
   }
   private celebrate(): void {
     const b = this.play?.caught?.by ?? this.play?.runOut?.fielder ?? this.bowler, [cx, cy] = [b.x * 0.6 + this.bowler.x * 0.4, b.y * 0.6 + this.bowler.y * 0.4];
-    this.men.forEach((m, i) => {
-      if (m.busy && m.act !== 'appeal') { return; }
-      const far = m.distance(cx, cy) > 52, a = i * 2.4, r = 1.1 + (i % 3) * 0.45;
-      m.strafe = false; m.do(far ? 'clap' : 'celebrate', 0.25); m.watch(cx, cy, 1.6);
-      if (!far) m.go(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 5.2); else m.go(m.x + (cx - m.x) * 0.2, m.y + (cy - m.y) * 0.2, 2);
+    // each comes in from his own side, so that nobody has to go through anybody: the first few close in, the others behind them
+    const near = this.men.filter((m) => m !== b && !m.busy && m.distance(cx, cy) <= 52).sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx)), turn = near.length ? Math.atan2(near[0].y - cy, near[0].x - cx) : 0;
+    this.men.forEach((m) => {
+      if (m.busy && m.act !== 'appeal') return;
+      const k = near.indexOf(m), a = turn + (k / Math.max(1, near.length)) * 6.2832, r = k % 2 ? 1.95 : 1.15;
+      m.strafe = false; m.do(m !== b && k < 0 && m.act !== 'appeal' ? 'clap' : 'celebrate', 0.25); m.watch(cx, cy, 1.6);
+      if (m === b) m.go(cx, cy, 2.2); else if (k >= 0) m.go(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 4 + 1.2 * m.seed); else m.go(m.x + (cx - m.x) * 0.2, m.y + (cy - m.y) * 0.2, 2);
     });
   }
   /** The field after a boundary: a clap for a good shot, hands on hips, the bowler not pleased. */
@@ -868,7 +870,7 @@ export class MatchController implements PlayHost {
     if (this.humanBowls && this.beats < 2 && this.settings.assist !== 'arcade' && this.runT > this.beatTimes().release + OVERSTEP * RELEASE_WINDOW) { this.rhythm.release = OVERSTEP + 0.08; this.beats = 2; this.overstep(); }
     if (before < trigger && this.runT >= trigger && this.body.mode === 'guard') this.body.ready(this.now, pace ? 'back-and-across' : 'press');
     // the ring walks in with the bowler
-    if (before < r.tRelease - 2.2 && this.runT >= r.tRelease - 2.2) for (const [m, [x, y]] of this.posts) { const d = Math.hypot(x, y); if (d >= 19) { const k = Math.min(3, d * 0.09) / d; m.do('ready', 0.5); m.go(x * (1 - k), y * (1 - k), 1.35); m.watch(1, 0, 0.8); } }
+    if (before < r.tRelease - 2.2 && this.runT >= r.tRelease - 2.2) for (const [m, [x, y]] of this.posts) { const d = Math.hypot(x, y); if (d >= 19) { const k = Math.min(3, d * 0.09) / d; m.do('ready', 0.5); m.go(x * (1 - k), y * (1 - k), 2); m.watch(1, 0, 0.8); } }
     if (this.raw && this.humanBats) this.body.raw(this.rawB, this.raw.stride, this.raw.sway, this.now);
     this.body.watch[0] = a.run.release[0]; this.body.watch[1] = a.run.release[1]; this.body.watch[2] = 1.9;
     this.body.update(this.now, Math.max(s, 1e-4));
@@ -957,7 +959,7 @@ export class MatchController implements PlayHost {
     if (!pl) return;
     // a ball that has gone for four or hit the stumps runs on until it stops
     if (!pl.holder && !this.quick) { this.acc += s; const n = Math.floor(this.acc / STEP); this.acc -= n * STEP; for (let i = 0; i < n; i++) { const x0 = this.ball.x, y0 = this.ball.y, vz = this.ball.vz; if (stepBall(this.ball, STEP, this.env)) this.onBounce(vz); this.beyond(x0, y0); } }
-    pl.a.step(s, false); pl.b.step(s, false);
+    pl.a.step(s, false); pl.b.step(s, false); pl.settle(this.phaseT, s);
     if (this.leaving && this.phaseT > 1.6) { const [x, y] = this.spotOnGround(74, 27); this.leaving.go(x, y, 1.6); this.leaving.watch(x, y, 1); }
     if (this.phaseT > 1.1 && this.deadFor > 1.2 && pl.holder && !this.toss && pl.holder !== this.bowler && !this.quick) {
       const h = pl.holder, d = h.distance(this.bowler.x, this.bowler.y);
@@ -971,7 +973,7 @@ export class MatchController implements PlayHost {
     this.bowling = bowling && this.runT > 0 && (this.wasBowling || !pl) && !(pl && this.bowler.hold <= 0 && this.runT > (this.action as BowlingAction).run.tRelease + 0.42);
     this.bowler.led = this.bowling;
     if (this.bowling) { this.bowler.blend(s); const a = this.action as BowlingAction; solveRig(bowlingPose(BP, a, this.runT), this.rigFor(this.bowler)); this.bowler.x = this.rigB.x; this.bowler.y = this.rigB.y; this.bowler.hd = this.bowler.dir = this.rigB.yaw; this.bowler.hold = Math.max(0, this.bowler.hold - s); this.wasBowling = true; }
-    else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; if (had) { p.gx = gx; p.gy = gy; } else p.stop(); p.v = 1.5; }
+    else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; if (had) { p.gx = gx; p.gy = gy; } else p.stop(); }
     for (const m of this.men) { if (moving && !m.busy && m.act !== 'take' && m.act !== 'catch') m.watch(b.x, b.y, clamp(b.z, 0.3, 40)); if (m !== this.bowler || !this.bowling) m.step(s); }
     for (const p of this.bats) { if (this.atBat(p)) continue; if (this.live && !pl?.running) p.watch(b.x, b.y, 1); p.step(s); }
     for (const u of this.umpires) { if (this.live && u.act !== 'signal') u.watch(b.x, b.y, Math.min(20, b.z)); u.step(s); }

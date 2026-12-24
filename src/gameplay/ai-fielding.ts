@@ -18,7 +18,8 @@ export interface Cut {
 
 /** Reach without leaving his feet, and at full stretch. */
 export const REACH = 0.55, DIVE = 1.75;
-const reactionOf = (p: Person, close: number): number => lerp(0.42, 0.27, p.player?.field ?? 0.5) * lerp(0.62, 1, close);
+/** Seconds from the ball being hit to the first step. */
+export const reactionOf = (p: Person, close: number): number => lerp(0.42, 0.27, p.player?.field ?? 0.5) * lerp(0.62, 1, close);
 
 /** First sample index at which the ball is over the rope, or -1. */
 export function ropeIndex(tr: BallTrack): number { for (let i = 0; i < tr.n; i++) if (ROPE.k(tr.x[i], tr.y[i]) >= 1) return i; return -1; }

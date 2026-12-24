@@ -21,6 +21,9 @@ const LASTS: Record<Action, number> = {
 /** Actions that root the person to the spot. */
 const STILL = new Set<Action>(['dive', 'diveIn', 'slide', 'getup', 'appeal', 'throw']);
 
+/** How hard someone brakes when he pulls up at a place, m/s^2. */
+const PULL_UP = 5.2;
+
 const P = makeBodyPose();
 
 export class Person implements Mover {
@@ -37,9 +40,11 @@ export class Person implements Mover {
   /** goal, and the most he will do to get there, m/s */ gx = 0; gy = 0; pace = 1.5;
   /** runs through the goal instead of pulling up at it */ through = false;
   /** keeps facing what he watches while he moves */ strafe = false;
+  /** how fast he is turning, rad/s */ private spin = 0;
   readonly top: number;
   readonly acc: number;
   /** seconds before he can react to anything new */ hold = 0;
+  /** seconds before he sees what is happening and moves */ wait = 0;
   readonly rig: Rig;
   private readonly next: Rig;
   private readonly from: Rig;
@@ -72,11 +77,12 @@ export class Person implements Mover {
     this.mixT = Math.max(0.01, seconds, (0.8 - this.rig.wp[1]) * 1.5);
   }
   /** Continues from a pose solved elsewhere: the bowler's action, the batter's stroke. */
-  adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; this.ease(seconds); }
+  adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; if (this.carried > 0) { this.v = this.carried; this.carried = 0; } this.ease(seconds); }
 
-  place(x: number, y: number, hd = this.hd): void { this.elsewhere = Math.hypot(x - this.x, y - this.y) > 0.35; this.x = this.gx = x; this.y = this.gy = y; this.hd = this.dir = hd; this.v = 0; this.mix = 1; }
+  place(x: number, y: number, hd = this.hd): void { this.elsewhere = Math.hypot(x - this.x, y - this.y) > 0.35; this.x = this.gx = x; this.y = this.gy = y; this.hd = this.dir = hd; this.v = this.spin = 0; this.through = false; this.mix = 1; }
   go(x: number, y: number, pace = 1.5, through = false): void { this.gx = x; this.gy = y; this.pace = pace; this.through = through; }
-  stop(): void { this.gx = this.x; this.gy = this.y; }
+  /** Pulls up, in the distance it takes. */
+  stop(): void { const s = (this.v * this.v) / (2 * PULL_UP); this.gx = this.x + Math.cos(this.dir) * s; this.gy = this.y + Math.sin(this.dir) * s; this.through = false; }
   watch(x: number, y: number, z = 1.4): void { this.lx = x; this.ly = y; this.lz = z; }
   aim(x: number, y: number, z: number): void { this.tx = x; this.ty = y; this.tz = z; }
   /** Bowling changes ends: the frame turns half a circle about the middle of the pitch and he stays where he is. */
@@ -92,22 +98,32 @@ export class Person implements Mover {
   get busy(): boolean { return STILL.has(this.act) && this.t < LASTS[this.act]; }
 
   /** Moves the change from one pose to the next along, for somebody whose pose is solved elsewhere. */
-  blend(dt: number): void { if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.mixT); }
+  blend(dt: number): void {
+    if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.mixT);
+    // how fast that takes him along, so that he goes on as fast when it is over
+    if (this.led && dt > 0) { const v = Math.hypot(this.x - this.wasX, this.y - this.wasY) / dt; this.carried += (Math.min(v, 7) - this.carried) * Math.min(1, dt * 14); this.wasX = this.x; this.wasY = this.y; }
+  }
+  private carried = 0; private wasX = 0; private wasY = 0;
 
   step(dt: number): void {
-    this.elsewhere = false; this.t += dt; this.hold = Math.max(0, this.hold - dt);
+    this.elsewhere = false; this.t += dt; this.hold = Math.max(0, this.hold - dt); this.wait = Math.max(0, this.wait - dt);
     if (this.t > LASTS[this.act]) this.do('idle', 0.3);
     this.blend(dt);
+    // past the point he was to run through he pulls up; he does not circle round it
+    if (this.through) { const ex = this.gx - this.x, ey = this.gy - this.y, ahead = ex * Math.cos(this.dir) + ey * Math.sin(this.dir); if (ahead < 0.1 && Math.hypot(ex, ey) < 1.6) this.stop(); }
     const dx = this.gx - this.x, dy = this.gy - this.y, d = Math.hypot(dx, dy), still = STILL.has(this.act);
     // the last steps are taken under control; a man on the ground slides to a stop
-    let want = still ? 0 : this.through ? this.pace : Math.min(this.pace, Math.sqrt(2 * 5.2 * Math.max(0, d - 0.02)));
-    if (d < 0.04 && !this.through) want = 0;
+    let want = still ? 0 : this.through ? this.pace : Math.min(this.pace, Math.sqrt(2 * PULL_UP * Math.max(0, d - 0.02)));
+    if ((d < 0.04 && !this.through) || this.wait > 0) want = 0;
     // someone who picks it up off planted feet sets off afterwards
-    if (this.act === 'gather' && this.t < 0.45 && this.v < 1.3) want = Math.min(want, this.v);
+    if (this.act === 'gather' && this.t > 0 && this.t < 0.45 && this.v < 1.3) want = Math.min(want, this.v);
+    // walking in with the bowler nobody sets off or steps like his neighbour, but all are there when the ball is let go
+    if (this.act === 'ready' && this.t < 2.4) want = this.t < 0.5 * this.seed ? 0 : Math.min(want, clamp(d / Math.max(0.3, 1.95 + 0.2 * this.seed - this.t), 0.7, 1.9));
     if (d > 0.04 && !still) {
       const w = Math.atan2(dy, dx), off = Math.abs(wrapAngle(w - this.dir));
-      if (this.v < 0.8) this.dir = w;
-      else { this.dir += clamp(wrapAngle(w - this.dir), -9 * dt, 9 * dt); if (off > 0.8) want = Math.min(want, 2.2); }
+      // legs can only push so hard to the side: a runner swings round in a curve, or stops and turns
+      if (this.v < 0.25) this.dir = w;
+      else { const rate = Math.min(9, 10 / this.v); this.dir += clamp(wrapAngle(w - this.dir), -rate * dt, rate * dt); if (off > 1.9) want = 0; else if (off > 0.4) want = Math.min(want, lerp(this.top, 2.2, smooth(0.4, 0.9, off))); }
     }
     const drag = this.act === 'dive' || this.act === 'diveIn' ? (this.t < 0.3 ? 1.5 : 9) : this.act === 'slide' ? 5.5 : 8.5;
     this.v += clamp(want - this.v, -drag * dt, this.acc * dt);
@@ -115,9 +131,11 @@ export class Person implements Mover {
     const s = this.v * dt;
     this.x += Math.cos(this.dir) * s; this.y += Math.sin(this.dir) * s; this.travelled += s;
     // facing: where he is going when he is going somewhere, otherwise what he is watching
-    if (this.act === 'dive' || this.act === 'diveIn' || this.act === 'slide') return;
-    const moving = this.v > 1.0 && !this.strafe, f = moving ? this.dir : Math.atan2(this.ly - this.y, this.lx - this.x), rate = this.v > 3 ? 8 : 5.5;
-    this.hd += clamp(wrapAngle(f - this.hd), -rate * dt, rate * dt);
+    if (this.act === 'dive' || this.act === 'diveIn' || this.act === 'slide') { this.spin = 0; return; }
+    const moving = this.v > 1.0 && !this.strafe, f = moving ? this.dir : Math.atan2(this.ly - this.y, this.lx - this.x), rate = this.v > 3 ? 8 : 5.5, off = wrapAngle(f - this.hd);
+    // a body takes a moment to start turning and slows down before it gets there
+    this.spin += clamp(clamp(Math.sign(off) * Math.sqrt(2 * 30 * Math.abs(off)) * Math.min(1, Math.abs(off) * 12), -rate, rate) - this.spin, -60 * dt, 60 * dt);
+    this.hd += this.spin * dt;
   }
 
   /** Solves the pose for drawing. `time` drives breathing and fidgets. */
