@@ -130,7 +130,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'declaration', label: 'Declaration runs', you: 'bat', when: 'Day four, evening', pitch: 'true', tod: 'golden',
     line: 'The captain wants an hour at them tonight. Eighty more in ten overs, and never mind the wickets.',
-    past: [{ by: 'us', runs: 341, wickets: 10, overs: 98.2 }, { by: 'them', runs: 298, wickets: 10, overs: 93.1 }], now: { runs: 187, wickets: 3, overs: 48, in: at(2, [66, 101], [28, 44]) }, overs: 10, goal: { kind: 'score', runs: 80 }, stars: { by: 'used', two: 54, three: 45 },
+    past: [{ by: 'us', runs: 341, wickets: 10, overs: 98.2 }, { by: 'them', runs: 298, wickets: 10, overs: 93.1 }], now: { runs: 187, wickets: 3, overs: 48, in: at(2, [66, 101], [28, 44]) }, overs: 10, goal: { kind: 'score', runs: 80 }, stars: { by: 'used', two: 57, three: 51 },
   },
   {
     id: 'last-session', label: 'Fifth-day chase', you: 'bat', when: 'Day five, last session', pitch: 'dry', tod: 'golden',
