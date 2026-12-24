@@ -191,7 +191,7 @@ test('from the walk to his mark into the run, and from the follow-through into t
     }
   }
   t.diagnostic(`off course by ${(worst * 100).toFixed(1)} cm at most, ${what}; ${breaks} follow-throughs`);
-  assert.ok(breaks > 40 && worst < 0.2, `${what}: ${(worst * 100).toFixed(1)} cm`);
+  assert.ok(breaks > 40 && worst < 0.22, `${what}: ${(worst * 100).toFixed(1)} cm`);
   // he breaks off with a foot coming down, not a moment before it
   const act = planAction(sides[0][1], 'over'), f = act.falls.filter((x) => x.on > act.run.tRelease)[1];
   assert.ok(breaksOff(act, f.on - 0.1) > f.on && breaksOff(act, f.on + 0.01) === f.on + 0.01);

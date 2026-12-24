@@ -324,17 +324,17 @@ function shape(act: BowlingAction, up: Approaching): void {
   C.ball = {
     up: curveOf([[up0, 172], [tJ - 0.12, mix(172, 156, 142)], [tJ, mix(172, 136, 116)], [mid, lerp(mix(176, 142, 94), w.drop, 0.1)], [late, lerp(mix(180, 162, 150), w.drop, 0.5)], [t0, join, armRate]]),
     // turned side-on, in front of his chest is out to his side
-    out: curveOf([[up0, 0.14], [tJ, mix(0.14, 0.24, 0.3) + 0.1 * side], [mid, mix(0.25, 0.42, 0.56) + 0.5 * side], [late, 0.42 + 0.3 * side], [t0, 0.36]]),
+    out: curveOf([[up0, 0.14], [tJ, mix(0.14, 0.24, 0.3) + 0.1 * side], [mid, mix(0.25, 0.42, 0.56) + 0.5 * side], [late, 0.42 + 0.4 * side], [t0, 0.36 + 0.1 * side]]),
     bend: curveOf([[up0, 88], [tJ - 0.12, mix(44, 112, 122) * soft], [tJ, mix(40, 122, 134) * soft], [mid, mix(26, 126, 138) * soft], [late, mix(16, 84, 112) * soft], [t0 + 0.07, Math.max(w.crook, 24 * soft)], [tB + 0.55 * D, Math.max(w.crook, 12 * soft)], [tR, w.crook + 6 * soft], [tR + 0.06, w.crook + 6], [tR + 0.17, w.crook + 14], [tR + 0.34, w.crook + 26], [tL + 0.4, 50]]),
-    fold: curveOf([[up0, 24], [tJ, 34], [mid, 20], [tB, 34], [tB + 0.5 * D, 74], [tF, 90], [tR + 0.03, 90], [tR + 0.2, 30]]),
+    fold: curveOf([[up0, 24], [tJ, lerp(34, 10, side)], [mid, lerp(20, -30, side)], [late, lerp(28, -34, side)], [tB, lerp(34, 0, side)], [tB + 0.5 * D, 74], [tF, 90], [tR + 0.03, 90], [tR + 0.2, 30]]),
   };
   // the other one reaches up, comes down like a lever into the ribs, and what is left of it flies on back and up behind him
   const top = lerp(95, 24, F), peak = lerp(234, 360, w.fling), loose = smooth(0.1, 0.45, w.fling), stiffly = lerp(1, 0.4, w.stiff);
   C.other = {
     up: curveOf([[up0, 172], [tJ - 0.1, lerp(162, 132, F)], [tJ + 0.1 * T, lerp(140, 98, F)], [tJ + 0.6 * T, lerp(116, 62, F)], [tB, top + 6], [tB + 0.35 * D, top], [tB + 0.6 * D, lerp(top, 60, 0.5)], [tB + 0.85 * D, 96], [tF, 132], [tF + 0.45 * Q, 200], [tR, 234], [tR + 0.05, 242], [tR + 0.11, Math.min(250, peak)], [tR + 0.17, lerp(250, peak, 0.42)], [tR + 0.25, lerp(250, peak, 0.86)], [tL - 0.02, peak], [tL + 0.14, peak - 14], [tL + 0.36, 248], [tL + 0.62, 200]]),
-    out: curveOf([[up0, -0.14], [tJ, -0.1 + 0.34 * I + 0.12 * F], [tJ + 0.5 * T, -0.06 + 0.5 * I + 0.14 * F], [tB, -0.06 + 0.5 * I], [tB + 0.7 * D, -0.1 + 0.2 * I], [tF, -0.24], [tR, -0.42], [tR + 0.17, -0.36], [tL + 0.3, -0.24]]),
+    out: curveOf([[up0, -0.14], [tJ, -0.1 + 0.34 * I + 0.12 * F], [tJ + 0.5 * T, -0.06 + 0.5 * I + 0.14 * F], [tB, -0.06 + 0.5 * I], [tB + 0.7 * D, -0.1 + 0.2 * I], [tF, -0.24], [tR, -0.44], [tR + 0.08, -0.5], [tR + 0.17, -0.42], [tL + 0.3, -0.24]]),
     bend: curveOf([[up0, 88], [tJ - 0.05, 112 * soft], [tJ + 0.5 * T, 104 * soft], [tB, 62 * soft], [tB + 0.45 * D, 34 * soft], [tB + 0.8 * D, 16 * soft], [tF + 0.2 * Q, 22 * stiffly], [tR - 0.02, 62 * stiffly], [tR + 0.05, 108 * stiffly], [tR + 0.1, 92 * stiffly], [tR + 0.2, lerp(74, 30, loose)], [tR + 0.28, lerp(64, 12, loose)], [tL + 0.2, lerp(58, 14, loose)], [tL + 0.6, 60]]),
-    fold: curveOf([[up0, 22], [tJ, 46], [tJ + 0.5 * T, 34], [tB, 14], [tF, 20], [tR, 36], [tR + 0.12, 26], [tR + 0.22, 4]]),
+    fold: curveOf([[up0, 22], [tJ, 46], [tJ + 0.5 * T, 34], [tB, 14], [tF, 16], [tR, 0], [tR + 0.05, -36], [tR + 0.12, -62], [tR + 0.22, -40], [tL + 0.3, 0]]),
   };
 
   // ---- what lies between the recorded path of a foot and the places it really leaves and comes down on
@@ -684,7 +684,7 @@ function arms(P: BodyPose, act: BowlingAction, t: number, free: number, carry: n
       if (arc) {
         // behind him it goes back along the line of the shoulders, over the top in its slot, and then across to the other hip
         up = armAngle(act, t);
-        const top = 360 + act.past, slot = Math.sin(act.slot * DEG), behind = 0.04 + Math.cos(at(C.ct, t) * DEG) * 0.42 * smooth(190, 250, up);
+        const top = 360 + act.past, slot = Math.sin(act.slot * DEG), behind = 0.18 - 0.14 * smooth(200, 260, up) + Math.cos(at(C.ct, t) * DEG) * 0.42 * smooth(190, 250, up);
         out = lerp(out, t < tR ? lerp(behind, slot, smooth(285, top, up)) : lerp(slot, -0.54, smooth(top, 530, up)), smooth(0, 0.13, t - armFrom(act)));
       }
       jointed(_a2, up, out, at(N.bend, t), at(N.fold, t), side);
