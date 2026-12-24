@@ -78,8 +78,11 @@ export class ChallengeMenu {
   }
   private card(s: Scenario): HTMLElement {
     const on = s.id === this.scenario.id;
-    return h('button', { type: 'button', class: on ? 'on' : undefined, 'data-key': s.id, 'aria-pressed': String(on), onclick: () => this.pick(() => this.choose(s.id)) }, h('b', {}, s.label), stars(this.book.stars[s.id] ?? 0), h('span', {}, h('em', {}, s.you === 'bat' ? 'Bat' : s.you === 'bowl' ? 'Bowl' : 'Play'), goalText(s)));
+    return h('button', { type: 'button', class: on ? 'on' : undefined, 'data-key': s.id, 'aria-pressed': String(on), onclick: (e: Event) => { const sheet = (e.currentTarget as HTMLElement).closest('.sheet')?.parentElement; this.pick(() => this.choose(s.id)); this.show(sheet); } }, h('b', {}, s.label), stars(this.book.stars[s.id] ?? 0), h('span', {}, h('em', {}, s.you === 'bat' ? 'Bat' : s.you === 'bowl' ? 'Bowl' : 'Play'), goalText(s)));
   }
+
+  /** On a narrow screen the list is under the story of the chosen moment: go up and read it. */
+  private show(root: HTMLElement | null | undefined): void { if (matchMedia('(max-width: 900px)').matches) root?.querySelector('.about')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 
   /** The chosen moment: how things stand, what is wanted, and what the stars cost. */
   private about(s: Scenario, us: Team, them: Team): HTMLElement {

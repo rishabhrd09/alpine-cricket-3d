@@ -113,7 +113,7 @@ export const NATIONS: readonly Team[] = [
       ['Kane Williamson', 'williamson', 22, 0.95, 0.58, 0.44, 0.9, null, 1.73, '0 .44 .66 side #8d6436', 'Plays later than anybody: soft hands, dabs to third, back-foot punches.'],
       ['Rachin Ravindra*', 'ravindra', 8, 0.87, 0.74, 0.58, 0.85, 'finger 84 l .7 .7 .8', 1.78, '3 .42 .3 textured #14100e', 'Time to spare: cover drives on the up; tidy left-arm spin.'],
       ['Daryl Mitchell', 'mitchell', 75, 0.87, 0.82, 0.56, 0.88, 'pace 127 r .7 .62 .6', 1.9, '0 .7 .45 crop #7d5233', 'Walks at the seamers and lofts spin straight back over their heads.'],
-      ['Tom Blundell+', 'blundell', 66, 0.79, 0.64, 0.52, 0.9, null, 1.75, '0 .5 .35 side #5a4230', 'Cuts and pulls, at his best when wickets are down.'],
+      ['Tom Blundell+', 'blundell', 66, 0.79, 0.64, 0.52, 0.9, null, 1.75, '0 .5 .35 side #5a4230', 'Cuts and pulls, and is calmest when wickets are down.'],
       ['Glenn Phillips', 'phillips', 23, 0.81, 0.9, 0.72, 1, 'finger 87 r .75 .7 .85', 1.8, '1 .64 .3 textured #7a5a3a', 'A fierce cutter who flies at gully; off breaks as well.'],
       ['Mitchell Santner*', 'santner', 74, 0.68, 0.68, 0.52, 0.86, 'finger 84 l .88 .8 .92', 1.86, '0 .46 .2 side #6b4a30', 'Slow left-arm: changes of pace, always on a length.'],
       ['Matt Henry', 'henry', 21, 0.48, 0.74, 0.76, 0.76, 'pace 137 r .92 .88 .84', 1.9, '0 .56 .3 crop #6e4a2e', 'Close to the stumps, seam upright, just enough away movement.'],

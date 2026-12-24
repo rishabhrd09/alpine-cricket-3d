@@ -42,7 +42,7 @@ export class Hud {
   private readonly review = h('section.review', { 'aria-label': 'Decision review' }); private readonly rows = h('dl'); private readonly trace = h('canvas.trace', { width: 560, height: 120 }); private readonly verdict = h('p.verdict'); private readonly asked = h('p.asked');
   private readonly hints = h('ul.hints'); private readonly prompt = h('p.prompt', { role: 'status' }); private readonly toast = h('p.toast', { role: 'status' });
   private readonly picker = h('section.sheet.bowlers', { hidden: true, 'aria-label': 'Next bowler' });
-  /** the goal of a challenge, with how far along it is */ private readonly goalMain = h('b'); private readonly goalSide = h('span'); private readonly goalBar = h('i'); private readonly goal = h('div.goal', { hidden: true }, this.goalMain, this.goalSide, this.goalBar);
+  /** the goal of a challenge, with how far along it is */ private readonly goalName = h('em'); private readonly goalMain = h('b'); private readonly goalSide = h('span'); private readonly goalBar = h('i'); private readonly goal = h('div.goal', { hidden: true }, this.goalName, this.goalMain, this.goalSide, this.goalBar);
   /** the timing of this ball has been told */ private timed = false;
   private readonly told = h('p.told', { role: 'log', 'aria-live': 'polite' }); private toldLeft = 0; private toldFor = 0; private next: StoryLine | null = null;
   private bannerLeft = 0; private timingLeft = 0; private cardLeft = 0; private toastLeft = 0;
@@ -91,10 +91,11 @@ export class Hud {
   private aimFor(m: MatchController): void {
     const c = m.challenge;
     if (!this.goal.parentElement) this.root.append(this.goal);
-    if (this.goal.hidden !== !c) { this.goal.hidden = !c; toggle(this.root, 'aiming', !!c); }
-    if (!c) return;
+    const on = c !== null && m.phase !== 'result' && m.phase !== 'innings';
+    if (this.goal.hidden === on) { this.goal.hidden = !on; toggle(this.root, 'aiming', on); }
+    if (!on) return;
     const p = c.progress(m.match);
-    put(this.goalMain, p.main); put(this.goalSide, p.side); this.goalBar.style.transform = `scaleX(${p.done.toFixed(3)})`;
+    put(this.goalName, c.scenario.label); put(this.goalMain, p.main); put(this.goalSide, p.side); this.goalBar.style.transform = `scaleX(${p.done.toFixed(3)})`;
   }
   private scoreBar(m: MatchController): void {
     this.aimFor(m);

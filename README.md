@@ -153,6 +153,16 @@ To save it as a video, picture by picture and with its score, build the web vers
 node scripts/film.mjs --size=1920x1080 --quality=high --out=artifacts/alpine-cricket.mp4
 ```
 
+## Test cricket
+
+*Set up a match* has a switch at the top: a white ball and team colours, or **a red ball and whites**. In whites there is the full Test match (two innings each over 450 overs, a new ball after eighty, declarations, the follow-on), a day of 50 overs a side, and twenty overs a side for one sitting. A captain in whites is offered Test fields: four slips and a gully, seven-two, the umbrella, the short-ball trap, in-out, short leg and silly point for the spinners, and so on.
+
+**Test challenge** in the main menu is a mode of its own, with elevens of real cricketers from India, Australia, England, South Africa and New Zealand. Pick your side and an opponent, read how each player plays under *See both elevens*, and choose one of two dozen moments: Bumrah with a new ball and ten overs before the close, Kohli and Pant with 115 to get, a fifth-day chase, the last wicket, a crumbling pitch and 85 to defend, or a whole match. India and Australia have four moments of their own from either side. The goal stays at the top of the screen, and every moment has three stars to win; the best result is kept.
+
+The computer captains and bowlers follow the players as well: Starc bowls full and swinging at the pads, Cummins and Hazlewood hit the top of off, Ashwin goes round the wicket to left-handers with a carrom ball in hand. All the situations are invented.
+
+*Unofficial simulation. Players' names are used to describe playing styles; not connected with or endorsed by any player or cricket board.*
+
 ## Webcam batting
 
 Stand up and play the shots yourself. A plastic or tape-ball bat is ideal; a rolled-up magazine works.
@@ -178,7 +188,7 @@ Four readings show how well the camera sees you: distance, light, frames per sec
 
 ## What is in it
 
-- **Formats:** Nets, Super Over, T5, T10, T20, One-Day, Test, Target Chase, and a free walk through the valley. Play one role, both sides, or just watch.
+- **Formats:** Nets, Super Over, T5, T10, T20, One-Day, Target Chase, Tests of one or two innings in whites, the [Test challenge](#test-cricket), and a free walk through the valley. Play one role, both sides, or just watch.
 - **Physics:** the ball is stepped 960 times a second with drag, Magnus lift, conventional and reverse swing, seam, wear and dew. The bat is swept through space, so a 160 km/h ball cannot pass through it.
 - **Decisions:** run-outs, stumpings, no-balls and leg-before with a review system: an edge detector, ball tracking with umpire's call, and a limited number of reviews.
 - **Pictures:** seven cameras, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
@@ -223,4 +233,4 @@ npm install --no-save playwright && npx playwright install chromium
 
 ## Credits
 
-Faces, bodies and skins are made from [MakeHuman](http://www.makehumancommunity.org) base assets, released under CC0. Body tracking is Google's [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Fonts are Barlow and Barlow Condensed (SIL Open Font License). Rendering uses three.js, postprocessing, N8AO and three-mesh-bvh. Every player, side and sponsor is invented.
+Faces, bodies and skins are made from [MakeHuman](http://www.makehumancommunity.org) base assets, released under CC0. Body tracking is Google's [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Fonts are Barlow and Barlow Condensed (SIL Open Font License). Rendering uses three.js, postprocessing, N8AO and three-mesh-bvh. Every sponsor, every face, and the four sides of the ordinary matches are invented; the names in the Test challenge are those of real cricketers, who have nothing to do with this game.

@@ -370,7 +370,7 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 .about .state { display: flex; flex-wrap: wrap; gap: .3rem .35rem; margin-top: .75rem; } .about .state li { padding: .16rem .55rem .2rem; border-radius: 5px; background: rgba(255, 255, 255, .08); font: 500 1rem/1.25 var(--display); }
 .about .toss { margin-top: .85rem; } .about .toss .note { min-height: 1.4rem; }
 .about .prizes { display: grid; gap: .26rem; margin-top: .85rem; } .about .prizes li { display: grid; grid-template-columns: 3.6rem 1fr; gap: .6rem; align-items: start; color: var(--soft); font-size: .98rem; line-height: 1.35; } .about .prizes .stars { padding-top: .12rem; } .about .prizes .on { color: var(--ink); }
-.moments { display: grid; grid-template-columns: 1fr 1fr; gap: .24rem .5rem; margin-bottom: .7rem; } .moments:last-child { margin-bottom: 0; }
+.moments { display: grid; grid-template-columns: 1fr 1fr; gap: .24rem .5rem; margin-bottom: .55rem; } 
 .moments button { display: grid; grid-template-columns: 1fr auto; gap: .1rem .6rem; align-items: center; align-content: start; padding: .3rem .75rem .4rem; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); transition: background .15s; }
 .moments button:hover { background: rgba(255, 255, 255, .09); } .moments .on { background: rgba(232, 179, 75, .16); border-color: var(--gold); }
 .moments .stars .on { border: 0; background: var(--gold); }
@@ -384,13 +384,14 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 .elevens li b { font: 600 1.18rem/1.25 var(--display); } .elevens li small { margin-left: .5rem; font: 500 .95rem/1 var(--display); color: var(--gold); } .elevens li span { font: 500 1rem/1.25 var(--display); color: var(--soft); text-align: right; } .elevens li p { grid-column: 1 / -1; color: var(--soft); font-size: .95rem; line-height: 1.35; }
 
 .goal { position: absolute; left: 50%; top: 1.1rem; transform: translateX(-50%); display: flex; align-items: baseline; gap: .9rem; max-width: calc(100vw - 1rem); padding: .42rem 1.15rem .62rem; border-radius: 8px; overflow: hidden; background: rgba(9, 15, 21, .86); box-shadow: 0 .4rem 1.4rem rgba(0, 0, 0, .3); white-space: nowrap; transition: opacity .3s; }
-.goal b { font: 700 1.42rem/1.15 var(--display); } .goal span { font-size: 1.12rem; color: var(--soft); }
+.goal em { font: 600 1.12rem/1.15 var(--display); color: var(--gold); } .goal b { font: 700 1.42rem/1.15 var(--display); } .goal span { font-size: 1.12rem; color: var(--soft); }
 .goal i { position: absolute; left: 0; right: 0; bottom: 0; height: .2rem; background: var(--gold); transform-origin: 0 50%; transition: transform .5s; }
 .quiet .goal { opacity: 0; } .aiming .toast { top: 4.5rem; }
+@media (min-width: 901px) { .aiming:has(.bowl.on) .banner { left: calc(var(--edge) + 14rem); } }
 .scorecard .headline .stars { margin-right: .8rem; vertical-align: -.2rem; } .scorecard .headline .stars i { width: 1.7rem; height: 1.7rem; } .scorecard .headline b { margin-left: .7rem; font: 600 1.1rem/1 var(--display); color: var(--gold); }
 
 @media (max-width: 1120px) { .challenge .columns { grid-template-columns: 20rem 1fr; gap: 1.4rem; } .moments { grid-template-columns: 1fr; } }
-@media (max-width: 900px) { .challenge .columns, .elevens .columns { grid-template-columns: 1fr; } .goal { top: 4.5rem; } .aiming .toast { top: 8rem; } }
+@media (max-width: 900px) { .challenge .columns, .elevens .columns { grid-template-columns: 1fr; } .challenge header { position: sticky; top: 0; z-index: 1; margin: -.6rem 0 .6rem; padding: .6rem 0; background: #0b1117; box-shadow: 1rem 0 #0b1117, -1rem 0 #0b1117; } .goal { top: 4.5rem; } .goal em { display: none; } .fingers .aiming .bowl { top: calc(7.8rem + env(safe-area-inset-top)); } .aiming .toast { top: 8rem; } }
 
 /* ---- over everything ------------------------------------------------------------------------------------------------------- */
 
