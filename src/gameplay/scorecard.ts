@@ -37,6 +37,13 @@ export class Scorecard {
     this.actions.querySelector<HTMLElement>('.primary')?.focus({ preventScroll: true });
   }
   close(): void { this.root.hidden = true; this.m = null; hideTip(); }
+  /** One more thing the captain may choose, beside the way on. */
+  offer(label: string, before: () => void): void {
+    const on = this.actions.querySelector<HTMLElement>('.primary');
+    on?.before(h('button.quiet', { type: 'button', onclick: () => { before(); on.click(); } }, label));
+  }
+  /** Stars and a line about them under the title; the next card wipes them. */
+  crown(stars: HTMLElement, text: string, note: string): void { this.headline.replaceChildren(stars, h('span', {}, text), ...(note ? [h('b', {}, note)] : [])); }
 
   private draw(): void {
     const m = this.m;
