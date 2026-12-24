@@ -164,6 +164,7 @@ export class MatchController implements PlayHost {
   private decideAt = Infinity;
   /** when a player's batter shapes up for the stroke he is pointing at */ private shapeAt = Infinity;
   private advanced = 0;
+  /** each batter's last four strokes */ private readonly lately = new Map<string, Stroke['kind'][]>();
   /** what he has made up his mind to do and does not show yet */ private later: { at: number; run: () => void } | null = null;
   private rel = 0;
   private acc = 0;
@@ -568,7 +569,8 @@ export class MatchController implements PlayHost {
     this.decideAt = Infinity;
     const p = this.striker.player as Player, line = innings(this.match).batters[innings(this.match).striker], d = this.delivery as Delivery, hard = this.settings.humans[0] === this.settings.humans[1] ? 0.5 : this.settings.difficulty;
     const skill = clamp(p.bat + (hard - 0.5) * 0.22, 0.08, 0.99);
-    const c = this.decision = decideBat({ player: skill === p.bat ? p : { ...p, bat: skill }, hand: this.hand, faced: line.balls, sit: this.sit, delivery: d, path: this.path, ghost: this.ghost, field: [...this.posts.values(), [this.keeper.x, this.keeper.y], [16.2, this.bowler.y * 0.5]], keeperUp: this.keeper.x > -3, freeHit: innings(this.match).freeHit, rng: this.rng });
+    const c = this.decision = decideBat({ player: skill === p.bat ? p : { ...p, bat: skill }, hand: this.hand, faced: line.balls, sit: this.sit, delivery: d, path: this.path, ghost: this.ghost, field: [...this.posts.values(), [this.keeper.x, this.keeper.y], [16.2, this.bowler.y * 0.5]], keeperUp: this.keeper.x > -3, freeHit: innings(this.match).freeHit, lately: this.lately.get(p.name), rng: this.rng });
+    if (c.stroke) { const l = this.lately.get(p.name) ?? []; l.push(c.stroke.kind); if (l.length > 4) l.shift(); this.lately.set(p.name, l); }
     const seen = Math.max(this.now, this.rel + (d.spin ? 0.26 : 0.13));
     if (c.kind === 'leave') { const r = readBall(this.path, this.hand, d.spin); this.later = { at: seen, run: () => this.body.leave(this.now, r.line, r.height) }; return; }
     if (c.kind === 'duck') { this.later = { at: seen, run: () => this.body.duck(this.now) }; return; }
