@@ -42,6 +42,7 @@ export class Hud {
   private readonly review = h('section.review', { 'aria-label': 'Decision review' }); private readonly rows = h('dl'); private readonly trace = h('canvas.trace', { width: 560, height: 120 }); private readonly verdict = h('p.verdict'); private readonly asked = h('p.asked');
   private readonly hints = h('ul.hints'); private readonly prompt = h('p.prompt', { role: 'status' }); private readonly toast = h('p.toast', { role: 'status' });
   private readonly picker = h('section.sheet.bowlers', { hidden: true, 'aria-label': 'Next bowler' });
+  /** the goal of a challenge, with how far along it is */ private readonly goalMain = h('b'); private readonly goalSide = h('span'); private readonly goalBar = h('i'); private readonly goal = h('div.goal', { hidden: true }, this.goalMain, this.goalSide, this.goalBar);
   /** the timing of this ball has been told */ private timed = false;
   private readonly told = h('p.told', { role: 'log', 'aria-live': 'polite' }); private toldLeft = 0; private toldFor = 0; private next: StoryLine | null = null;
   private bannerLeft = 0; private timingLeft = 0; private cardLeft = 0; private toastLeft = 0;
@@ -87,7 +88,16 @@ export class Hud {
     if (offer) { const t = `${m.offer?.side === m.batting ? 'Given out.' : 'Not out.'} Review it?`; if (this.prompt.dataset.for !== t) { this.prompt.dataset.for = t; this.prompt.replaceChildren(h('span', {}, t), h('button', { type: 'button', onclick: () => this.onReview() }, h('kbd', {}, 'R'), 'Review'), h('span.count')); } put(this.prompt.lastElementChild as Element, String(offer)); }
   }
 
+  private aimFor(m: MatchController): void {
+    const c = m.challenge;
+    if (!this.goal.parentElement) this.root.append(this.goal);
+    if (this.goal.hidden !== !c) { this.goal.hidden = !c; toggle(this.root, 'aiming', !!c); }
+    if (!c) return;
+    const p = c.progress(m.match);
+    put(this.goalMain, p.main); put(this.goalSide, p.side); this.goalBar.style.transform = `scaleX(${p.done.toFixed(3)})`;
+  }
   private scoreBar(m: MatchController): void {
+    this.aimFor(m);
     const i = innings(m.match), t = m.teams[i.side], bowl = i.bowlers[i.bowler], fo = m.match.format, chase = chaseState(m.match), nets = fo.id === 'nets';
     put(this.team, t.short); put(this.score, `${i.runs}/${nets ? m.outs : i.wickets}`); put(this.overs, oversText(i.balls));
     this.bug.style.setProperty('--team', t.colours.shirt); this.bug.style.setProperty('--accent', t.colours.accent);
@@ -157,6 +167,7 @@ export class Hud {
       case 'wicket': { const p = m.teams[m.batting].players[e.batter]; this.say(p?.name ?? 'Out', m.match.format.id === 'nets' ? `Out: ${e.text}` : `${e.text}, ${e.runs} from ${e.balls}`, 5, 'wicket'); break; }
       case 'milestone': this.say(`${e.runs} for ${m.teams[m.batting].players[e.batter]?.name ?? ''}`, '', 4, 'gold'); break;
       case 'feat': this.say(e.feat, m.teams[m.fielding].players[e.bowler]?.name ?? '', 4, 'gold'); break;
+      case 'newball': this.say('New ball', `${m.teams[m.fielding].name} take it after ${m.match.format.newBall} overs`, 2.8); break;
       case 'freehit': this.say('Free hit', 'Only a run-out can dismiss the batter', 2.2, 'gold'); break;
       case 'over': { const i = innings(m.match), b = i.bowlers[i.bowler]; this.say(`End of over ${e.number}`, `${m.teams[m.batting].short} ${e.runs}/${e.wickets}${b ? `, ${m.teams[m.fielding].players[b.id].short} ${b.wickets}-${b.runs}` : ''}`, 2.6); break; }
       case 'call': break;

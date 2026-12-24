@@ -11,6 +11,8 @@ import { innings, mayBowl, offSign } from '../physics/cricket-rules.ts';
 import type { Hand, Match } from '../physics/cricket-rules.ts';
 import { FIELDS } from './fields.ts';
 import type { Situation } from './situation.ts';
+import { BOWLING_PLANS, PLANS_AGAINST } from './tactics.ts';
+import type { Tactic } from './tactics.ts';
 import type { Player, Team } from './teams.ts';
 
 export interface CaptainContext { match: Match; team: Team; sit: Situation; ball: BallCondition; look: PitchLook; conditions: Conditions; fatigue: ReadonlyMap<number, Fatigue>; rng: Rng }
@@ -32,15 +34,21 @@ export function chooseBowler(c: CaptainContext): Player {
     if (line && line.wickets && f && f.spell > 0 && f.spell < 5) v += 0.35;
     if (Number.isFinite(quota) && sit.limited) { const left = quota - bowled, togo = sit.ballsLeft / 6; if (b.accuracy > 0.83 && togo > 5 && left <= Math.ceil(quota / 2)) v -= 0.7; if (left <= 0) v -= 9; }
     if (b.accuracy < 0.7) v -= 1.2;
+    // the new ball belongs to those who open with it
+    if (ball.overs < 9 && b.signature) v += BOWLING_PLANS[b.signature]?.opens ? 0.7 : b.style === 'pace' ? 0 : -0.6;
     v += gauss(rng) * 0.16;
     if (v > top) { top = v; best = p; }
   }
   return best;
 }
 
+/** What a captain looks at when he sets a field, beyond the bowler and the score. */
+export interface FieldContext { batter?: Player; hand?: Hand; look?: PitchLook; /** balls the batter has had */ faced?: number; /** how bold he is, 0..1 */ bold?: number }
+
 /** Field setting for this bowler, batter and moment. */
-export function chooseField(b: BowlerProfile, sit: Situation, ball: BallCondition, rng: Rng): string {
+export function chooseField(b: BowlerProfile, sit: Situation, ball: BallCondition, rng: Rng, c: FieldContext = {}): string {
   const pace = b.style === 'pace';
+  if (ball.kind === 'red' && sit.format.id === 'test') return testField(b, sit, ball, rng, c);
   if (!sit.limited) {
     if (pace) return ball.overs < 14 || sit.wickets >= 7 ? 'attack-pace' : rng() < 0.2 ? 'bouncer' : 'standard-pace';
     return sit.wickets >= 7 || rng() < 0.3 ? 'attack-spin' : 'standard-spin';
@@ -49,12 +57,40 @@ export function chooseField(b: BowlerProfile, sit: Situation, ball: BallConditio
   if (sit.death || sit.tempo > 0.85) return pace ? 'death' : 'middle-spin';
   return pace ? 'middle-pace' : sit.tempo > 0.5 ? 'middle-spin' : 'standard-spin';
 }
+
+/** Red ball and whites: catchers while the ball and the state of the game are worth it, riders when the runs matter more. */
+function testField(b: BowlerProfile, sit: Situation, ball: BallCondition, rng: Rng, c: FieldContext): string {
+  const hand = c.hand ?? 'right', look = c.look, own = tacticOf(b), his = c.batter?.signature ? PLANS_AGAINST[c.batter.signature] : undefined;
+  // how much he wants the wicket more than the runs; a batter who goes hard gets a man or two back
+  const hunt = sit.hunt + ((c.bold ?? 0.5) - 0.5) * 0.35 - Math.max(0, (c.batter?.attack ?? 0.5) - 0.7) * 0.5, tail = (c.batter?.bat ?? 0.7) < 0.55;
+  if (b.style === 'pace') {
+    if (hunt < 0.32) return 'test-sweepers';
+    if (ball.overs < 12) return hunt > 0.82 ? 'test-four-slips' : hunt > 0.5 ? (rng() < 0.7 ? 'test-new-ball' : own.field ?? 'test-seven-two') : hunt > 0.42 ? 'attack-pace' : hunt > 0.36 ? 'standard-pace' : 'test-in-out';
+    if (hunt < 0.46) return 'test-in-out';
+    if (ball.overs >= REVERSE.minOvers && b.pace >= REVERSE.minKmh && contrast(ball) > 0.4 && rng() < 0.35) return 'test-reverse';
+    if (tail) return rng() < 0.55 ? 'test-umbrella' : 'test-short-ball';
+    if (his?.field && fieldFor(his.field, 'pace') && rng() < 0.5) return his.field;
+    if (own.field && fieldFor(own.field, 'pace') && rng() < 0.6) return own.field;
+    return hunt > 0.8 ? (rng() < 0.5 ? 'test-new-ball' : 'test-umbrella') : rng() < 0.25 ? 'test-short-ball' : 'standard-pace';
+  }
+  if (hunt < 0.42) return 'test-spin-spread';
+  // men round the bat are for a ball that turns, a new man in, or a side that has only wickets left to play for
+  const turning = look ? look.dry * 0.6 + look.wear * 0.6 + look.cracks * 0.3 : 0.5, away = (b.style === 'finger') === (b.arm !== hand), close = (turning > 0.7 ? 0.16 : 0.05) + (hunt > 0.8 ? 0.15 : 0) + ((c.faced ?? 30) < 12 ? 0.12 : 0) + (tail ? 0.15 : 0);
+  if (rng() > close) return b.style === 'wrist' ? 'test-leg-spin' : 'standard-spin';
+  if (turning > 0.7 && hunt > 0.8 && rng() < 0.35) return 'test-web';
+  return b.style === 'wrist' ? 'test-leg-spin' : away ? 'test-left-arm' : 'test-off-spin';
+}
+const fieldFor = (id: string, kind: 'pace' | 'spin'): boolean => FIELDS.some((f) => f.id === id && f.for === kind);
+const NO_PLAN: Tactic = {};
+const tacticOf = (b: BowlerProfile): Tactic => (b.signature && BOWLING_PLANS[b.signature]) || NO_PLAN;
 export const fieldIndex = (id: string): number => Math.max(0, FIELDS.findIndex((f) => f.id === id));
 
-export interface PlanContext { profile: BowlerProfile; hand: Hand; sit: Situation; ball: BallCondition; look: PitchLook; conditions: Conditions; fieldId: string; energy: number; bouncers: number; previous: DeliveryKind | null; rng: Rng }
+export interface PlanContext { profile: BowlerProfile; hand: Hand; sit: Situation; ball: BallCondition; look: PitchLook; conditions: Conditions; fieldId: string; energy: number; bouncers: number; previous: DeliveryKind | null; rng: Rng; /** who is facing, if he is worth a plan of his own */ batter?: Player }
 
 /** Which side of the wicket: over by default, round to turn it across or cramp a left-hander. */
-export function chooseSide(b: BowlerProfile, hand: Hand, rng: Rng): Side {
+export function chooseSide(b: BowlerProfile, hand: Hand, rng: Rng, batter?: Player): Side {
+  const plan = tacticOf(b).side?.[hand] ?? (b.style === 'pace' && batter?.signature ? PLANS_AGAINST[batter.signature]?.side?.[hand] : undefined);
+  if (plan && rng() < 0.75) return plan;
   const same = b.arm === hand;
   if (b.style === 'finger') return same ? 'over' : rng() < 0.7 ? 'round' : 'over';
   return !same && rng() < (b.style === 'pace' ? 0.3 : 0.15) ? 'round' : 'over';
@@ -71,6 +107,9 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
     if (ball.overs >= REVERSE.minOvers && b.pace >= REVERSE.minKmh) add('reverse', 3 * contrast(ball));
   } else if (b.style === 'finger') { add('offbreak', 4); add('armball', 0.9 + 0.5 * swing); add('doosra', 0.5 * b.movement); add('topspinner', 0.5); add('carrom', 0.4 * b.movement); add('slider', 0.4); }
   else { add('legbreak', 4); add('googly', 0.95 * b.movement); add('topspinner', 0.6); add('slider', 0.6); add('flipper', 0.4); }
+  // his own way of bowling, and what the side has worked out about the batter (only from bowlers with a plan at all)
+  const own = tacticOf(b), his = own !== NO_PLAN && c.batter?.signature ? PLANS_AGAINST[c.batter.signature] ?? NO_PLAN : NO_PLAN;
+  for (const t of [own, his]) for (const [k, f] of Object.entries(t.kinds ?? {}) as [DeliveryKind, number][]) if (w.has(k)) w.set(k, (w.get(k) as number) * f);
   if (c.previous && w.has(c.previous) && !(['outswinger', 'seam', 'offbreak', 'legbreak'] as DeliveryKind[]).includes(c.previous)) w.set(c.previous, (w.get(c.previous) as number) * 0.4);
   const kinds = [...w.keys()], kind = pickWeighted(rng, kinds, (k) => w.get(k) as number), spec = DELIVERIES[kind];
 
@@ -85,6 +124,8 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
     line = turnIn ? 0.4 : 0.04; line += (sit.tempo > 0.75 ? 0.1 : 0) + gauss(rng) * 0.08;
     if (sit.tempo > 0.75) x += rng() < 0.4 ? 0.9 : -0.2;
   }
+  // a ball with a length of its own (yorker, bouncer) keeps it
+  if (kind !== 'yorker' && kind !== 'bouncer') { x += (own.length ?? 0) + (his.length ?? 0); line += (own.line ?? 0) + (b.style === 'pace' ? his.line ?? 0 : 0); }
   const effort = clamp(b.style === 'pace' ? lerp(0.93, 1.01, c.energy) + (kind === 'bouncer' || kind === 'yorker' ? 0.03 : 0) + (sit.death ? 0.02 : 0) : 0.97 + gauss(rng) * 0.03, 0.88, 1.06);
   return { kind, side, x: clamp(x, 0.6, 12), y: line * os, seam: 0, effort, wide: 0 };
 }

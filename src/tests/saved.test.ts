@@ -4,6 +4,7 @@ import { MatchController } from '../gameplay/match-controller.ts';
 import type { MatchSettings } from '../gameplay/match-controller.ts';
 import { pack, unpack } from '../gameplay/saved.ts';
 import type { MatchState } from '../gameplay/saved.ts';
+import { SCENARIOS, settingsFor } from '../gameplay/scenarios.ts';
 
 const run = (m: MatchController, until: () => boolean): void => { for (let s = 0; s < 900000 && !until(); s++) { m.step(1 / 30); m.events.length = 0; if (m.phase === 'innings' && !until()) m.continue(); } };
 const away = (state: MatchState): MatchState => { const s = unpack(pack({ version: 1, at: '2026-01-01', part: 'both', state, story: [] })); assert.ok(s); return s.state; };
@@ -53,6 +54,22 @@ test('a person who bowls is still asked who has the next over', () => {
   assert.ok(m.choosing);
   const n = new MatchController(away(m.state() as MatchState).settings); n.resume(away(m.state() as MatchState));
   assert.ok(n.choosing && n.humanBowls); n.pickBowler(n.suggest().id); assert.ok(!n.choosing);
+});
+
+test('a challenge put away keeps its goal, and is judged from where it began', () => {
+  for (const s of SCENARIOS.filter((x) => x.goal.kind !== 'match')) {
+    const m = start({ ...settingsFor(s, 'ind', 'aus', 0), humans: [false, false], seed: 21 } as Partial<MatchSettings>), at = (): number => m.match.innings[m.match.current].balls, was = at();
+    run(m, () => m.phase === 'setup' && at() >= was + 8);
+    if (m.phase !== 'setup') continue;
+    const saved = away(m.state() as MatchState), n = new MatchController(saved.settings); n.quick = true; n.resume(saved);
+    assert.deepEqual(n.challenge?.from, m.challenge?.from, s.id); assert.equal(n.challenge?.left(n.match), m.challenge?.left(m.match), s.id);
+    assert.deepEqual([n.match.current, n.match.order, n.match.innings.map((i) => [i.side, i.runs, i.wickets, i.balls, i.target])], [m.match.current, m.match.order, m.match.innings.map((i) => [i.side, i.runs, i.wickets, i.balls, i.target])], s.id);
+    assert.equal(n.fieldId, m.fieldId);
+  }
+  const s = SCENARIOS.find((x) => x.overs && x.overs <= 20 && x.goal.kind !== 'match') ?? SCENARIOS[0];
+  const m = start({ ...settingsFor(s, 'ind', 'aus', 0), humans: [false, false], seed: 21 } as Partial<MatchSettings>); run(m, () => m.phase === 'setup' && m.match.innings[m.match.current].over.length === 2);
+  const n = new MatchController(away(m.state() as MatchState).settings); n.quick = true; n.resume(away(m.state() as MatchState)); run(n, () => n.verdict !== null || n.match.done);
+  assert.ok(n.verdict, 'it ends with a verdict');
 });
 
 test('nothing is put away in the middle of a ball, and damaged storage is no match', () => {

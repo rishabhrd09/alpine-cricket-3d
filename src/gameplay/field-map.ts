@@ -2,7 +2,7 @@
 import { h, put, toggle } from '../core/dom.ts';
 import { PITCH } from '../physics/cricket-ball.ts';
 import { fieldDirection } from '../physics/cricket-rules.ts';
-import { FIELDS, ROPE, nameOf } from './fields.ts';
+import { ROPE, fieldsFor, nameOf } from './fields.ts';
 import type { MatchController } from './match-controller.ts';
 
 export interface MapOptions { /** turned so that the picture runs the way the camera looks */ flip: boolean; /** where the stroke is pointed, degrees */ aim: number | null; names: boolean; drag: number }
@@ -64,7 +64,7 @@ export class FieldEditor {
   close(): void { this.root.hidden = true; this.m = null; }
   private list(): void {
     const m = this.m as MatchController, kind = m.profile.style === 'pace' ? 'pace' : 'spin';
-    this.presets.replaceChildren(...FIELDS.filter((f) => f.for === kind || f.for === 'any').map((f) => h('button', { type: 'button', 'data-id': f.id, onclick: () => { m.setField(f.id); m.placeField([...m.spots]); this.draw(); } }, h('b', {}, f.label), h('span', {}, f.note))));
+    this.presets.replaceChildren(...fieldsFor(kind, m.match.format.ball).map((f) => h('button', { type: 'button', 'data-id': f.id, onclick: () => { m.setField(f.id); m.placeField([...m.spots]); this.draw(); } }, h('b', {}, f.label), h('span', {}, f.note))));
   }
   private draw(): void {
     const m = this.m;

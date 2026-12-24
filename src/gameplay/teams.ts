@@ -1,8 +1,10 @@
 // Four sides of invented players. Skills run 0..1; everything a player looks like and plays like follows from this file.
+// The Test nations live in nations.ts and are found by the same lookups.
 import { hashString } from '../core/math.ts';
 import type { Hand } from '../physics/cricket-rules.ts';
 import { paceBowler, spinBowler } from '../physics/cricket-bowling.ts';
 import type { BowlerProfile } from '../physics/cricket-bowling.ts';
+import { NATIONS } from './nations.ts';
 
 export interface Player {
   id: number;
@@ -19,7 +21,11 @@ export interface Player {
 }
 
 export interface Colours { shirt: string; trim: string; trousers: string; cap: string; helmet: string; pads: string; gloves: string; accent: string }
-export interface Team { id: string; name: string; short: string; colours: Colours; players: Player[] }
+export interface Team {
+  id: string; name: string; short: string; colours: Colours; players: Player[];
+  /** who sets the field and changes the bowling, and how bold he is about it, 0..1 */ captain?: { id: number; bold: number };
+  /** one of the Test nations: no crest on its caps */ nation?: boolean;
+}
 
 type Row = [name: string, number: number, bat: number, power: number, attack: number, field: number, bowl: string | null, look: string];
 /** bowl: "pace 142 r .8 glider" | "finger 88 l .7 flat" | "wrist 83 r .75 rocker", the last word his way of bowling (bowling-style.ts); look: "skin build beard hair colour" with flags */
@@ -111,7 +117,9 @@ export const TEAMS: readonly Team[] = [
   },
 ];
 
-export const teamById = (id: string): Team => TEAMS.find((t) => t.id === id) ?? TEAMS[0];
+const EVERYBODY: readonly Team[] = [...TEAMS, ...NATIONS];
+export const teamById = (id: string): Team => EVERYBODY.find((t) => t.id === id) ?? TEAMS[0];
+export const teamOf = (p: Player): Team => EVERYBODY.find((t) => t.players.includes(p)) ?? TEAMS[0];
 /** The side's bowlers, best first. */
 export const attackOf = (t: Team): Player[] => t.players.filter((p) => p.bowl).sort((a, b) => (b.bowl as BowlerProfile).accuracy - (a.bowl as BowlerProfile).accuracy);
 export const keeperOf = (t: Team): Player => t.players.find((p) => p.keeper) ?? t.players[5];
