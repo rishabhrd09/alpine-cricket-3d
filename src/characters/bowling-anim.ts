@@ -16,7 +16,7 @@ import type { Quat, Vec3 } from '../core/math.ts';
 import { PITCH } from '../physics/cricket-ball.ts';
 import { planRunUp } from '../physics/cricket-bowling.ts';
 import type { BowlerProfile, RunUp, Side } from '../physics/cricket-bowling.ts';
-import { approachOf, styleOf } from './bowling-style.ts';
+import { again, approachOf, styleOf } from './bowling-style.ts';
 import type { ActionStyle } from './bowling-style.ts';
 import { ease1 } from './motion-body.ts';
 import { cadenceOf, contactOf, gaitAt, makeMoment } from './recorded.ts';
@@ -100,8 +100,9 @@ const heightFor = (b: BowlerProfile): number => (b.releaseZ - (b.style === 'pace
 /** How far below and above the height in the book a bowler may let go, metres, so that he can do it his own way. */
 const LOWER = 0.11, HIGHER = 0.14;
 
-export function planAction(profile: BowlerProfile, side: Side, wide = 0, over = 0, scale = heightFor(profile) / 1.79): BowlingAction {
-  const style = styleOf(profile), pace = profile.style === 'pace', way = approachOf(style), run = planRunUp(profile, side, wide, way), book = run.release[2];
+/** `ball` tells one delivery of his from the next; 0 is the one he has in mind. */
+export function planAction(profile: BowlerProfile, side: Side, wide = 0, over = 0, scale = heightFor(profile) / 1.79, ball = 0): BowlingAction {
+  const own = styleOf(profile), style = ball ? again(own, ball) : own, pace = profile.style === 'pace', way = approachOf(style), run = planRunUp(profile, side, wide, way), book = run.release[2];
   const act: BowlingAction = {
     run, profile, side, style, scale: clamp(scale, 0.9, 1.18), over, falls: [], start: [0, 0, 0], end: [0, 0, 0],
     ahead: pace ? -0.32 : -0.2, aside: 0, lean: style.over, slot: style.slot, low: 0, past: 13 + (style.reach - (pace ? -0.14 : 0)) * 95, curves: {} as Curves, give: new Float32Array(0),
@@ -272,7 +273,6 @@ function shape(act: BowlingAction, up: Approaching): void {
   recorded(act, u.on, u.left, _s1);
   u.heel = curveOf([[u.on, _s1.p], [u.on + 0.12, 0], [u.off - 0.2, 0.02], [u.off, 0.5]]);
   jump.face = curveOf([[jump.on, 0], [tJ, -hips * 0.1]]);
-  back.drag = curveOf([[quit, 0, 0], [tR + 0.03, w.drag * k, vR]]);
   back.heel = curveOf([[tB, 0.3], [tB + 0.05, 0], [tB + 0.38 * D, 0.04], [quit, 0.95], [tR + 0.03, 1.2]]);
   back.face = curveOf([[tB, -hips * 0.85], [tB + 0.35 * D, -hips * 0.7], [quit, -hips * 0.3], [tR + 0.03, 0]]);
   front.heel = curveOf([[tF, HEEL_FIRST], [tF + 0.055, 0], [Math.max(tR + 0.05, leave - 0.13), 0.02], [leave, 1.05]]);
@@ -299,9 +299,12 @@ function shape(act: BowlingAction, up: Approaching): void {
   legs(back, prior, 1.6, 1.6, [[lerp(prior.off, tJ, 0.4), -10, 86, 0, 0, 80], [lerp(prior.off, tJ, 0.75), 34, 108, 0, 1, 60], [tJ + 0.02, high, 100, -hips * 0.1, 3, 22], [tJ + 0.32 * T, high + 1, 82, -hips * 0.35, 5, 14], [tJ + 0.7 * T, high * 0.55, 50, -hips * 0.7, 4, 16]]);
   // the front knee comes up to its highest as he lands; then the leg is thrown out ahead of him, straight, toes up
   legs(front, jump, 1.4, 1.2, [[tJ + 0.16 * T, -23, 46, -hips * 0.12, -2, 64], [tJ + 0.36 * T, -12, 84, -hips * 0.22, -3, 54], [tJ + 0.62 * T, 14, 112, -hips * 0.32, -3, 36], [tB - 0.02, lift * 0.72, 112, -hips * 0.42, -3, 14], [tB + 0.22 * D, lift, 98, -hips * 0.42, -2, 0], [tB + 0.45 * D, lift * 0.96, 62, -hips * 0.34, -1, -10], [tB + 0.66 * D, lift * 0.82, 26, -hips * 0.2, 0, -16], [tB + 0.86 * D, lerp(lift * 0.6, 50, 0.5), 12, -12, 0, -20]]);
+  // the back toe is pulled along by at least as much as the leg is too short to reach it, and still a little bent
+  const toe = rollOver(1.2), joint = hipAt(act, tR + 0.03, true, at(C.z, tR + 0.03)), r1 = (THIGH + SHIN) * 0.885 * k, near = joint[0] - Math.sqrt(Math.max(0.04, r1 * r1 - (joint[2] - toe.up * k - 0.013) ** 2 - (joint[1] - lB) ** 2)) - toe.ahead * k;
+  back.drag = curveOf([[quit, 0, 0], [tR + 0.03, Math.max(w.drag * k, near - aB), vR]]);
   // the back leg goes up behind him as the trunk goes down in front, folds and only then swings through
   const kick = w.kick * 2, q1 = tR + 0.03, qs = tL - q1;
-  legs(step, back, 1.2, 1.3, [[q1 + 0.2 * qs, -(20 + 14 * kick), 30, 2, 4, 74], [q1 + 0.42 * qs, -(18 + 34 * kick), 44 + 26 * kick, 10, 7, 80], [q1 + 0.6 * qs, -(4 + 28 * kick), 64 + 40 * kick, 14, 8, 72], [q1 + 0.76 * qs, 20 - 12 * kick, 70 + 30 * kick, 12, 6, 48], [q1 + 0.88 * qs, 32 - 4 * kick, 56 + 10 * kick, 8, 3, 18]]);
+  legs(step, back, 1.2, 1.3, [[q1 + 0.16 * qs, -(18 + 12 * kick), 30, 2, 4, 74], [q1 + 0.34 * qs, -(18 + 32 * kick), 42 + 24 * kick, 8, 7, 80], [q1 + 0.5 * qs, -(10 + 28 * kick), 62 + 38 * kick, 13, 8, 76], [q1 + 0.66 * qs, 8 - 16 * kick, 74 + 34 * kick, 14, 7, 58], [q1 + 0.8 * qs, 26 - 8 * kick, 70 + 22 * kick, 11, 5, 36], [q1 + 0.92 * qs, 31 - 2 * kick, 52 + 6 * kick, 7, 3, 14]]);
 
   // from a walk into a run, or back, there is no recording: the step between them swings through like this
   for (let i = 0; i < falls.length; i++) {
@@ -322,7 +325,7 @@ function shape(act: BowlingAction, up: Approaching): void {
     up: curveOf([[up0, 172], [tJ - 0.12, mix(172, 156, 142)], [tJ, mix(172, 136, 116)], [mid, lerp(mix(176, 142, 94), w.drop, 0.1)], [late, lerp(mix(180, 162, 150), w.drop, 0.5)], [t0, join, armRate]]),
     // turned side-on, in front of his chest is out to his side
     out: curveOf([[up0, 0.14], [tJ, mix(0.14, 0.24, 0.3) + 0.1 * side], [mid, mix(0.25, 0.42, 0.56) + 0.5 * side], [late, 0.42 + 0.3 * side], [t0, 0.36]]),
-    bend: curveOf([[up0, 88], [tJ - 0.12, mix(44, 112, 122) * soft], [tJ, mix(40, 122, 134) * soft], [mid, mix(26, 126, 138) * soft], [late, mix(16, 84, 112) * soft], [t0 + 0.07, 24 * soft], [tB + 0.55 * D, 12 * soft], [tR, 6 * soft], [tR + 0.06, 6], [tR + 0.17, 14], [tR + 0.34, 26], [tL + 0.4, 50]]),
+    bend: curveOf([[up0, 88], [tJ - 0.12, mix(44, 112, 122) * soft], [tJ, mix(40, 122, 134) * soft], [mid, mix(26, 126, 138) * soft], [late, mix(16, 84, 112) * soft], [t0 + 0.07, Math.max(w.crook, 24 * soft)], [tB + 0.55 * D, Math.max(w.crook, 12 * soft)], [tR, w.crook + 6 * soft], [tR + 0.06, w.crook + 6], [tR + 0.17, w.crook + 14], [tR + 0.34, w.crook + 26], [tL + 0.4, 50]]),
     fold: curveOf([[up0, 24], [tJ, 34], [mid, 20], [tB, 34], [tB + 0.5 * D, 74], [tF, 90], [tR + 0.03, 90], [tR + 0.2, 30]]),
   };
   // the other one reaches up, comes down like a lever into the ribs, and what is left of it flies on back and up behind him
