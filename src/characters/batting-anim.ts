@@ -259,7 +259,8 @@ export class BatterBody {
     // and then it does not get all the way there: a shorter lift from where it is, and the whole time used for it
     if (late > 0) { const F = this.from, o = this.top, s = 0.45 * late; for (let i = 0; i < 3; i++) { (o.g as Vec3)[i] = lerp(o.g[i], F.g[i], s); (o.a as Vec3)[i] = lerp(o.a[i], F.a[i], s); (o.f as Vec3)[i] = lerp(o.f[i], F.f[i], s); } }
     // wound up: on his way there, hips already beginning to open, the shoulders still turned away over a leaning trunk
-    const u = this.tTop, on = S.back ? 0.86 : 0.5, far = Math.max(0.05, tc - u), q = smooth(0.1, 0.24, T), x = lerp(g.x.x, B.x, on), y = lerp(g.y.x, B.y, on), z = lerp(g.z.x, B.z, S.back ? 0.5 : 0.35) + W.up * q;
+    // (the hips go with the feet, not ahead of them: two metres in a second is as much as a push off one leg gives)
+    const u = this.tTop, on = Math.min(S.back ? 0.86 : 0.5, (2 * (u - t)) / Math.max(0.05, Math.hypot(B.x - g.x.x, B.y - g.y.x))), far = Math.max(0.05, tc - u), q = smooth(0.1, 0.24, T), x = lerp(g.x.x, B.x, on), y = lerp(g.y.x, B.y, on), z = lerp(g.z.x, B.z, S.back ? 0.5 : 0.35) + W.up * q;
     const yaw = lerp(B.yaw, W.yaw, q), twist = lerp(B.twist, W.twist, q), lean = lerp(B.lean, W.lean, q), side = lerp(B.side, W.side, q);
     this.send({ x, y, z, yaw, twist, lean, side, hinge: lerp(B.hinge, W.hinge, q) }, u, { x: ((B.x - x) / far) * 0.95, y: ((B.y - y) / far) * 0.95, z: ((B.z - z) / far) * 0.6, yaw: ((B.yaw - yaw) / far) * 0.45 });
     this.unwind = V;
