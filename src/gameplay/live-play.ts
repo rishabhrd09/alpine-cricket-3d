@@ -10,7 +10,7 @@ import type { BallState, SurfaceEnv } from '../physics/cricket-ball.ts';
 import { BallTrack } from '../physics/cricket-bowling.ts';
 import type { Wicket } from '../physics/wicket.ts';
 import { ROPE } from './fields.ts';
-import { catchChance, planField, reactionOf, returnTime, solveThrow, stopChance, throwError, throwSpeed } from './ai-fielding.ts';
+import { catchChance, planField, reactionOf, returnTime, solveThrow, steadies, stopChance, throwError, throwSpeed } from './ai-fielding.ts';
 import type { Cut, FieldPlan } from './ai-fielding.ts';
 import type { MatchEvent } from './events.ts';
 import { hash } from '../characters/motion-body.ts';
@@ -76,7 +76,7 @@ export class LivePlay {
     this.h = h; this.control = o.control; this.auto = o.auto; this.tempo = o.tempo; this.judgement = o.judgement;
     this.a = new Runner(striker, 0, -o.lane); this.b = new Runner(nonStriker, 1, o.lane);
     for (const p of h.men) this.homes.set(p, [p.x, p.y]);
-    this.callAt = Infinity; this.nerve = gauss(h.rng) * lerp(0.3, 0.08, o.judgement);
+    this.callAt = Infinity; this.nerve = gauss(h.rng) * lerp(0.22, 0.07, o.judgement);
   }
 
   private get clock(): number { return this.h.clock; }
@@ -228,7 +228,7 @@ export class LivePlay {
 
   /** What to do with it now he has it. */
   private decideThrow(p: Person): void {
-    const c = this.clock, down = p.act === 'dive' || p.act === 'slide', ready = this.heldAt + (down ? (p.act === 'dive' ? 0.95 : 0.6) : p.act === 'gather' ? 0.26 : 0.2);
+    const c = this.clock, down = p.act === 'dive' || p.act === 'slide', ready = this.heldAt + (this.running ? steadies(Math.min(p.distance(STUMPS[0], 0), p.distance(STUMPS[1], 0))) : 0) + (down ? (p.act === 'dive' ? 0.95 : 0.6) : p.act === 'gather' ? 0.26 : 0.2);
     if (c < ready) return;
     let to: End | -1 = -1, best = -Infinity;
     if (this.running) for (const r of [this.a, this.b]) {
@@ -265,7 +265,8 @@ export class LivePlay {
     else q = taker ? [taker.gx, taker.gy, 1.0] : [STUMPS[e], 0, 0.6];
     const v = _v, speed = throwSpeed(p, d, t.hurry);
     solveThrow(from, q, speed, v);
-    const ea = throwError(p, h.rng, t.hurry), eb = throwError(p, h.rng, t.hurry) * 0.7, c = Math.cos(ea), n = Math.sin(ea), vx = v[0] * c - v[1] * n, vy = v[0] * n + v[1] * c;
+    // three stumps side-on, off balance and in a hurry: one in four at best
+    const wild = t.direct ? 1.8 : 1, ea = throwError(p, h.rng, t.hurry) * wild, eb = throwError(p, h.rng, t.hurry) * 0.7 * wild, c = Math.cos(ea), n = Math.sin(ea), vx = v[0] * c - v[1] * n, vy = v[0] * n + v[1] * c;
     launchBall(s, from, [vx, vy, v[2] + eb * speed]);
     s.t = this.clock; s.hitBat = true;
     h.emit({ type: 'throw', who: p, to: e, speed: speedOf(s) });
@@ -360,7 +361,7 @@ export class LivePlay {
     if (!auto) return;
     // strolls and scrambles: a certain four is walked
     const sure = this.plan && !this.plan.chaseAt && !this.plan.catcher && Number.isFinite(this.plan.ropeT);
-    const cautious = this.control === 'human' ? 0.42 : runCaution(this.tempo, this.judgement);
+    const cautious = this.control === 'human' ? 0.34 : runCaution(this.tempo, this.judgement);
     if (!this.running) {
       if (this.called && this.runs === 0 && this.control === 'human') return;
       if (this.holder && this.clock - this.heldAt > 0.15 && this.daylight < 0.5) return;
@@ -372,7 +373,7 @@ export class LivePlay {
     const near = Math.max(this.a.short, this.b.short);
     if (near < 4.2 && this.judged !== this.a.legs) {
       this.judged = this.a.legs;
-      const go = this.daylight + this.nerve > cautious + 0.05 && !(sure && this.plan && this.plan.ropeT - c < 2);
+      const go = this.daylight + this.nerve > cautious - 0.2 && !(sure && this.plan && this.plan.ropeT - c < 2);
       this.a.again = this.b.again = go;
       if (go) this.h.emit({ type: 'call', call: 'two' });
     }

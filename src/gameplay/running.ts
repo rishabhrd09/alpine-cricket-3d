@@ -25,7 +25,7 @@ export class Runner {
 
   constructor(person: Person, end: End, lane: number) { this.person = person; this.home = this.to = end; this.lane = lane; }
 
-  get top(): number { return this.person.top * 0.93; }
+  get top(): number { return this.person.top * 0.99; }
   /** Metres from his bat to safety. */
   get short(): number { return Math.max(0, (this.to ? 1 : -1) * (CREASE[this.to] - this.person.x) - this.reach); }
   private get reach(): number { return this.person.act === 'diveIn' ? DIVING : this.person.act === 'ground' ? SLIDING : RUNNING; }
@@ -51,7 +51,7 @@ export class Runner {
     return this.turning + (d < da ? (Math.sqrt(towards * towards + 2 * this.person.acc * d) - towards) / this.person.acc : (top - towards) / this.person.acc + (d - da) / top);
   }
   /** Seconds for another full length after this one, turning included. */
-  timeAgain(): number { return 0.42 + runTime(CREASE[1] - CREASE[0] - RUNNING, this.top, this.person.acc); }
+  timeAgain(): number { return 0.36 + runTime(CREASE[1] - CREASE[0] - RUNNING, this.top, this.person.acc); }
 
   dive(): void { if (this.running && !this.dived && this.short < 2.6) { this.dived = true; this.person.do('diveIn', 0.1); this.person.aim(CREASE[this.to], this.lane, 0.05); } }
 
@@ -88,4 +88,4 @@ export function runMargin(a: Runner, b: Runner, now: number, threat: Threat): nu
 }
 
 /** How much daylight a pair wants before they go: brave late in a chase, careful in the morning of a Test. */
-export const runCaution = (tempo: number, judgement: number): number => lerp(0.42, -0.04, tempo) + (1 - judgement) * 0.1;
+export const runCaution = (tempo: number, judgement: number): number => lerp(0.38, 0, tempo) + (1 - judgement) * 0.1;

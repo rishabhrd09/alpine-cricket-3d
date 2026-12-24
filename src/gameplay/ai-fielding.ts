@@ -69,11 +69,12 @@ export function catchPoint(p: Person, tr: BallTrack, t0: number, tBounce: number
 /** Chance that he holds it. */
 export function catchChance(p: Person, c: Cut, t0: number): number {
   const skill = p.player?.field ?? 0.6, T = c.t - t0, keeper = p.role === 'keeper';
-  let q = 0.99;
+  let q = 0.975;
   q -= 0.3 * smooth(21, 40, c.speed);
   q -= (keeper ? 0.26 : 0.4) * (1 - smooth(0.24, 0.62, T));
   q -= c.dive ? 0.3 : 0;
-  q -= 0.16 * (1 - smooth(0, 0.4, c.margin));
+  // taken at full stretch at the end of a run, it goes down one time in three
+  q -= 0.3 * (1 - smooth(0, 0.7, c.margin));
   q -= 0.1 * (1 - smooth(0.1, 0.45, c.z)) + 0.1 * smooth(1.9, 2.5, c.z);
   return clamp(q, 0.02, 0.99) * lerp(0.84, 1, skill) + (keeper ? 0.03 : 0);
 }
@@ -165,13 +166,16 @@ export function solveThrow(p: ArrayLike<number>, q: ArrayLike<number>, speed: nu
 }
 
 export const throwSpeed = (p: Person, distance: number, hurry: boolean): number => {
-  const max = lerp(27, 37, p.player?.arm ?? 0.5);
+  const max = lerp(25.5, 34.5, p.player?.arm ?? 0.5);
   return hurry ? lerp(17, max, smooth(5, 24, distance)) : clamp(8 + distance * 0.42, 9, max * 0.85);
 };
+/** A long throw wants a step or two to get his weight behind it, seconds. */
+export const steadies = (d: number): number => 0.5 * smooth(26, 46, d);
 /** Seconds from the ball reaching his hands to its reaching the far stumps. */
 export function returnTime(p: Person, x: number, y: number, tx: number, dive: boolean): number {
   const d = Math.hypot(x - tx, y);
-  return (dive ? 1.35 : 0.5) + 0.3 * smooth(3, 10, d) + d / (throwSpeed(p, d, true) * 0.86) + 0.16;
+  // (a flick from close in is away sooner than a throw from the ring, and that sooner than one from the deep)
+  return (dive ? 1.24 : 0.39) + 0.11 * smooth(6, 11, d) + 0.3 * smooth(7, 26, d) + steadies(d) + d / (throwSpeed(p, d, true) * 0.86) + 0.16;
 }
 /** Error of a throw, radians across and up. */
 export const throwError = (p: Person, rng: Rng, hurry: boolean): number => (rng() + rng() + rng() - 1.5) * lerp(0.05, 0.016, p.player?.arm ?? 0.5) * (hurry ? 1.25 : 0.8);
