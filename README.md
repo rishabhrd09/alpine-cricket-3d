@@ -1,6 +1,6 @@
 # Alpine Cricket 3D
 
-A cricket ground beside a glacial lake in New Zealand, with a full match to play on it. Bat with the keyboard, the mouse, a gamepad, or **a real bat in front of your webcam**. Bowl eleven kinds of pace and eight of spin. Set your own field, send decisions upstairs, or leave the match and walk through the village to the jetty.
+A cricket ground beside a glacial lake in New Zealand, with a full match to play on it. Bat with the keyboard, the mouse, a gamepad, or **a real bat in front of your webcam**. Bowl eleven kinds of pace and eight of spin. Play a Test in whites with India, Australia, England, South Africa or New Zealand, set your own field, send decisions upstairs, or leave the match and walk through the village to the jetty.
 
 It runs in the browser (WebGL 2) and as a native app on macOS and Windows (Tauri v2). Both are built from the same code.
 
@@ -155,13 +155,20 @@ node scripts/film.mjs --size=1920x1080 --quality=high --out=artifacts/alpine-cri
 
 ## Test cricket
 
-*Set up a match* has a switch at the top: a white ball and team colours, or **a red ball and whites**. In whites there is the full Test match (two innings each over 450 overs, a new ball after eighty, declarations, the follow-on), a day of 50 overs a side, and twenty overs a side for one sitting. A captain in whites is offered Test fields: four slips and a gully, seven-two, the umbrella, the short-ball trap, in-out, short leg and silly point for the spinners, and so on.
+*Set up a match* has a switch at the top: a white ball and team colours, or **a red ball and whites**. In whites the sides are India, Australia, England, South Africa and New Zealand, with elevens of real cricketers. There is the full Test match (two innings each over 450 overs, a new ball after eighty, declarations, the follow-on), a day of 50 overs a side, and twenty overs a side for one sitting. A captain in whites is offered Test fields: four slips and a gully, seven-two, the umbrella, the short-ball trap, in-out, short leg and silly point for the spinners, and so on.
 
-**Test challenge** in the main menu is a mode of its own, with elevens of real cricketers from India, Australia, England, South Africa and New Zealand. Pick your side and an opponent, read how each player plays under *See both elevens*, and choose one of two dozen moments: Bumrah with a new ball and ten overs before the close, Kohli and Pant with 115 to get, a fifth-day chase, the last wicket, a crumbling pitch and 85 to defend, or a whole match. India and Australia have four moments of their own from either side. The goal stays at the top of the screen, and every moment has three stars to win; the best result is kept.
+**Test challenge** in the main menu is a mode of its own, with the same five elevens. Pick your side and an opponent, read how each player plays under *See both elevens*, and choose one of two dozen moments: Bumrah with a new ball and ten overs before the close, Kohli and Pant with 115 to get, a fifth-day chase, the last wicket, a crumbling pitch and 85 to defend, or a whole match. India and Australia have four moments of their own from either side. The goal stays at the top of the screen, and every moment has three stars to win; the best result is kept.
 
 The computer captains and bowlers follow the players as well: Starc bowls full and swinging at the pads, Cummins and Hazlewood hit the top of off, Ashwin goes round the wicket to left-handers with a carrom ball in hand. All the situations are invented.
 
 *Unofficial simulation. Players' names are used to describe playing styles; not connected with or endorsed by any player or cricket board.*
+
+## A match from first ball to last
+
+- **Every ball is told in words** over the score bar, and the whole story is on the *Ball by ball* page of the scorecard (**B**). *Settings* can have it read aloud by a voice of your own computer, or turn it off.
+- **Everybody plays in a way of his own.** Batters differ in stance, trigger movement, back-lift, footwork and the strokes they trust: 26 kinds, from the leave to the scoop. Bowlers differ in run-up, gather, arm and follow-through.
+- **The card says who stood out:** the best stand, the best figures and, at the end, the player of the match.
+- **Nothing is lost.** The match is written down on your own computer after every ball. Close the game in the middle of an over, and *Continue* waits at the top of the menu next time, with the same score, ball, pitch, field and tired bowlers.
 
 ## Webcam batting
 
@@ -233,4 +240,4 @@ npm install --no-save playwright && npx playwright install chromium
 
 ## Credits
 
-Faces, bodies and skins are made from [MakeHuman](http://www.makehumancommunity.org) base assets, released under CC0. Body tracking is Google's [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Fonts are Barlow and Barlow Condensed (SIL Open Font License). Rendering uses three.js, postprocessing, N8AO and three-mesh-bvh. Every sponsor, every face, and the four sides of the ordinary matches are invented; the names in the Test challenge are those of real cricketers, who have nothing to do with this game.
+Faces, bodies and skins are made from [MakeHuman](http://www.makehumancommunity.org) base assets, released under CC0. Body tracking is Google's [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Fonts are Barlow and Barlow Condensed (SIL Open Font License). Rendering uses three.js, postprocessing, N8AO and three-mesh-bvh. Every sponsor, every face, and the four sides of the white-ball matches are invented; the names in the Test elevens are those of real cricketers, who have nothing to do with this game.

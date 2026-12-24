@@ -36,12 +36,14 @@ import { Menus } from './menus.ts';
 import { headlines, playerOfTheMatch } from './awards.ts';
 import { Narrator } from './narrator.ts';
 import type { StoryLine } from './narrator.ts';
+import { forget, putAway, takeOut } from './saved.ts';
+import type { SavedMatch } from './saved.ts';
 import type { Part, Plan } from './menus.ts';
 import { Scorecard } from './scorecard.ts';
 import type { Scenario, Verdict } from './scenarios.ts';
 import { MatchSound } from './sounds.ts';
 import { Recorder, capture, holdSeam, makeStage, turnBall } from './stage.ts';
-import { TEAMS } from './teams.ts';
+import { TEAMS, teamById } from './teams.ts';
 import { stars } from './challenge-menu.ts';
 import { canFollowOn } from '../physics/cricket-rules.ts';
 import { MatchView, toScene } from './view.ts';
@@ -93,7 +95,7 @@ export class Game {
     this.sound = new MatchSound(p.audio); this.sound.crowd = p.crowd;
     this.menus = new Menus(p.profile, p.engine.quality.name, {
       start: (plan) => void this.start(plan), roam: () => void this.enterRoam(), film: () => void this.playFilm(), resume: () => this.resume(), quit: () => void this.quit(), scorecard: () => this.openCard(), webcam: () => void this.toggleWebcam(true),
-      simulate: (n) => void this.simulate(n), declare: () => { this.resume(); this.m.declare(); }, again: () => { if (this.plan) void this.start(this.plan); }, restart: () => { saveProfile(p.profile); setTimeout(() => location.reload(), 450); },
+      simulate: (n) => void this.simulate(n), declare: () => { this.resume(); this.m.declare(); }, again: () => { if (this.plan) void this.start(this.plan); }, carryOn: () => void this.carryOn(), restart: () => { saveProfile(p.profile); setTimeout(() => location.reload(), 450); },
       changed: (s) => this.apply(s), fullscreen: () => void toggleFullscreen(), time: (t, sky) => { if (this.demo) void this.changeTime(t, sky); }, sound: (k) => p.audio.ui(k),
     });
     this.hud.onSide = () => this.m.setSide(this.m.plan.side === 'over' ? 'round' : 'over');
@@ -117,7 +119,7 @@ export class Game {
     this.ready(m, 'watch', true);
     return m;
   }
-  private ready(m: MatchController, part: Part, demo: boolean, fresh = true): void {
+  private ready(m: MatchController, part: Part, demo: boolean, fresh = true, standing = false): void {
     this.m = m; this.part = part; this.demo = demo; this.saved = false; this.paused = false;
     this.view.clear(); this.view.root.visible = true; if (fresh) this.turf.clear();
     this.hud.reset(); this.card.close(); this.editor.close(); this.marks.hide(); this.marks.tracking.close();
@@ -126,7 +128,7 @@ export class Game {
     t.turf.setPitch(m.pitch.look); t.turf.clearMarks(); t.setSightScreens(m.match.format.ball !== 'red' && m.settings.tod === 'dusk');
     this.view.setBall(m); this.tellBoards();
     this.assign();
-    if (fresh) m.start();
+    if (fresh && !standing) m.start();
     m.pose(); capture(m, this.live);
   }
   /** Which side of the game the player has right now, when he wants only one of them. */
@@ -136,16 +138,18 @@ export class Game {
     else { h[0] = this.part === 'both' || (this.part === 'bat') === bats; h[1] = false; }
   }
 
-  async start(plan: Plan): Promise<void> {
+  async start(plan: Plan, from: SavedMatch | null = null): Promise<void> {
     this.plan = plan;
     await this.dip(true);
     this.menus.close(); this.leaveRoam(); this.menus.landing = plan.settings.scenario && plan.settings.format === 'test' ? 'challenge' : null;
     const s = plan.settings, humans: [boolean, boolean] = plan.part === 'watch' ? [false, false] : [true, plan.part === 'two'];
-    if (plan.part === 'bat' && s.format !== 'nets') s.first = 0;
-    const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, assist: this.profile.settings.assist, difficulty: this.profile.settings.difficulty, seed: s.seed && this.fixedSeed ? s.seed : Math.floor(Math.random() * 1e9) });
+    if (plan.part === 'bat' && s.format !== 'nets' && !from) s.first = 0;
+    const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, assist: this.profile.settings.assist, difficulty: this.profile.settings.difficulty, seed: s.seed && (this.fixedSeed || from) ? s.seed : Math.floor(Math.random() * 1e9) });
     this.world.setTime(m.settings.tod, m.settings.sky);
     // a side that only bowls bowls first; anything else is up to the toss
-    this.ready(m, plan.part, false);
+    if (from) m.resume(from.state);
+    this.ready(m, plan.part, false, true, from !== null);
+    if (from) { this.narrator.story.push(...from.story); this.mode = 'match'; }
     this.mode = 'match'; this.controls.newBall();
     this.view.streaks = this.profile.settings.trail;
     this.point();
@@ -156,6 +160,38 @@ export class Game {
     await this.dip(false);
   }
   /** for tests: the seed in the plan is used as given */ fixedSeed = false;
+
+  // ---- a match put away ----------------------------------------------------------------------------------------------
+
+  private waiting: SavedMatch | null = null;
+  /** Between two balls the match is written down, so that closing the window loses nothing. */
+  private writeDown(): void {
+    const m = this.m;
+    if (this.mode !== 'match' || this.demo || this.part === 'watch' || m.match.format.id === 'nets') return;
+    const state = m.state();
+    // nothing to come back to before the first ball
+    if (!state || (m.match.current === 0 && innings(m.match).balls === 0 && !m.challenge)) return;
+    this.waiting = { version: 1, at: new Date().toISOString().slice(0, 10), part: this.part, state, story: this.narrator.story.slice(-400) };
+    putAway(this.waiting); this.menus.waiting = this.inWords(this.waiting);
+  }
+  private inWords(s: SavedMatch): string {
+    const x = s.state.match, i = x.innings[x.current], t = s.state.settings.teams.map(teamById);
+    return `${t[i.side].name} ${i.runs}/${i.wickets}, ${oversText(i.balls)} overs, against ${t[1 - i.side].name}`;
+  }
+  /** What the last visit left behind. */
+  async recall(): Promise<void> {
+    this.waiting = await takeOut();
+    if (!this.waiting) return;
+    this.menus.waiting = this.inWords(this.waiting);
+    if (this.menus.screen === 'home') this.menus.open('home');
+  }
+  async carryOn(): Promise<void> {
+    const s = this.waiting;
+    if (!s) return;
+    const part = s.part as Part, w = s.state.settings;
+    await this.start({ part, settings: { ...w } }, s);
+  }
+  private letGo(): void { this.waiting = null; this.menus.waiting = ''; forget(); }
 
   /** A human captain has to name his bowler. */
   private askBowler(): void {
@@ -453,6 +489,7 @@ export class Game {
   private happen(e: MatchEvent): void {
     const m = this.m, t = this.world.stadium.turf;
     this.sound.on(e, m); this.director.on(e, m); this.turf.note(e, m);
+    if (e.type === 'setup' || (e.type === 'innings' && e.ended)) this.unwritten = true; else if (e.type === 'result' && this.mode === 'match' && !this.demo && this.part !== 'watch' && m.match.format.id !== 'nets') this.letGo();
     if (this.mode === 'match') { this.hud.on(e, m); const told = this.narrator.on(e, m); if (told) this.tell(told); }
     switch (e.type) {
       case 'setup': this.controls.newBall(); this.point(); if (this.live.end !== m.end) this.rig.cut(); break;
@@ -540,6 +577,7 @@ export class Game {
       this.hud.update(m, this.live, this.paused ? 0 : dt, { flip: this.controls.flipped(m), aim: this.controls.aiming(m), time: this.time, radar: !quiet && (m.humanBats || m.humanBowls || m.live) });
       this.hud.hint(this.paused || quiet ? [] : this.controls.help(m), m.humanBowls);
       if (m.choosing && !this.paused && m.phase !== 'innings') this.askBowler();
+      if (this.unwritten && (m.phase === 'setup' || m.phase === 'innings')) { this.unwritten = false; this.writeDown(); }
       this.breaks();
     }
     toggle(this.caption, 'on', playing && air.replay && !m.review);
@@ -549,6 +587,7 @@ export class Game {
     if (this.drawing) e.render(dt);
     this.input.endFrame();
   }
+  /** a ball has been finished since the match was last written down */ private unwritten = false;
   private drawn = 0; private tracked = false; private resting = false; private dark = false;
 
   /** Shadows are sharpest where the picture is. */

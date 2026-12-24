@@ -13,8 +13,8 @@ use std::{
 use serde::{de::IgnoredAny, Serialize};
 use tauri::{AppHandle, Manager};
 
-/// Generous for a career with every scorecard in it. Anything bigger is a mistake in the page.
-const MAX_BYTES: usize = 1024 * 1024;
+/// Generous for a five-day match with every ball in it. Anything bigger is a mistake in the page.
+const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_NAME: usize = 40;
 
 /// Two saves in flight would share one draft file, so they take turns.

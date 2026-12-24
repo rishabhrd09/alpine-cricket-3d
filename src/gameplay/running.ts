@@ -21,6 +21,7 @@ export class Runner {
   /** the side of the pitch he runs on */ lane: number;
   dived = false;
   private turning = 0;
+  /** seconds since he got home for good */ private rest = 0;
 
   constructor(person: Person, end: End, lane: number) { this.person = person; this.home = this.to = end; this.lane = lane; }
 
@@ -31,9 +32,9 @@ export class Runner {
 
   /** Sets off for the other end (or from where he is, back the other way). */
   start(to: End): void {
-    this.to = to; this.running = true; this.again = false; this.home = -1; this.turning = 0;
+    this.to = to; this.running = true; this.again = false; this.home = -1; this.turning = this.rest = 0;
     this.person.strafe = false;
-    if (this.person.act !== 'run') this.person.do('run', 0.22);
+    if (this.person.act !== 'run') this.person.do('run', 0.32);
     this.head();
   }
   private head(): void {
@@ -56,7 +57,13 @@ export class Runner {
 
   step(dt: number, tight: boolean): void {
     const p = this.person;
-    if (!this.running) return;
+    if (!this.running) {
+      // run through, he pulls up, has a look and strolls back to his crease with the bat over the line
+      if (this.legs > 0 && (this.rest += dt) > 0.5 && p.v < 0.5 && p.act === 'idle' && !p.strafe) { const s = this.to ? 1 : -1; if (s * (p.x - CREASE[this.to]) > 0.8) { p.go(CREASE[this.to] + s * 0.35, this.lane, 1.4); this.rest = -1e9; } }
+      return;
+    }
+    // to go again he comes in side-on, his eyes on the ball, and is half way round before he stops
+    p.strafe = this.turning > 0 || (this.again && this.short < 0.9 && p.v < 4.6);
     if (this.turning > 0) { this.turning -= dt; if (this.turning <= 0) { const from = this.to; this.start((1 - from) as End); } return; }
     if (this.short < 1.2 && p.act === 'run' && (tight || this.again)) p.do('ground', 0.12);
     if (this.short > 0) { this.head(); return; }

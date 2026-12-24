@@ -98,6 +98,8 @@ Swing strength, turf friction and grass resistance are fitted to such results, n
 One skeleton of 30 bones drives everybody. The poses are written in code, not recorded:
 
 - `batting-anim.ts`, `bowling-anim.ts` and `fielding-anim.ts` say what an action wants: where the hands, the feet and the trunk should go and when.
+- `batting-style.ts` holds what a batter's way of standing, moving and finishing can be made of, and `signature-batting.ts` the named ways: stance, trigger, back-lift, the strokes he trusts, how he leaves. `ai-batter.ts` reads the same table when it chooses a stroke.
+- `bowling-style.ts` says how bowlers differ: the rhythm of the run, the gather, how far he turns away, the slot of the arm, what is left of him afterwards. `planRunUp` lays the footfalls to fit. A `signature` in a bowler's profile picks one action by name.
 - `motion-body.ts` remembers what the body was doing. Weight, lean, sway and stride are springs and footfalls with a memory, so a runner brakes with short steps and a turn begins at the hips. A foot that is down stays where it is.
 - `skeleton.ts` solves the arms and legs and puts limits on how fast hips, hands and shoulders can go.
 - `people.ts` moves a person over the ground and blends from one action to the next.
@@ -105,6 +107,10 @@ One skeleton of 30 bones drives everybody. The poses are written in code, not re
 `continuity.test.ts` plays four overs and fails if anybody's hips or feet jump between two pictures, changes of ends included.
 
 Sixteen invented people have faces of their own. Heads, skin and hands are mixed from CC0 MakeHuman shapes by a script and packed into `characters/assets/` with hair, folds and stubble made for the game ([what each file holds](src/characters/assets/README.md)). `figure-life.ts` keeps them alive: they blink, breathe harder after a run, follow the ball with their eyes, and show strain, joy or disappointment, in replays too. Cloth moves with the wind and the wearer. There are three levels of detail per person.
+
+## Telling the match
+
+`narrator.ts` listens to the events of the match, as the sounds and the cameras do, and gathers the facts of each ball. `commentary.ts` turns them into a sentence, and does not use one again while it is still in the ear. `awards.ts` reads the finished cards for the best stand, the best figures and the player of the match. `core/voice.ts` reads lines aloud with voices installed on the computer, never with one that needs the network.
 
 ## Test cricket and the Test challenge
 
@@ -230,4 +236,4 @@ Retina screens have four pixels for every point. The render scale is capped per 
 
 ## Saved data
 
-Settings, career, challenge stars and the last match set-up are one small JSON document (`core/profile.ts`). The browser keeps it in `localStorage`; the desktop app writes it to the user's application data folder through three commands in `src-tauri/src/profiles.rs`. It holds no name, no address and nothing from the camera.
+Settings, career, challenge stars and the last match set-up are one small JSON document (`core/profile.ts`). An unfinished match is a second one (`gameplay/saved.ts`), written between two balls: score, ball, pitch, field, tired legs and the last pages of the commentary. `MatchController.state()` gives it out and `resume()` carries on from it; `saved.test.ts` puts matches, Tests and challenges away in the middle and finishes them. The browser keeps it in `localStorage`; the desktop app writes it to the user's application data folder through three commands in `src-tauri/src/profiles.rs`. It holds no name, no address and nothing from the camera.

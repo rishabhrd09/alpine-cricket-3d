@@ -241,20 +241,24 @@ const hip: Vec3 = [0, 0, 0], ankle: Vec3 = [0, 0, 0];
 /** height of the knee joint when the knee is on the ground */
 const KNEE_LOW = 0.06;
 
-/** Where the ankle has to be for a foot placed as asked, rolled over its ball or its heel. */
-function anklePoint(r: Rig, f: FootPose, out: Vec3): Vec3 {
-  const s = r.scale, c = Math.cos(f.pitch), sn = Math.sin(f.pitch), h = ANKLE_H - 0.012;
-  let ahead: number, up: number;
-  if (f.pitch > 0) {
+const _roll = { ahead: 0, up: 0 };
+/** How far ahead of the ground point of a foot and how high above its sole the ankle is when it has rolled over its ball or its heel by `pitch`; unit size. */
+export function rollOver(pitch: number): Readonly<typeof _roll> {
+  const c = Math.cos(pitch), sn = Math.sin(pitch), h = ANKLE_H - 0.012;
+  if (pitch > 0) {
     // heel up: the sole rolls over the ball and on to the toes without slipping
-    const roll = Math.min(f.pitch, 1.1) * TOE_ROLL, hh = h - TOE_ROLL;
-    ahead = BALL_OF_FOOT + roll - (BALL_OF_FOOT * c - hh * sn); up = TOE_ROLL + BALL_OF_FOOT * sn + hh * c;
+    const roll = Math.min(pitch, 1.1) * TOE_ROLL, hh = h - TOE_ROLL;
+    _roll.ahead = BALL_OF_FOOT + roll - (BALL_OF_FOOT * c - hh * sn); _roll.up = TOE_ROLL + BALL_OF_FOOT * sn + hh * c + 0.012;
   } else {
     // toes up: it turns about the heel
-    ahead = -HEEL + HEEL * c + h * sn; up = -HEEL * sn + h * c;
+    _roll.ahead = -HEEL + HEEL * c + h * sn; _roll.up = -HEEL * sn + h * c + 0.012;
   }
-  ahead *= s;
-  return toRig(r, f.x + Math.cos(f.hd) * ahead, f.y + Math.sin(f.hd) * ahead, f.z + (up + 0.012) * s, out);
+  return _roll;
+}
+/** Where the ankle has to be for a foot placed as asked. */
+function anklePoint(r: Rig, f: FootPose, out: Vec3): Vec3 {
+  const s = r.scale, { ahead, up } = rollOver(f.pitch);
+  return toRig(r, f.x + Math.cos(f.hd) * ahead * s, f.y + Math.sin(f.hd) * ahead * s, f.z + up * s, out);
 }
 
 function trunk(r: Rig, P: BodyPose): void {

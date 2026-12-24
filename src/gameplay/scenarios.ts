@@ -313,9 +313,9 @@ export class Challenge {
     const used = this.scenario.overs ? 1 - left / (this.scenario.overs * 6) : 0;
     switch (g.kind) {
       case 'survive': return { main: `Bat out ${time}`, side: `${lost} lost, ${g.lose} allowed`, done: used };
-      case 'chase': { const need = Math.max(0, (i.target ?? 0) - i.runs); return { main: `Need ${plural(need, 'run')}${time ? ` from ${left}` : ''}`, side: `${hand} left`, done: clamp01(runs / Math.max(1, runs + need)) }; }
-      case 'score': { const need = Math.max(0, g.runs - runs); return { main: `${plural(need, 'more run')}${time ? ` from ${left}` : ''}`, side: `${hand} left`, done: clamp01(runs / g.runs) }; }
-      case 'take': { const need = Math.max(0, g.wickets - lost); return { main: `${plural(need, 'more wicket')}${time ? ` in ${left}` : ''}`, side: g.under !== undefined ? `${plural(Math.max(0, g.under - runs), 'run')} to play with` : `${plural(runs, 'run')} given away`, done: clamp01(lost / g.wickets) }; }
+      case 'chase': { const need = Math.max(0, (i.target ?? 0) - i.runs); return { main: `Need ${plural(need, 'run')}${time ? ` from ${time}` : ''}`, side: `${hand} left`, done: clamp01(runs / Math.max(1, runs + need)) }; }
+      case 'score': { const need = Math.max(0, g.runs - runs); return { main: `${plural(need, 'more run')}${time ? ` from ${time}` : ''}`, side: `${hand} left`, done: clamp01(runs / g.runs) }; }
+      case 'take': { const need = Math.max(0, g.wickets - lost); return { main: `${plural(need, 'more wicket')}${time ? ` in ${time}` : ''}`, side: g.under !== undefined ? `${plural(Math.max(0, g.under - runs), 'run')} to play with` : `${plural(runs, 'run')} given away`, done: clamp01(lost / g.wickets) }; }
       case 'defend': return { main: `${plural(m.format.wickets - i.wickets, 'more wicket')}`, side: `${plural(Math.max(0, (i.target ?? 0) - i.runs), 'run')} left to defend`, done: clamp01(lost / Math.max(1, m.format.wickets - f.wickets)) };
       case 'match': {
         const now = innings(m), ahead = lead(m, 0), overs = m.format.matchOvers - m.oversBowled;

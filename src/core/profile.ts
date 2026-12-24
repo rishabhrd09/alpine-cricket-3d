@@ -31,7 +31,7 @@ const NO_CAREER: Career = { matches: 0, won: 0, lost: 0, tied: 0, runs: 0, balls
 const KEY = 'alpine-cricket/profile', NAME = 'career';
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
-const desktop = (): Invoke | null => (globalThis as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke ?? null;
+export const desktop = (): Invoke | null => (globalThis as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke ?? null;
 export const onDesktop = (): boolean => desktop() !== null;
 
 const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);

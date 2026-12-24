@@ -48,6 +48,7 @@ import { CREASE } from './running.ts';
 import { Challenge, scenarioById } from './scenarios.ts';
 import type { Verdict } from './scenarios.ts';
 import { situation, worthDeclaring } from './situation.ts';
+import type { MatchState } from './saved.ts';
 import type { Situation } from './situation.ts';
 import { keeperOf, teamById } from './teams.ts';
 import type { Player, Team } from './teams.ts';
@@ -311,8 +312,36 @@ export class MatchController implements PlayHost {
   /** First ball: everyone out and in position. */
   start(): void { this.choosing = false; this.prepare(true); }
 
-  /** Everyone to their marks for the next ball. `cut` lets the pictures jump instead of waiting for people to walk. */
-  private prepare(cut: boolean): void {
+  /** The match as it stands between two balls or two innings, to be carried on with later (saved.ts); null in the middle of something. */
+  state(): MatchState | null {
+    if (this.phase !== 'setup' && this.phase !== 'innings') return null;
+    return {
+      settings: this.settings, match: this.match, ball: this.cond, pitch: this.pitch.state(), end: this.end as 0 | 1, over: this.phase === 'innings', bowler: this.bowler.player?.id ?? 0, choosing: this.choosing,
+      field: { id: this.fieldId, custom: this.custom, spots: this.spots }, fatigue: [...this.fatigue],
+    };
+  }
+  /** Carries on from there: the same score, ball, pitch, field and tired legs, whoever plays which side now. */
+  resume(s: MatchState): void {
+    // a copy: opening the innings sets things up that the saved figures then put right again
+    Object.assign(this.match, structuredClone(s.match));
+    this.end = s.end; this.pitch.restore(s.pitch); this.pitch.end = s.end;
+    this.openInnings();
+    Object.assign(this.match, structuredClone(s.match));
+    this.cond = { ...s.ball };
+    for (const [id, f] of s.fatigue) this.fatigue.set(id, { ...f });
+    for (const m of this.men) if (m.role === 'bowler') m.role = 'fielder';
+    this.bowler = this.men[s.bowler]; this.bowler.role = 'bowler';
+    this.newOver(true);
+    this.setField(s.field.id); if (s.field.custom) this.placeField(s.field.spots, true);
+    this.choosing = s.choosing && this.humanBowls;
+    // the field that was put away already stands for whoever is on strike
+    this.mirrored = this.hand;
+    this.prepare(true, true);
+    if (s.over) { this.events.length = 0; this.phase = 'innings'; this.phaseT = 0; }
+  }
+
+  /** Everyone to their marks for the next ball. `cut` lets the pictures jump instead of waiting for people to walk; `asSet` leaves the field as it stands. */
+  private prepare(cut: boolean, asSet = false): void {
     const inn = innings(this.match);
     this.lineUp();
     this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
@@ -321,11 +350,11 @@ export class MatchController implements PlayHost {
     this.pitchedAt = null; this.byes = null; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
-    if (!inn.over.length && inn.balls === 0) this.setField(this.fieldId);
+    if (!asSet && !inn.over.length && inn.balls === 0) this.setField(this.fieldId);
     else if (this.mirrored !== lastHand) { if (this.custom) this.placeField(this.spots.map(([x, y]) => [x, -y]), true); else this.setField(this.fieldId); if (!this.humanBowls) this.side = chooseSide(this.profile, this.hand, this.rng, this.striker.player ?? undefined); this.plan.y *= -1; }
     this.mirrored = lastHand;
     const s = this.sit;
-    if (!this.custom && !this.humanBowls && (this.spots.length === 0 || inn.over.length === 0 || !this.fieldCheck().ok || this.rng() < 0.08)) this.setField(this.captainsField());
+    if (!asSet && !this.custom && !this.humanBowls && (this.spots.length === 0 || inn.over.length === 0 || !this.fieldCheck().ok || this.rng() < 0.08)) this.setField(this.captainsField());
     // bowler and plan
     if (!this.humanBowls) {
       const f = this.fatigue.get(this.bowler.player?.id ?? 0) ?? fresh();
@@ -340,6 +369,7 @@ export class MatchController implements PlayHost {
     const back = this.keeperBack();
     this.keeper.do('idle', 0.3); near(this.keeper, -back, os * 0.3, 1); this.keeper.go(-back, os * (back > 3 ? 0.55 : 0.12), 1.6); this.keeper.watch(10, 0, 1.2); this.keeper.strafe = false; this.keeper.hold = 0;
     this.bowler.do('idle', 0.3); near(this.bowler, a.start[0], a.start[1], this.humanBats || this.humanBowls ? 2.6 : 2); this.bowler.go(a.start[0], a.start[1], 1.7); this.bowler.watch(0, 0, 1); this.bowler.strafe = false; this.bowler.hold = 0;
+    if (cut) for (const m of this.men) m.stroll();
     this.carrier = this.bowler; this.toss = null;
     // batters
     const lane = this.lane();
@@ -824,11 +854,13 @@ export class MatchController implements PlayHost {
   }
   private celebrate(): void {
     const b = this.play?.caught?.by ?? this.play?.runOut?.fielder ?? this.bowler, [cx, cy] = [b.x * 0.6 + this.bowler.x * 0.4, b.y * 0.6 + this.bowler.y * 0.4];
-    this.men.forEach((m, i) => {
-      if (m.busy && m.act !== 'appeal') { return; }
-      const far = m.distance(cx, cy) > 52, a = i * 2.4, r = 1.1 + (i % 3) * 0.45;
-      m.strafe = false; m.do(far ? 'clap' : 'celebrate', 0.25); m.watch(cx, cy, 1.6);
-      if (!far) m.go(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 5.2); else m.go(m.x + (cx - m.x) * 0.2, m.y + (cy - m.y) * 0.2, 2);
+    // each comes in from his own side, so that nobody has to go through anybody: the first few close in, the others behind them
+    const near = this.men.filter((m) => m !== b && !m.busy && m.distance(cx, cy) <= 52).sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx)), turn = near.length ? Math.atan2(near[0].y - cy, near[0].x - cx) : 0;
+    this.men.forEach((m) => {
+      if (m.busy && m.act !== 'appeal') return;
+      const k = near.indexOf(m), a = turn + (k / Math.max(1, near.length)) * 6.2832, r = k % 2 ? 1.95 : 1.15;
+      m.strafe = false; m.do(m !== b && k < 0 && m.act !== 'appeal' ? 'clap' : 'celebrate', 0.25); m.watch(cx, cy, 1.6);
+      if (m === b) m.go(cx, cy, 2.2); else if (k >= 0) m.go(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 4 + 1.2 * m.seed); else m.go(m.x + (cx - m.x) * 0.2, m.y + (cy - m.y) * 0.2, 2);
     });
   }
   /** The field after a boundary: a clap for a good shot, hands on hips, the bowler not pleased. */
@@ -875,6 +907,7 @@ export class MatchController implements PlayHost {
     if (this.atCrease && this.facing) { this.atCrease = false; this.facing.adopt(this.body.rig); }
     this.end = (1 - this.end) as 0 | 1; this.pitch.end = this.end;
     for (const p of [...this.men, ...this.bats, ...this.umpires]) p.turn(L);
+    this.ball.x = L - this.ball.x; this.ball.y = -this.ball.y;
     this.umpires.reverse();
     for (const w of this.wickets) w.reset();
   }
@@ -925,7 +958,7 @@ export class MatchController implements PlayHost {
     if (this.humanBowls && this.beats < 2 && this.settings.assist !== 'arcade' && this.runT > this.beatTimes().release + OVERSTEP * RELEASE_WINDOW) { this.rhythm.release = OVERSTEP + 0.08; this.beats = 2; this.overstep(); }
     if (before < trigger && this.runT >= trigger && this.body.mode === 'guard') this.body.ready(this.now, pace ? 'back-and-across' : 'press');
     // the ring walks in with the bowler
-    if (before < r.tRelease - 2.2 && this.runT >= r.tRelease - 2.2) for (const [m, [x, y]] of this.posts) { const d = Math.hypot(x, y); if (d >= 19) { const k = Math.min(3, d * 0.09) / d; m.do('ready', 0.5); m.go(x * (1 - k), y * (1 - k), 1.35); m.watch(1, 0, 0.8); } }
+    if (before < r.tRelease - 2.2 && this.runT >= r.tRelease - 2.2) for (const [m, [x, y]] of this.posts) { const d = Math.hypot(x, y); if (d >= 19) { const k = Math.min(3, d * 0.09) / d; m.do('ready', 0.5); m.go(x * (1 - k), y * (1 - k), 2); m.watch(1, 0, 0.8); } }
     if (this.raw && this.humanBats) this.body.raw(this.rawB, this.raw.stride, this.raw.sway, this.now);
     this.body.watch[0] = a.run.release[0]; this.body.watch[1] = a.run.release[1]; this.body.watch[2] = 1.9;
     this.body.update(this.now, Math.max(s, 1e-4));
@@ -1015,12 +1048,20 @@ export class MatchController implements PlayHost {
     if (!pl) return;
     // a ball that has gone for four or hit the stumps runs on until it stops
     if (!pl.holder && !this.quick) { this.acc += s; const n = Math.floor(this.acc / STEP); this.acc -= n * STEP; for (let i = 0; i < n; i++) { const x0 = this.ball.x, y0 = this.ball.y, vz = this.ball.vz; if (stepBall(this.ball, STEP, this.env)) this.onBounce(vz); this.beyond(x0, y0); } }
-    pl.a.step(s, false); pl.b.step(s, false);
+    pl.a.step(s, false); pl.b.step(s, false); pl.settle(this.phaseT, s);
     if (this.leaving && this.phaseT > 1.6) { const [x, y] = this.spotOnGround(74, 27); this.leaving.go(x, y, 1.6); this.leaving.watch(x, y, 1); }
-    if (this.phaseT > 1.1 && this.deadFor > 1.2 && pl.holder && !this.toss && pl.holder !== this.bowler && !this.quick) {
+    // (once, and not before the hugs are over)
+    if (this.phaseT > (pl.caught || pl.runOut ? 4.3 : 1.1) && this.deadFor > 1.2 && pl.holder && !this.toss && this.carrier === pl.holder && pl.holder !== this.bowler && !this.quick) {
       const h = pl.holder, d = h.distance(this.bowler.x, this.bowler.y);
-      if (d < 45 && !h.busy) { h.do('flick', 0.2); h.watch(this.bowler.x, this.bowler.y, 1); h.solve(this.now); h.hand(_a); this.toss = { by: h, from: [..._a], to: this.bowler, t0: this.now + 0.16, time: clamp(0.5 + d / 17, 0.6, 2.2) }; }
+      if (d < 45 && !h.busy) { h.do('flick', 0.2); h.watch(this.bowler.x, this.bowler.y, 1); h.solve(this.now); h.hand(_a); this.toss = { by: h, from: [..._a], to: this.bowler, t0: this.now + 0.16, time: clamp(0.5 + d / 17, 0.6, 2.2) }; this.receive(this.bowler, h, this.toss.time + 0.16); }
     }
+  }
+
+  /** Turns to a man with the ball and has his hands ready when it comes. */
+  private receive(p: Person, from: Person, seconds: number): void {
+    if (p.busy) return;
+    const d = p.distance(from.x, from.y) || 1;
+    p.stop(); p.strafe = false; p.watch(from.x, from.y, 1.4); p.do('catch', 0.35); p.t = -seconds; p.aim(p.gx + ((from.x - p.x) / d) * 0.36, p.gy + ((from.y - p.y) / d) * 0.36, 1.25);
   }
 
   private movePeople(s: number): void {
@@ -1029,7 +1070,7 @@ export class MatchController implements PlayHost {
     this.bowling = bowling && (this.phase === 'runup' || this.runT > 0) && (this.wasBowling || !pl) && !(pl && this.bowler.hold <= 0 && this.runT > (this.action as BowlingAction).run.tRelease + 0.42);
     this.bowler.led = this.bowling;
     if (this.bowling) { this.bowler.blend(s); const a = this.action as BowlingAction; solveRig(bowlingPose(BP, a, this.runT), this.rigFor(this.bowler)); if (s > 0) this.going = this.wasBowling ? Math.hypot(this.rigB.x - this.bowler.x, this.rigB.y - this.bowler.y) / s : 0; this.bowler.x = this.rigB.x; this.bowler.y = this.rigB.y; this.bowler.hd = this.bowler.dir = this.rigB.yaw; this.bowler.hold = Math.max(0, this.bowler.hold - s); this.wasBowling = true; }
-    else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; this.rigB.time = this.now - s; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; if (had) { p.gx = gx; p.gy = gy; } else p.stop(); p.v = Math.min(4.5, this.going); }
+    else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; this.rigB.time = this.now - s; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; p.v = Math.min(4.5, this.going); if (had) { p.gx = gx; p.gy = gy; } else p.stop(); }
     for (const m of this.men) { if (moving && !m.busy && m.act !== 'take' && m.act !== 'catch') m.watch(b.x, b.y, clamp(b.z, 0.3, 40)); if (m !== this.bowler || !this.bowling) m.step(s); }
     for (const p of this.bats) { if (this.atBat(p)) continue; if (this.live && !pl?.running) p.watch(b.x, b.y, 1); p.step(s); }
     for (const u of this.umpires) { if (this.live && u.act !== 'signal') u.watch(b.x, b.y, Math.min(20, b.z)); u.step(s); }

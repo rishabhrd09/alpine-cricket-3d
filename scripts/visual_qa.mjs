@@ -86,7 +86,19 @@ const SCENES = [
   } },
   { page: 1, id: 'bowling', about: 'Bowling: target, seam, effort and field', run: async (pg) => { await start(pg, 'bowl', { format: 't5', first: 1, seed: 8 }, 'setup'); await pg.evaluate(() => { const g = alpine.game; if (g.hud.picking) g.hud.pickBest(); }); await wait(pg, 5); await pg.keyboard.press('Digit2'); await wait(pg, 0.2); } },
   { page: 1, id: 'field', about: 'Field editor', run: async (pg) => { await pg.keyboard.press('KeyF'); await wait(pg, 0.1); must(await pg.evaluate(() => alpine.game.editor.shown), 'the field editor did not open'); }, after: async (pg) => { await pg.keyboard.press('Escape'); } },
+  { page: 1, id: 'challenge', about: 'The Test challenge: two nations and the moments to play', run: async (pg) => { await pg.evaluate(async () => { const g = alpine.game; g.card.close(); g.menus.landing = null; g.menus.open('challenge'); }); must(await pg.evaluate(() => document.querySelectorAll('.moments button').length >= 12), 'too few challenges'); }, after: async (pg) => { await pg.evaluate(() => alpine.game.menus.close()); } },
+  { page: 1, id: 'cordon', about: 'Whites and a red ball: bowling to slips and a gully', run: async (pg) => { await challenge(pg, 'bumrah-hour', 'setup'); await wait(pg, 7); must(await pg.evaluate(() => alpine.game.m.match.format.ball === 'red'), 'the ball is not red'); } },
+  { page: 1, id: 'whites', about: 'A Test batter in whites as the red ball comes', run: async (pg) => { await challenge(pg, 'kohli-pant', 'flight'); await pg.keyboard.press('Digit1'); await wait(pg, 0.3); } },
 ];
+/** One of the moments of the Test challenge, India against Australia. */
+async function challenge(pg, id, until) {
+  must((await pg.evaluate(async ([id, until]) => {
+    const g = alpine.game; g.drawing = false; g.card.close(); g.menus.close(); g.menus.challenge.choose(id); const plan = g.menus.challenge.plan(); await g.start({ ...plan, settings: { ...plan.settings, seed: 5 } });
+    if (g.hud.picking) g.hud.pickBest();
+    for (let i = 0; i < 4000 && g.m.phase !== until; i++) alpine.loop.advance(1 / 30, 1 / 30);
+    return g.m.settings.scenario === id && g.m.phase === until;
+  }, [id, until])), `the challenge ${id} did not get to ${until}`);
+}
 /** Puts the walker down looking at a point, and walks a step with the key a player would press. */
 async function walk(pg, at) {
   await pg.evaluate(async (at) => { const g = alpine.game; g.drawing = false; g.menus.close(); await g.enterRoam(); g.roam.enter(...at); alpine.loop.advance(0.6, 1 / 30); }, at);

@@ -47,6 +47,7 @@ async function open(): Promise<void> {
     page.set(0.97, 'Taking guard'); await nextFrame();
     game.frame(1 / 60); await nextFrame(); game.frame(1 / 60);
     if (q.has('qa')) Object.assign(window, { alpine: { game, loop, engine, world, audio, ready: true } });
+    await game.recall();
     if (q.get('go') === 'roam') void game.enterRoam(); else game.menus.open('home', { inMatch: false });
     if (!q.has('still')) loop.start();
     page.done();
