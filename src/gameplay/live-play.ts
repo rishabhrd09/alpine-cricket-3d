@@ -3,7 +3,7 @@
 // Fielders act on a plan worked out along the ball's real path; batters run on what they judge the fielders will do; the
 // wicket is broken by a ball or a pair of gloves that actually gets there. All times are on the ball's clock: seconds
 // since it left the bowler's hand.
-import { clamp, gauss, lerp } from '../core/math.ts';
+import { clamp, gauss, lerp, wrapAngle } from '../core/math.ts';
 import type { Rng, Vec3 } from '../core/math.ts';
 import { BALL, G, collideStumps, deflectOffStump, launchBall, speedOf } from '../physics/cricket-ball.ts';
 import type { BallState, SurfaceEnv } from '../physics/cricket-ball.ts';
@@ -245,6 +245,10 @@ export class LivePlay {
       if (d < 1.5) { this.breaking = { by: p, end: e, at: c + 0.1 }; return; }
       // close to the stumps with a man short: run it in; otherwise throw
       if (d < 4.5 && best > d / 5.5) { p.go(STUMPS[e], 0.35 * Math.sign(p.y || 1), p.top); p.do('move', 0.15); if (p.distance(STUMPS[e], 0) < 1.3) this.breaking = { by: p, end: e, at: c + 0.05 }; return; }
+      // nobody throws while he is still rushing off the other way or spinning round: he pulls up, turns on his feet, and then lets go
+      const aim = Math.atan2(-p.y, STUMPS[e] - p.x), off = Math.abs(wrapAngle(aim - p.hd)), on = p.v * Math.max(0, Math.cos(p.dir - aim)), astray = Math.sqrt(Math.max(0, p.v * p.v - on * on));
+      if (!down && astray > 1.8) return;
+      if (off > (down ? 1.9 : act === 'idle' ? 1.2 : 2.2)) { p.watch(STUMPS[e], 0, 1); if (act !== 'idle') p.do('idle', down ? 0.25 : 0.15); return; }
       const flick = d < 9, hurry = best > -0.7;
       this.throwing = { by: p, to: e, at: Math.max(c, ready), flick, hurry, direct: hurry && best > -0.15 && (d < 24 || !this.covers[e]) };
     } else if (!this.running && this.over) return;

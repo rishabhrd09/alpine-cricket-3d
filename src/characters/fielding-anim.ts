@@ -42,8 +42,8 @@ export interface Mover {
 let P: BodyPose, m: Mover, M: Motion, time = 0;
 const _c: Vec3 = [0, 0, 0], _t: Vec3 = [0, 0, 0];
 const stance: Stance = { ...EASY };
-/** moments of recordings, and how they are played */ const O = makeMoment(), O2 = makeMoment(), how: Playing = { name: 'throwA', t: 0, mirror: false, goes: false, turn: 0, but: 0 };
-const playing = (name: ClipName, t: number, mirror = false, goes = false, turn = 0, but = 0): Playing => { how.name = name; how.t = t; how.mirror = mirror; how.goes = goes; how.turn = turn; how.but = but; return how; };
+/** moments of recordings, and how they are played */ const O = makeMoment(), O2 = makeMoment(), how: Playing = { name: 'throwA', t: 0, mirror: false, goes: false, turn: 0, but: 0, aim: NaN };
+const playing = (name: ClipName, t: number, mirror = false, goes = false, turn = 0, but = 0, aim = NaN): Playing => { how.name = name; how.t = t; how.mirror = mirror; how.goes = goes; how.turn = turn; how.but = but; how.aim = aim; return how; };
 const stand = (width: number, stagger = 0, out = 0.2, heel = 0): Stance => { stance.width = width; stance.stagger = stagger; stance.out = out; stance.heel = heel; return stance; };
 
 /** Wanted trunk: sink, hip lean, chest lean, with the weight kept over the feet; the rest square and upright. */
@@ -515,7 +515,7 @@ function throwing(): void {
   const t = m.t, s = m.side, main: 0 | 1 = s > 0 ? 1 : 0, c = throwAt(t);
   // everybody's own mixture of two throwers: one comes over the top, the other a little lower and wider
   clipAt(O, 'throwA', c, s < 0); overlay(O, clipAt(O2, 'throwB', c + 0.012, s < 0), 0.45 * hash(m.seed * 29 + 5));
-  M.play(P, m, O, playing('throwA', c, s < 0, true));
+  M.play(P, m, O, playing('throwA', c, s < 0, true, 0, 0, Math.atan2(m.ly - m.y, m.lx - m.x)));
   P.arms[main].grip = t < THROWN ? 0.75 : 0.12;
   look(16);
 }

@@ -26,7 +26,7 @@ export interface Brief {
 }
 
 const PAR: Record<FormatId, number> = { nets: 4.5, superover: 14, t5: 11.5, t10: 10.4, t20: 8.4, odi: 5.7, test: 3.2, chase: 10, freeroam: 0 };
-const TEMPO: Record<FormatId, number> = { nets: 0.42, superover: 1, t5: 0.86, t10: 0.8, t20: 0.66, odi: 0.31, test: 0.21, chase: 0.8, freeroam: 0 };
+const TEMPO: Record<FormatId, number> = { nets: 0.42, superover: 1, t5: 0.86, t10: 0.8, t20: 0.54, odi: 0.31, test: 0.21, chase: 0.8, freeroam: 0 };
 
 /** In whites there is time: seamers are played on merit, spin has to be scored off or it settles. Tempo for each, and what a run an over more adds to it. */
 const WHITES = { pace: { easy: 0.12, usual: 4, more: 0.055 }, spin: { easy: 0.26, usual: 3, more: 0.07 } };
@@ -40,7 +40,7 @@ export function situation(m: Match, brief: Brief | null = null, bowling: Bowling
   const u = limited ? i.balls / total : 0, powerplay = limited && ph.name.startsWith('Powerplay') && ph.out <= 2, death = limited && u > 0.8 && f.overs >= 10;
   if (limited) {
     // steady through the middle, everything at the end
-    if (f.overs >= 10) tempo += powerplay ? 0.05 : death ? lerp(0.12, 0.3, smooth(0.8, 1, u)) : -0.05;
+    if (f.overs >= 10) tempo += powerplay ? 0 : death ? lerp(0.12, 0.3, smooth(0.8, 1, u)) : -0.05;
     if (need !== null) tempo += clamp((rate - par) / 9, -0.35, 0.35);
     // wickets in hand buy freedom
     tempo += clamp((wicketsLeft - 10 * (1 - u) - 0.5) * 0.04, -0.2, 0.18);

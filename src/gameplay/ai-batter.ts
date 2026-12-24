@@ -187,7 +187,7 @@ export function decideBat(c: BatContext): BatDecision {
   const onStumps = Math.abs(end) < 0.19 && over < 0.86;
 
   // what the state of the game asks for: the same ball is left alone on the first morning and hit for six in the last over
-  const urge = { leave: lerp(0.38, -0.5, smooth(0, 0.6, tempo)), defend: lerp(0.48, -0.5, smooth(0, 0.75, tempo)), push: lerp(0.12, 0.05, tempo), strike: lerp(-0.6, 0.45, smooth(0.28, 0.88, tempo)), loft: lerp(-2.1, -0.35, smooth(0.14, 1, tempo)) };
+  const urge = { leave: lerp(0.38, -0.5, smooth(0, 0.6, tempo)), defend: lerp(0.48, -0.5, smooth(0, 0.75, tempo)), push: lerp(0.12, 0.05, tempo), strike: lerp(-0.6, 0.45, smooth(0.28, 0.88, tempo)), loft: lerp(-2.1, -1, smooth(0.14, 1, tempo)) };
 
   interface Option { stroke: Stroke | null; duck?: boolean; u: number; clean: number }
   const options: Option[] = [];
@@ -213,7 +213,7 @@ export function decideBat(c: BatContext): BatDecision {
     const clean = clamp(cleanStrike(skill, threat, HARD[s.kind] ?? 1, mode, bend) - ill * lerp(0.2, 0.1, tempo), 0.05, 0.97), exit = exitSpeed(lerp(spec.v0, spec.v1, s.power), inSpeed);
     // a bad stroke that does not find the bat can find the stumps, or the edge
     let risk = (1 - clean) * (mode === 2 ? 0.09 : mode === 1 ? 0.085 : 0.06) * (onStumps ? (cross && !short ? 2.2 : 1.6) : safe ? 0.8 : 1.1), runs: number;
-    if (mode === 2) { const v = loftValue(aim, carryOf(exit), clean, c.field, hand); runs = v.runs; risk += v.caught; }
+    if (mode === 2) { const v = loftValue(aim, carryOf(exit), clean, c.field, hand); runs = v.runs; risk += 1.8 * v.caught; }
     else runs = groundValue(aim, exit * 0.92, c.field, hand) * clean + 0.2 * (1 - clean);
     const u = runs * lerp(0.27, 1, smooth(-0.15, 0.75, tempo)) + (mode === 2 ? urge.loft : mode === 1 ? urge.strike : lerp(urge.push, urge.strike, 2 * (soft - 0.05)) - (mode === 0 && soft < 0.1 ? 0.14 * smooth(0.12, 0.5, tempo) : 0)) - risk * cost - (bend / 60) ** 2 * 0.3 - (safe && o > 0.75 ? 0.3 : 0) - ill * lerp(0.95, 0.4, smooth(0.1, 0.8, tempo)) + fond(s.kind)
       // the ball he has been waiting for
