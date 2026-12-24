@@ -84,6 +84,10 @@ export class PitchSurface implements SurfaceEnv {
     this.refresh();
   }
 
+  /** How far it has gone, as data, and back to there. */
+  state(): { overs: number; wear: number[] } { return { overs: this.overs, wear: Array.from(this.wear, (w) => Math.round(w * 100)) }; }
+  restore(s: { overs: number; wear: number[] }): void { this.overs = 0; this.advance(s.overs); if (s.wear.length === this.wear.length) s.wear.forEach((w, i) => { this.wear[i] = w / 100; }); }
+
   private refresh(): void {
     const b = this.base, c = this.conditions, l = this.look;
     const dryer = l.dry - b.look.dry, damper = b.look.damp - l.damp;

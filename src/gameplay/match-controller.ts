@@ -45,6 +45,7 @@ import { LivePlay, lob } from './live-play.ts';
 import type { PlayHost } from './live-play.ts';
 import { Person } from './people.ts';
 import { CREASE } from './running.ts';
+import type { MatchState } from './saved.ts';
 import { situation } from './situation.ts';
 import type { Situation } from './situation.ts';
 import { keeperOf, teamById } from './teams.ts';
@@ -296,6 +297,32 @@ export class MatchController implements PlayHost {
 
   /** First ball: everyone out and in position. */
   start(): void { this.choosing = false; this.prepare(true); }
+
+  /** The match as it stands between two balls or two innings, to be carried on with later (saved.ts); null in the middle of something. */
+  state(): MatchState | null {
+    if (this.phase !== 'setup' && this.phase !== 'innings') return null;
+    return {
+      settings: this.settings, match: this.match, ball: this.cond, pitch: this.pitch.state(), end: this.end as 0 | 1, over: this.phase === 'innings', bowler: this.bowler.player?.id ?? 0, choosing: this.choosing,
+      field: { id: this.fieldId, custom: this.custom, spots: this.spots }, fatigue: [...this.fatigue],
+    };
+  }
+  /** Carries on from there: the same score, ball, pitch, field and tired legs, whoever plays which side now. */
+  resume(s: MatchState): void {
+    // a copy: opening the innings sets things up that the saved figures then put right again
+    Object.assign(this.match, structuredClone(s.match));
+    this.end = s.end; this.pitch.restore(s.pitch); this.pitch.end = s.end;
+    this.openInnings();
+    Object.assign(this.match, structuredClone(s.match));
+    this.cond = { ...s.ball };
+    for (const [id, f] of s.fatigue) this.fatigue.set(id, { ...f });
+    for (const m of this.men) if (m.role === 'bowler') m.role = 'fielder';
+    this.bowler = this.men[s.bowler]; this.bowler.role = 'bowler';
+    this.newOver(true);
+    this.setField(s.field.id); if (s.field.custom) this.placeField(s.field.spots, true);
+    this.choosing = s.choosing && this.humanBowls;
+    this.prepare(true);
+    if (s.over) { this.events.length = 0; this.phase = 'innings'; this.phaseT = 0; }
+  }
 
   /** Everyone to their marks for the next ball. `cut` lets the pictures jump instead of waiting for people to walk. */
   private prepare(cut: boolean): void {
