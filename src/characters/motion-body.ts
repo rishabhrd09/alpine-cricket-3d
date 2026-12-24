@@ -42,12 +42,12 @@ interface Foot {
   /** walking and running: how far the heel is up by the rhythm alone, how straight the leg may be, and the roll it lands with */ heel: number; bend: number; land: number;
   /** swings through on its joints: hip and knee, how fast they turn, and the same as the foot left the ground; without it only the foot is led */ legs: boolean; hip: number; kn: number; hipV: number; knV: number; hip0: number; kn0: number; hipV0: number; knV0: number;
   /** goes through its step as recorded, and how far from that it was when it left the ground: over the ground, up, turned and rolled */ rec: boolean; ox: number; oy: number; oz: number; oh: number; op: number;
-  /** which playing of a recording it belongs to, and since when in it */ clip: number; c0: number;
+  /** which playing of a recording it belongs to, since when in it, and which of its footfalls it is on its way to */ clip: number; c0: number; goal: number;
   /** a step an action has asked for, whether it has landed, and how much of it can be done in a second */ tag: number; done: boolean; quick: number;
 }
 /** Share of a step after which the foot no longer travels over the ground. */
 const ARRIVED = 0.91;
-const mkFoot = (): Foot => ({ x: 0, y: 0, hd: 0, z: 0, pitch: 0, knee: 0, down: true, u: 0, from: 0, rx: 0, ry: 0, z0: 0, h0: 0, p0: 0, k0: 0, gx: 0, gy: 0, u0: -1, set: false, over: 0, legs: false, hip: 0, kn: 0.3, hipV: 0, knV: 0, hip0: 0, kn0: 0, hipV0: 0, knV0: 0, dur: 0.3, since: 9, heel: 0, bend: 0.99, land: 0, rec: false, ox: 0, oy: 0, oz: 0, oh: 0, op: 0, clip: -1, c0: 0, tag: -1, done: false, quick: 8 });
+const mkFoot = (): Foot => ({ x: 0, y: 0, hd: 0, z: 0, pitch: 0, knee: 0, down: true, u: 0, from: 0, rx: 0, ry: 0, z0: 0, h0: 0, p0: 0, k0: 0, gx: 0, gy: 0, u0: -1, set: false, over: 0, legs: false, hip: 0, kn: 0.3, hipV: 0, knV: 0, hip0: 0, kn0: 0, hipV0: 0, knV0: 0, dur: 0.3, since: 9, heel: 0, bend: 0.99, land: 0, rec: false, ox: 0, oy: 0, oz: 0, oh: 0, op: 0, clip: -1, c0: 0, goal: -1, tag: -1, done: false, quick: 8 });
 /** where the thigh joins the pelvis: below its middle and to the side */
 const HIP_DROP = -OFFSET[B.THIGH_L * 3 + 1], HIP_OUT = Math.abs(OFFSET[B.THIGH_L * 3]);
 const _v: Vec3 = [0, 0, 0], _e: Vec3 = [0, 0, 0];
@@ -514,6 +514,7 @@ export class Motion {
       const F = this.feet[i], W = o.feet[i], D = T.down[q.mirror ? 1 - i : i], stands = D[at] === 1, fx = W.x - bx, fy = W.y - by, rx = (cf * fx - sf * fy) * k, ry = (sf * fx + cf * fy) * k, hd = feet + W.hd;
       let land = at; while (land < T.n - 1 && !D[land]) land++;
       const left = Math.max(0, land / TRACK_FPS - q.t) / this.clipRate;
+      let goal = land; while (goal > 0 && D[goal - 1]) goal--;
       F.since += dt; F.rec = F.legs = false; F.knee *= Math.exp(-14 * dt); F.bend = 0.991; F.u0 = -1;
       if (this.fresh) { F.x = this.x + rx; F.y = this.y + ry; F.hd = hd; F.z = stands ? 0 : W.z * k; F.pitch = F.heel = W.pitch; F.down = stands; F.oh = F.op = F.ox = F.oy = F.oz = 0; F.clip = this.clipN; F.c0 = q.t; F.u = 0; F.tag = -2; continue; }
       const off = Math.hypot(F.x - this.x - rx, F.y - this.y - ry);
@@ -531,7 +532,8 @@ export class Motion {
           continue;
         }
       }
-      if (F.clip !== this.clipN) { F.clip = this.clipN; F.c0 = q.t; F.u = 0; F.from = -1; F.tag = -2; F.dur = this.clipRate < 0.8 ? clamp(0.2 + 0.4 * off / k, 0.22, 0.4) : clamp(0.09 + 0.28 * off / k, 0.1, 0.3); F.ox = F.x - this.x - rx; F.oy = F.y - this.y - ry; F.oz = F.z - W.z * k; F.oh = wrapAngle(F.hd - hd); F.op = F.pitch - W.pitch; F.over = 0; }
+      // a new step, or the recorded foot was up and away again before he could put his down: he goes on from where it is to the next one
+      if (F.clip !== this.clipN || F.goal !== goal) { F.goal = goal; F.clip = this.clipN; F.c0 = q.t; F.u = 0; F.from = -1; F.tag = -2; F.dur = this.clipRate < 0.8 ? clamp(0.2 + 0.4 * off / k, 0.22, 0.4) : clamp(0.09 + 0.28 * off / k, 0.1, 0.3); F.ox = F.x - this.x - rx; F.oy = F.y - this.y - ry; F.oz = F.z - W.z * k; F.oh = wrapAngle(F.hd - hd); F.op = F.pitch - W.pitch; F.over = 0; }
       // on its way: what it was off by dies away, and it comes down where the recorded one does
       F.u = stands ? Math.min(1, F.u + dt / F.dur) : Math.max(F.u, clamp01((q.t - F.c0) / Math.max(0.05, land / TRACK_FPS - F.c0)));
       const u = F.u, e = 1 - smooth(0, 0.92, u);
