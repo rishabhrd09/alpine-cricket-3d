@@ -376,7 +376,7 @@ export class MatchController implements PlayHost {
       this.rhythm = aiRhythm(this.profile, f.energy, this.rng);
     } else { this.plan.side = this.side; this.rhythm = { gather: NaN, release: NaN }; }
     if (this.set) { this.plan = { ...this.set.plan }; this.rhythm = { gather: 0, release: 0 }; }
-    this.setAction();
+    this.nth++; this.setAction();
     const a = this.action as BowlingAction;
     // men at their posts, still settling
     const near = cut ? (p: Person, x: number, y: number, slack: number): void => { const d = p.distance(x, y), k = d > slack ? slack / d : 1; p.place(x + (p.x - x) * k, y + (p.y - y) * k, Math.atan2(-y, -x)); } : (): void => undefined;
@@ -405,7 +405,8 @@ export class MatchController implements PlayHost {
   private mirrored: Hand = 'right';
   /** The non-striker keeps out of the bowler's way; the batters pass on opposite sides. */
   private lane(): number { return this.action && this.action.run.release[1] < 0 ? 1.35 : -1.35; }
-  private setAction(): void { this.action = planAction(this.profile, this.plan.side, this.plan.wide ?? 0, 0, this.bowler.scale); }
+  private setAction(): void { this.action = planAction(this.profile, this.plan.side, this.plan.wide ?? 0, 0, this.bowler.scale, this.nth); }
+  /** balls set up so far: he bowls no two of them alike */ private nth = 0;
 
   /** A person bowling changes over or round the wicket. */
   setSide(side: Side): void { if (this.phase !== 'setup' || !this.humanBowls) return; this.side = side; this.plan.side = side; this.setAction(); const a = this.action as BowlingAction; this.bowler.go(a.start[0], a.start[1], 3); this.nonStriker.go(CREASE[1] + 0.35, this.lane(), 2); }

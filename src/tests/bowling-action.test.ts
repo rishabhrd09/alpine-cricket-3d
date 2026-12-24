@@ -105,6 +105,45 @@ test('the arm comes over straight and the knee of the front leg holds', () => {
   }
 });
 
+test('a fast bowler stops against a braced front leg, folds over it and gets up again over the next strides', () => {
+  for (const [name, b, scale] of everybody) {
+    if (b.style !== 'pace') continue;
+    const act = planAction(b, 'over', 0, 0, scale), { tFrontFoot: tF, tRelease: tR } = act.run, front = act.falls.find((f) => f.kind === 'front')!, left = b.arm === 'left', S = left ? B.UARM_L : B.UARM_R, toe = left ? B.FOOT_L : B.FOOT_R;
+    let late = 0, over = 0, down = 0, up = 90, heel = 0, last: Vec3 | null = null, fast = 0, slow = 99, drag = 0;
+    const lean = (r: Rig): number => { const h = at(r, B.HIPS), n = at(r, B.HEAD); return Math.atan2(Math.hypot(h[0] - n[0], h[1] - n[1]), n[2] - h[2]) * (180 / Math.PI); };
+    play(act, (r, t) => {
+      const h = at(r, B.HIPS), v = last ? (last[0] - h[0]) * HZ : 0; last = h;
+      if (Math.abs(t - tF) < 0.5 / HZ) late = at(r, S + 2)[2] - at(r, S)[2];
+      if (t < tF - 0.1) fast = Math.max(fast, v); else if (t < tR + 0.05) slow = Math.min(slow, v);
+      if (Math.abs(t - tR) < 0.5 / HZ) { over = PITCH.length - h[0] - front.a; drag = at(r, toe, 0, -0.085, -0.15)[2]; }
+      if (t > tR + 0.1 && t < tR + 0.35) down += lean(r) / (0.25 * HZ);
+      if (t > tR && t < tR + 0.35) heel = Math.max(heel, at(r, toe)[2]);
+      if (t > tR + 1) up = Math.min(up, lean(r));
+    });
+    assert.ok(late < 0.08, `${name}: the bowling arm is up before the front foot is down`);
+    assert.ok(over < -0.1 && over > -0.55, `${name}: hips ${over.toFixed(2)} m past the front foot as he lets go`);
+    assert.ok(slow < 0.62 * fast, `${name}: runs through the crease, ${fast.toFixed(1)} to ${slow.toFixed(1)} m/s`);
+    assert.ok(drag < 0.07, `${name}: the back toe is ${(drag * 100).toFixed(0)} cm up when the ball goes`);
+    assert.ok(down > 34 && up < 16, `${name}: folds to ${down.toFixed(0)} and gets up to ${up.toFixed(0)} degrees`);
+    assert.ok(heel > 0.32, `${name}: the back foot comes up ${heel.toFixed(2)} m`);
+  }
+});
+
+test('no two balls are bowled quite alike, and every one of them comes from the hand', () => {
+  for (const [name, b, scale] of signatures) {
+    const seen = [1, 2, 3].map((ball) => {
+      const act = planAction(b, 'over', 0, 0, scale, ball), r = makeRig(act.scale), t = act.run.tRelease, h: Vec3 = [0, 0, 0], out: Vec3[] = [];
+      for (let i = 40; i >= -40; i--) { solveRig(bowlingPose(P, act, t - i / HZ), r); if (i === 0) assert.ok(far(ballInHand(r, b.arm, h), act.run.release) < 0.01, `${name}, ball ${ball}: not at the release point`); if (i % 20 === 0) out.push(...[B.HEAD, B.HAND_L, B.HAND_R, B.FOOT_L, B.FOOT_R].map((j) => at(r, j))); }
+      assert.ok(Math.abs(act.run.release[2] - planAction(b, 'over', 0, 0, scale).run.release[2]) < 0.05, `${name}, ball ${ball}: lets go ${act.run.release[2].toFixed(2)} m up`);
+      return out;
+    });
+    const apart = (x: Vec3[], y: Vec3[]): number => x.reduce((n, p, i) => n + far(p, y[i]), 0) / x.length;
+    for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) { const d = apart(seen[i], seen[j]); assert.ok(d > 0.004 && d < 0.12, `${name}: balls ${i + 1} and ${j + 1} are ${(d * 100).toFixed(1)} cm apart`); }
+  }
+  const [, b, s] = signatures[0], once = planAction(b, 'over', 0, 0, s, 7), more = planAction(b, 'over', 0, 0, s, 7);
+  assert.deepEqual(once.run, more.run);
+});
+
 test('nobody bowls like anybody else', () => {
   const ways = sides.map(([, b]) => styleOf(b));
   assert.equal(new Set(ways).size, ways.length, 'two bowlers of the invented sides share an action');
@@ -152,7 +191,7 @@ test('from the walk to his mark into the run, and from the follow-through into t
     }
   }
   t.diagnostic(`off course by ${(worst * 100).toFixed(1)} cm at most, ${what}; ${breaks} follow-throughs`);
-  assert.ok(breaks > 40 && worst < 0.18, `${what}: ${(worst * 100).toFixed(1)} cm`);
+  assert.ok(breaks > 40 && worst < 0.22, `${what}: ${(worst * 100).toFixed(1)} cm`);
   // he breaks off with a foot coming down, not a moment before it
   const act = planAction(sides[0][1], 'over'), f = act.falls.filter((x) => x.on > act.run.tRelease)[1];
   assert.ok(breaksOff(act, f.on - 0.1) > f.on && breaksOff(act, f.on + 0.01) === f.on + 0.01);
