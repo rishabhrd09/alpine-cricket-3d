@@ -28,4 +28,4 @@ export type MatchEvent =
   | { type: 'scored'; symbol: string; total: number; runs: number; legal: boolean }
   | { type: 'wicket'; kind: DismissalKind; batter: number; runs: number; balls: number; text: string }
   | { type: 'milestone'; batter: number; runs: number } | { type: 'feat'; bowler: number; feat: 'hattrick' | 'fivefor' }
-  | { type: 'freehit' } | { type: 'over'; number: number; runs: number; wickets: number } | { type: 'innings'; ended: boolean } | { type: 'result'; text: string };
+  | { type: 'newball' } | { type: 'freehit' } | { type: 'over'; number: number; runs: number; wickets: number } | { type: 'innings'; ended: boolean } | { type: 'result'; text: string };

@@ -98,6 +98,7 @@ Swing strength, turf friction and grass resistance are fitted to such results, n
 One skeleton of 30 bones drives everybody. The poses are written in code, not recorded:
 
 - `batting-anim.ts`, `bowling-anim.ts` and `fielding-anim.ts` say what an action wants: where the hands, the feet and the trunk should go and when.
+- `bowling-style.ts` says how bowlers differ: the rhythm of the run, the gather, how far he turns away, the slot of the arm, what is left of him afterwards. `planRunUp` lays the footfalls to fit. A `signature` in a bowler's profile picks one action by name.
 - `motion-body.ts` remembers what the body was doing. Weight, lean, sway and stride are springs and footfalls with a memory, so a runner brakes with short steps and a turn begins at the hips. A foot that is down stays where it is.
 - `skeleton.ts` solves the arms and legs and puts limits on how fast hips, hands and shoulders can go.
 - `people.ts` moves a person over the ground and blends from one action to the next.
@@ -105,6 +106,17 @@ One skeleton of 30 bones drives everybody. The poses are written in code, not re
 `continuity.test.ts` plays four overs and fails if anybody's hips or feet jump between two pictures, changes of ends included.
 
 Sixteen invented people have faces of their own. Heads, skin and hands are mixed from CC0 MakeHuman shapes by a script and packed into `characters/assets/` with hair, folds and stubble made for the game ([what each file holds](src/characters/assets/README.md)). `figure-life.ts` keeps them alive: they blink, breathe harder after a run, follow the ball with their eyes, and show strain, joy or disappointment, in replays too. Cloth moves with the wind and the wearer. There are three levels of detail per person.
+
+## Test cricket and the Test challenge
+
+- `nations.ts` has five elevens in the terms of `teams.ts`. A player's `signature` ('kohli', 'bumrah') is the key to every table of styles: how he bats, how he runs in, what he bowls. A side with a signature nobody knows still plays, by the book.
+- `tactics.ts` is two small tables read by `ai-bowler.ts`: what a named bowler likes to bowl and where, and what is bowled to a named batter. They nudge the ordinary plan and add no rules.
+- `fields.ts` marks its fields with the ball they are for. `chooseField` weighs the age of the ball, the pitch, the score, how long the batter has been in and how bold the captain is; close catchers under the bat wear helmets (`Person.lid`).
+- `situation.ts` turns the state of a match into a tempo for both sides. In whites it knows about time as well as runs, and when a declaration is due.
+- `scenarios.ts` is the challenge: each scenario is data (innings gone by, the one in progress, ball, pitch, light, goal, stars). `history.ts` writes scorecards for what is supposed to have happened, with every column adding up, so the engine carries on as if it had been there. `Challenge` puts a new `Match` into that state in the controller's constructor and is asked for a verdict after every ball; a verdict ends the match. The player is always side 0.
+- `challenge-menu.ts` draws the two pages. Stars are kept per scenario in the profile (`challenge`).
+
+A last-day scenario sets `format.matchOvers`, so the draw comes from the laws and not from the challenge. The runs of a scenario stay out of the career book, since part of them were made before the player came in; whole matches go in.
 
 ## World
 
@@ -209,7 +221,7 @@ Retina screens have four pixels for every point. The render scale is capped per 
 
 | Check | What it covers |
 |---|---|
-| `npm test` | Ball flight and bounce against reference values, swing and reverse swing, wear, wind, weather, fast balls against thin bats, bowling accuracy and no-balls, laws and scoring, every format, leg-before and reviews, whole matches, skeleton and motion, nobody jumping between pictures, stroke reading, audio and score |
+| `npm test` | Ball flight and bounce against reference values, swing and reverse swing, wear, wind, weather, fast balls against thin bats, bowling accuracy and no-balls, laws and scoring, every format, leg-before and reviews, whole matches, skeleton and motion, nobody jumping between pictures, stroke reading, audio and score, the Test elevens and their fields, every scenario from its opening card to its verdict |
 | `npm run typecheck` | TypeScript, strict |
 | `cargo test`, `cargo clippy` in `src-tauri/` | Saved files: names, sizes, damage |
 | `npm run visual:qa` | The built game in Chromium: plays, presses keys, photographs, and fails on any console error, warning, missing file or empty picture |
@@ -219,4 +231,4 @@ Retina screens have four pixels for every point. The render scale is capped per 
 
 ## Saved data
 
-Settings, career and the last match set-up are one small JSON document (`core/profile.ts`). The browser keeps it in `localStorage`; the desktop app writes it to the user's application data folder through three commands in `src-tauri/src/profiles.rs`. It holds no name, no address and nothing from the camera.
+Settings, career, challenge stars and the last match set-up are one small JSON document (`core/profile.ts`). The browser keeps it in `localStorage`; the desktop app writes it to the user's application data folder through three commands in `src-tauri/src/profiles.rs`. It holds no name, no address and nothing from the camera.

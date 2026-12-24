@@ -156,10 +156,10 @@ export class Motion {
       let along = 0;
       if (this.walking) {
         const p = frac(this.phase + i * 0.5), duty = dutyAt(m.v), ahead = Math.min(0.33, 0.45 * D);
-        if (p < duty) { along = ahead - (p / duty) * D; F.pitch = 0.95 * smooth(0.5, 1, p / duty); } else { along = ahead - D; F.pitch = 0.95; }
+        if (p < duty) { along = ahead - (p / duty) * D; F.pitch = 0.95 * smooth(0.5, 1, p / duty); } else { const q = smooth(0, 1, (p - duty) / (1 - duty)); along = lerp(ahead - D, ahead, q); F.pitch = 0.95 * (1 - q); }
       }
       F.x = m.x - s * w + Math.cos(m.dir) * along; F.y = m.y + c * w + Math.sin(m.dir) * along;
-      if (this.walking && frac(this.phase + i * 0.5) >= dutyAt(m.v)) { F.down = false; F.from = dutyAt(m.v); this.lift(F); }
+      if (this.walking && frac(this.phase + i * 0.5) >= dutyAt(m.v)) { F.down = false; F.from = Math.min(0.9, frac(this.phase + i * 0.5)); this.lift(F); }
     }
   }
 
@@ -326,7 +326,8 @@ export class Motion {
     for (let i = 0; i < 2; i++) {
       const F = this.feet[i], side = i === 0 ? HIP_OUT : -HIP_OUT, h = J[i];
       h[0] = P.px - (s * ch + c * sh) * side * k; h[1] = P.py + (c * ch - s * sh) * side * k; h[2] = P.pz - (HIP_DROP + (i ? -tilt : tilt)) * k;
-      if (F.down && this.walking) F.pitch = this.roll(F, h, k);
+      // (a heel comes up in its own time, also when he sets off with that leg already far behind him)
+      if (F.down && this.walking) { const up = this.roll(F, h, k); F.pitch = this.fresh ? up : Math.min(up, F.pitch + lerp(8, 22, run) * dt); }
       const soon = F.down ? 1 : smooth(0.4, 1, F.u);
       if (soon <= 0) { F.over = 0; continue; }
       // a foot in the air counts by where it will come down

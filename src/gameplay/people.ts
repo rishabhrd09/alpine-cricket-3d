@@ -45,6 +45,7 @@ export class Person implements Mover {
   readonly acc: number;
   /** seconds before he can react to anything new */ hold = 0;
   /** seconds before he sees what is happening and moves */ wait = 0;
+  /** posted so close to the bat that he wears a helmet */ lid = false;
   readonly rig: Rig;
   private readonly next: Rig;
   private readonly from: Rig;

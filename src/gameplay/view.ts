@@ -14,7 +14,7 @@ import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
 import { FEELINGS } from './stage.ts';
 import type { Stage } from './stage.ts';
-import { TEAMS } from './teams.ts';
+import { teamOf } from './teams.ts';
 import type { Team } from './teams.ts';
 
 const L = PITCH.length;
@@ -32,10 +32,10 @@ const UMPIRES: Record<Kit['style'], Kit> = {
 };
 
 export function kitOf(t: Team, whites: boolean): Kit {
-  const c = t.colours;
+  const c = t.colours, badge = t.nation ? '' : t.short;
   return whites
-    ? { shirt: '#f4f1e7', trim: c.accent, trousers: '#f1eee4', cap: c.cap, helmet: c.helmet, pads: '#f4f3ee', gloves: '#f2f0ea', style: 'whites', badge: t.short }
-    : { shirt: c.shirt, trim: c.trim, trousers: c.trousers, cap: c.cap, helmet: c.helmet, pads: c.pads, gloves: c.gloves, style: 'coloured', badge: t.short };
+    ? { shirt: '#f4f1e7', trim: c.accent, trousers: '#f1eee4', cap: c.cap, helmet: c.helmet, pads: '#f4f3ee', gloves: '#f2f0ea', style: 'whites', badge }
+    : { shirt: c.shirt, trim: c.trim, trousers: c.trousers, cap: c.cap, helmet: c.helmet, pads: c.pads, gloves: c.gloves, style: 'coloured', badge };
 }
 
 function specOf(p: Person, whites: boolean, cool: boolean): FigureSpec {
@@ -44,10 +44,10 @@ function specOf(p: Person, whites: boolean, cool: boolean): FigureSpec {
     return { seed: k ? 9021 : 4417, skin: k ? 3 : 1, build: k ? 0.7 : 0.5, hair: 'short', hairColor: k ? '#2a2422' : '#9a948c', beard: k ? 0.3 : 0, role: 'umpire', kit: UMPIRES[whites ? 'whites' : 'coloured'], headgear: k ? 'hat' : 'cap', sleeves: 'long' };
   }
   const q = p.player, look = q.look, r = hashString(q.name) % 100, batting = p.role === 'batter';
-  const headgear: Headgear = batting ? 'helmet' : p.role === 'keeper' ? 'cap' : q.bowl && q.bowl.style === 'pace' ? (r < 40 ? 'cap' : 'none') : r < 24 ? 'hat' : r < 88 ? 'cap' : 'none';
+  const headgear: Headgear = batting || p.lid ? 'helmet' : p.role === 'keeper' ? 'cap' : q.bowl && q.bowl.style === 'pace' ? (r < 40 ? 'cap' : 'none') : r < 24 ? 'hat' : r < 88 ? 'cap' : 'none';
   return {
     seed: look.seed, female: look.female, skin: look.skin, build: look.build, hair: look.hair, hairColor: look.hairColor, beard: look.beard,
-    role: batting ? 'batter' : p.role === 'keeper' ? 'keeper' : q.bowl ? 'bowler' : 'fielder', kit: kitOf(TEAMS[TEAMS.findIndex((t) => t.players.includes(q))], whites), headgear,
+    role: batting ? 'batter' : p.role === 'keeper' ? 'keeper' : q.bowl ? 'bowler' : 'fielder', kit: kitOf(teamOf(q), whites), headgear,
     number: q.number, name: q.short, sleeves: r % 3 === 0 ? 'long' : 'short', jumper: whites && cool && r % 2 === 0, shades: look.shades && !batting && !cool, leftHanded: batting ? q.hand === 'left' : q.bowl?.arm === 'left',
   };
 }
@@ -91,7 +91,7 @@ export class MatchView {
     for (const p of todo.slice(0, budget)) this.figure(p);
     return Math.max(0, todo.length - budget);
   }
-  private key(p: Person): string { return p.player ? `${p.team}/${p.player.id}/${p.role === 'batter' ? 'bat' : 'field'}/${p.player.name}` : `umpire/${p.seed}`; }
+  private key(p: Person): string { return p.player ? `${p.team}/${p.player.id}/${p.role === 'batter' ? 'bat' : p.lid ? 'close' : 'field'}/${p.player.name}` : `umpire/${p.seed}`; }
   private figure(p: Person): Figure {
     const k = this.key(p);
     let f = this.made.get(k);

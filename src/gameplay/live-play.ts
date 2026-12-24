@@ -188,7 +188,7 @@ export class LivePlay {
       return;
     }
     const keeper = p.role === 'keeper', act = keeper ? 'take' : catching || c.z > 0.55 ? 'catch' : this.goesDown(p, c) && (p.act === 'slide' || p.v > 3.6) ? 'slide' : 'gather', early = act === 'gather' && this.spot?.by === p && this.spot.set && p.distance(this.spot.x, this.spot.y) < 0.35;
-    const lead = act === 'gather' ? (early ? 0.8 : p.v > 1.3 ? 0.42 : 0.22) : act === 'slide' ? 0.3 : 0.24;
+    const lead = act === 'gather' ? (early ? 0.8 : p.v > 1.3 ? 0.56 : 0.22) : act === 'slide' ? 0.3 : 0.24;
     if (left < lead && p.act !== act) { p.do(act, early ? 0.3 : 0.2); if (act === 'take' || act === 'catch') p.t = -left; else if (act === 'gather') p.t = Math.min(0, 0.22 - left); p.aim(c.x, c.y, c.z); p.strafe = keeper; }
   }
 

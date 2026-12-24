@@ -19,7 +19,9 @@ export interface Career {
   overs: number; conceded: number; wickets: number; bestBowling: [number, number];
   history: { at: string; format: string; us: string; them: string; result: string }[];
 }
-export interface Profile { version: 1; settings: Settings; setup: Partial<MatchSettings>; career: Career }
+/** The Test challenge: the sides last chosen, and the most stars won in each scenario. */
+export interface ChallengeBook { us: string; them: string; stars: Record<string, number> }
+export interface Profile { version: 1; settings: Settings; setup: Partial<MatchSettings>; career: Career; challenge: ChallengeBook }
 
 export const DEFAULTS: Settings = {
   quality: 'auto', volume: { master: 0.9, sfx: 1, crowd: 0.85, ambience: 0.8, ui: 0.7 }, assist: 'arcade', difficulty: 0.5, autoRun: true,
@@ -29,13 +31,17 @@ const NO_CAREER: Career = { matches: 0, won: 0, lost: 0, tied: 0, runs: 0, balls
 const KEY = 'alpine-cricket/profile', NAME = 'career';
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
-const desktop = (): Invoke | null => (globalThis as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke ?? null;
+export const desktop = (): Invoke | null => (globalThis as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke ?? null;
 export const onDesktop = (): boolean => desktop() !== null;
 
 const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
 
+function readChallenge(v: unknown): ChallengeBook {
+  const c = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, stars = (c.stars && typeof c.stars === 'object' ? c.stars : {}) as Record<string, unknown>, name = (x: unknown, d: string): string => (typeof x === 'string' && x ? x : d);
+  return { us: name(c.us, 'ind'), them: name(c.them, 'aus'), stars: Object.fromEntries(Object.entries(stars).map(([k, n]) => [k, Math.round(num(n, 0, 0, 3))])) };
+}
 /** Whatever was saved, by whichever version, as a profile that can be trusted. */
 export function readProfile(text: string | null): Profile {
   let raw: Record<string, unknown> = {};
@@ -51,6 +57,7 @@ export function readProfile(text: string | null): Profile {
       television: bool(s.television, D.television), replays: bool(s.replays, D.replays), trail: bool(s.trail, D.trail), hints: bool(s.hints, D.hints), commentary: one(s.commentary, ['written', 'spoken', 'off'], D.commentary), scale: num(s.scale, 1, 0.75, 1.4),
     },
     setup: raw.setup && typeof raw.setup === 'object' ? (raw.setup as Partial<MatchSettings>) : {},
+    challenge: readChallenge(raw.challenge),
     career: {
       ...Object.fromEntries(Object.entries(NO_CAREER).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, num(c[k], v as number, 0)])) as unknown as Career,
       bestBowling: [num(best[0], 0, 0), num(best[1], 0, 0)], history: Array.isArray(c.history) ? (c.history as Career['history']).filter((x) => x && typeof x.result === 'string').slice(0, 30) : [],

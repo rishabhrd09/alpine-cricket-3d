@@ -273,7 +273,7 @@ function gather(): void {
   const t = m.t, g = local(m.tx, m.ty, 0.055, _c), s = m.side, main: 0 | 1 = s > 0 ? 1 : 0, off = (1 - main) as 0 | 1;
   if (M.memo === 0) { const h = hash(M.serial * 0.37 + m.seed * 53); M.memo = m.v > 4.6 || (m.v > 1.3 && h > 0.55) ? 1 : m.v > 1.3 ? 4 : h > 0.5 ? 2 : 3; }
   const run = M.memo === 1 || M.memo === 4, single = M.memo === 1, barrier = M.memo === 2, rise = smooth(0.24, run ? 0.56 : 0.6, t);
-  const down = run ? smooth(-0.22, 0.12, t) : 0.55 * smooth(-0.6, -0.2, t) + (1 - 0.55 * smooth(-0.6, -0.2, t)) * smooth(-0.06, 0.19, t), k = down * (1 - rise);
+  const down = run ? smooth(-0.34, 0.12, t) : 0.55 * smooth(-0.6, -0.2, t) + (1 - 0.55 * smooth(-0.6, -0.2, t)) * smooth(-0.06, 0.19, t), k = down * (1 - rise);
   const near = 1 - smooth(1.0, 1.6, Math.hypot(g[0], g[1])), gf = lerp(0.42, clamp(g[0], -0.1, 0.62), near), gl = lerp(-0.05 * s, clamp(g[1], -0.5, 0.5), near);
   if (run) {
     // the hips go back and down and the trunk comes level, without breaking the stride
@@ -292,7 +292,7 @@ function gather(): void {
   }
   M.body(P, m, run ? 21 : 19, 0.9); M.swingArms(P, m);
   // both hands behind the ball, or just the one on that side; then it comes up into the throwing position
-  const J = M.joint, wait = run ? 0 : 1 - smooth(-0.12, 0.12, t), f = lerp(lerp(gf, J.chest[0] + 0.3, wait), 0.08, rise), l = lerp(gl, -s * 0.2, rise), z = lerp(lerp(run ? 0.55 : 0.34, 0.075, run ? smooth(-0.12, 0.17, t) : 1 - wait), 1.18, rise), w = run ? smooth(-0.16, 0.1, t) : smooth(-0.55, -0.2, t) + (1 - smooth(-0.55, -0.2, t)) * smooth(0, 0.12, t);
+  const J = M.joint, wait = run ? 0 : 1 - smooth(-0.12, 0.12, t), f = lerp(lerp(gf, J.chest[0] + 0.3, wait), 0.08, rise), l = lerp(gl, -s * 0.2, rise), z = lerp(lerp(run ? 0.55 : 0.34, 0.075, run ? smooth(-0.2, 0.17, t) : 1 - wait), 1.18, rise), w = run ? smooth(-0.26, 0.08, t) : smooth(-0.55, -0.2, t) + (1 - smooth(-0.55, -0.2, t)) * smooth(0, 0.12, t);
   arm(main, w, f, l - s * 0.035, z, -0.35, -s, 0.2, 0.15 + 0.6 * smooth(0.2, 0.27, t)); palm(main, w * (1 - 0.6 * rise), 0.35, s * 0.15, -0.92, 0.92, s * 0.25, 0.32);
   if (single) aim(off, w * (1 - 0.7 * rise), -0.6, s * 0.75, 0.05, 0.82, -0.6, s * 0.4, 0.3, 0.2);
   else { arm(off, w * (1 - 0.35 * rise), f, l + s * (0.045 + 0.02 * rise), z, -0.35, s, 0.2, 0.2); palm(off, w * (1 - rise), 0.35, -s * 0.15, -0.92, 0.92, -s * 0.25, 0.32); }
