@@ -10,6 +10,7 @@ export interface Player {
   /** surname, for the scorebug */ short: string;
   number: number;
   hand: Hand;
+  /** whose way of batting, bowling and thinking he has: the key to the tables of styles (also on `bowl`) */ signature?: string; /** that way of playing in a line */ note?: string;
   /** timing and judgement; hitting power; how often he goes after the ball */ bat: number; power: number; attack: number;
   bowl: BowlerProfile | null;
   /** catching and ground fielding; running speed; throwing arm */ field: number; pace: number; arm: number;

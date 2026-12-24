@@ -24,8 +24,12 @@ export interface StanceStyle {
   /** waiting for the bowler: how often he taps the crease, 0 for a bat already in the air */ taps: 0 | 1 | 2;
   /** bat raised as the ball is bowled: hands, the line from grip to toe, the face */ grip: Local; axis: Local; face: Local;
   /** how the raised bat moves while he waits: size of the circle its hands make, metres, and its tempo, rad/s */ wave: number; tempo: number;
-  /** first movement to pace; to spin nearly everyone presses forward */ trigger: Trigger;
+  /** first movement to pace; to spin nearly everyone presses forward */ trigger: Trigger; /** how far he walks across, 1 for most */ shuffle?: number;
 }
+/** Letting it go: hands high inside the line; the bat dropped under the ball; swung up over the shoulder; swept round and pointed after it. */
+export type LeaveStyle = 'inside' | 'under' | 'shoulder' | 'flourish';
+/** What the free hand sees to while the bowler walks back. */
+export type Touch = 'pad' | 'thigh' | 'helmet';
 const stance = (id: string, o: Omit<StanceStyle, 'id'>): StanceStyle => ({ id, ...o });
 export const STANCES: readonly StanceStyle[] = [
   // side-on, knees soft, bat tapping behind the toes and picked up towards second slip
@@ -46,7 +50,7 @@ export const STANCES: readonly StanceStyle[] = [
 
 /** What a batter is like, 0..1 each, for choosing between the ways of playing a stroke. */
 export interface Flair { /** straight elbows and a still finish */ correct: number; /** all the way round, over the shoulder */ power: number; /** wrists, one hand off */ wrist: number }
-export interface BattingStyle { stance: StanceStyle; flair: Flair; /** rest between balls: 0 the bat across him in both hands, 1 leaning on it */ lean: boolean; seed: number }
+export interface BattingStyle { stance: StanceStyle; flair: Flair; /** rest between balls: 0 the bat across him in both hands, 1 leaning on it */ lean: boolean; seed: number; /** ways of finishing he is known for: extra weight in the choice */ ends?: Partial<Record<FinishId, number>>; leave?: LeaveStyle; touch?: readonly Touch[] }
 /** The style that goes with a player: hitters stand like hitters, the rest is his own. */
 export function styleOf(seed: number, attack = 0.5, power = 0.5): BattingStyle {
   const s = hash(seed * 7.31 + 2.3), r = hash(seed * 3.17 + 0.9), big = attack * 0.6 + power * 0.4;
@@ -127,12 +131,14 @@ const WAYS: Partial<Record<StrokeKind, readonly Choice[]>> = {
   sweep: [['sweepdown', () => 0.9], ['sweep', () => 1]], paddle: [['sweepdown', () => 1]], slogsweep: [['sweepover', () => 1], ['sweep', () => 0.4]], reversesweep: [['reverse', () => 1]],
 };
 /** The way this batter finishes this stroke this time; `dice` 0..1. Null lets the bat stop where the stroke itself ends. */
-export function chooseFinish(kind: StrokeKind, power: number, loft: number, flair: Flair, dice: number): Finish | null {
+export function chooseFinish(kind: StrokeKind, power: number, loft: number, flair: Flair, dice: number, ends?: BattingStyle['ends']): Finish | null {
   const ways = WAYS[kind];
   if (!ways) return null;
   let sum = 0;
-  for (const [, w] of ways) sum += Math.max(0, w(power, loft, flair));
+  // a habit only counts where that way of ending the stroke is on at all
+  const weigh = (id: FinishId, w: Choice[1]): number => { const v = Math.max(0, w(power, loft, flair)); return v + (ends?.[id] ?? 0) * smooth(0.02, 0.25, v); };
+  for (const [id, w] of ways) sum += weigh(id, w);
   let x = dice * sum;
-  for (const [id, w] of ways) { x -= Math.max(0, w(power, loft, flair)); if (x <= 0) return FINISH[id]; }
+  for (const [id, w] of ways) { x -= weigh(id, w); if (x <= 0) return FINISH[id]; }
   return FINISH[ways[ways.length - 1][0]];
 }

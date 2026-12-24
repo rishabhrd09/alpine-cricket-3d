@@ -15,6 +15,7 @@ import type { Spot } from './fields.ts';
 import type { Player } from './teams.ts';
 import type { Situation } from './situation.ts';
 import { setness } from './situation.ts';
+import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
 
 export interface BatContext {
   player: Player; hand: Hand; faced: number;
@@ -63,6 +64,8 @@ function against(aim: number, nat: number, line: number, short: boolean, spin: b
     const across = short ? -72 : spin ? -60 : -44, give = short ? 0.2 : spin ? 0.12 : 0.06;
     bend = Math.min(bend, 0.75 * Math.abs(aim - across) + (short ? 4 : 14) + 34 * (1 - smooth(0.1, 0.65, tempo)) + 48 * Math.max(0, line - give));
   }
+  // run off an open face behind point, all it needs is a little width and late hands
+  if (!lofted && !spin && aim > 100) bend = Math.min(bend, 0.5 * Math.abs(aim - 128) + 12 + 44 * (1 - smooth(0.12, 0.42, line)));
   // over extra cover he has to make room first
   if (lofted && aim > 20 && aim < 75 && !short) bend += 26 * (1 - smooth(0.25, 0.7, line));
   return bend;
@@ -141,7 +144,7 @@ export function cleanStrike(skill: number, threat: number, hard: number, mode: 0
 }
 
 export function decideBat(c: BatContext): BatDecision {
-  const { player, hand, sit, delivery, rng } = c, set = setness(c.faced), skill = clamp01(player.bat * lerp(0.86, 1.04, set)), spin = delivery.spin;
+  const { player, hand, sit, delivery, rng } = c, own = player.signature ? SIGNATURE_BATTING[player.signature] : undefined, set = setness(c.faced), skill = clamp01(player.bat * lerp(0.86, 1.04, set)), spin = delivery.spin;
   const read = readBall(c.ghost, hand, spin, lerp(0.075, 0.02, skill), rng), fast = smooth(95, 150, delivery.kmh);
   const tempo = c.freeHit ? 1 : clamp01(sit.tempo + (player.attack - 0.58) * 0.45 - (1 - set) * 0.14 * (1 - sit.tempo)), cost = c.freeHit ? 1.2 : sit.wicketCost * lerp(0.55, 1.12, skill);
   const o = read.line, h = read.height, short = read.bounceX > 8 || (!spin && h > 1.05) || (spin && read.bounceX > 5.6), fullToss = !(read.bounceX > 0.4);
@@ -161,26 +164,28 @@ export function decideBat(c: BatContext): BatDecision {
   const options: Option[] = [];
   // leaving it alone
   const safe = end > 0.26 || end < -0.24 || over > 0.98, wide = o > 0.95 || o < -0.42 || h > 2;
-  if (safe) options.push({ stroke: null, clean: 1, duck: h > 1.3 && Math.abs(o) < 0.32, u: (wide ? 1.1 : 0.02) + urge.leave - (Math.abs(o) < 0.3 ? 0.1 : 0) });
+  if (safe) options.push({ stroke: null, clean: 1, duck: h > 1.3 && Math.abs(o) < 0.32, u: (wide ? 1.1 : 0.02) + urge.leave - (Math.abs(o) < 0.3 ? 0.1 : 0) + (own?.leaves ?? 0) });
+  // a named batter looks for his own strokes, and more so when runs are what is wanted
+  const fond = (k: Stroke['kind']): number => (own?.likes?.[k] ?? 0) * lerp(0.55, 1, tempo);
   // keeping it out
   const defend = chooseStroke({ aim: clamp(nat * 0.35, -30, 35), mode: 'defend', foot: 'auto', power: 0.4 }, read);
   const solid = cleanStrike(skill, threat, 0.5, 0, 0, true);
-  options.push({ stroke: defend, clean: solid, u: 0.06 + urge.defend - cost * (1 - solid) * (onStumps ? 0.09 : 0.06) - (safe ? 0.12 : 0) });
+  options.push({ stroke: defend, clean: solid, u: 0.06 + urge.defend + fond(defend.kind) - cost * (1 - solid) * (onStumps ? 0.09 : 0.06) - (safe ? 0.12 : 0) });
 
   const strength = lerp(0.2, 1, player.power), inSpeed = (delivery.kmh / 3.6) * 0.86;
   for (const aim of AIMS) for (const [mode, soft] of [[0, 0.06], [0, 0.24], [1, 1], [2, 1]] as const) {
     const power = mode === 0 ? soft : mode === 1 ? lerp(0.27, 0.54, strength) + 0.13 * tempo : lerp(0, 0.7, strength);
     const s = chooseStroke({ aim, mode: mode === 2 ? 'loft' : 'ground', foot: 'auto', power }, read);
     if (Math.abs(s.aim - aim) > 14) continue;                                        // it cannot be hit there
-    if (s.kind === 'scoop' && (tempo < 0.75 || skill < 0.75)) continue;
-    if ((s.kind === 'reversesweep' || s.kind === 'sweep') && !spin) continue;
-    const spec = STROKES[s.kind as SwungKind], bend = against(aim, nat, o, short, spin, mode === 2, tempo), cross = isCross(s.kind);
+    if (s.kind === 'scoop' && (tempo < (fond('scoop') > 0.15 ? 0.45 : 0.75) || skill < 0.75)) continue;
+    if ((s.kind === 'reversesweep' || s.kind === 'sweep' || s.kind === 'paddle') && !spin) continue;
+    const spec = STROKES[s.kind as SwungKind], ease = 1 - clamp(fond(s.kind) * 2, 0, 0.6), bend = against(aim, nat, o, short, spin, mode === 2, tempo) * Math.min(ease, aim < -15 && aim > -130 ? 1 - 0.55 * (own?.toLeg ?? 0) : 1), cross = isCross(s.kind);
     const clean = cleanStrike(skill, threat, HARD[s.kind] ?? 1, mode, bend), exit = exitSpeed(lerp(spec.v0, spec.v1, s.power), inSpeed);
     // a bad stroke that does not find the bat can find the stumps, or the edge
     let risk = (1 - clean) * (mode === 2 ? 0.09 : mode === 1 ? 0.085 : 0.06) * (onStumps ? (cross && !short ? 2.2 : 1.6) : safe ? 0.8 : 1.1), runs: number;
     if (mode === 2) { const v = loftValue(aim, carryOf(exit), clean, c.field, hand); runs = v.runs; risk += v.caught; }
     else runs = groundValue(aim, exit * 0.92, c.field, hand) * clean + 0.2 * (1 - clean);
-    const u = runs * lerp(0.42, 1, tempo) + (mode === 2 ? urge.loft : mode === 1 ? urge.strike : lerp(urge.push, urge.strike, soft > 0.1 ? 0.36 : 0)) - risk * cost - (bend / 60) ** 2 * 0.3 - (safe && o > 0.75 ? 0.3 : 0);
+    const u = runs * lerp(0.42, 1, tempo) + (mode === 2 ? urge.loft : mode === 1 ? urge.strike : lerp(urge.push, urge.strike, soft > 0.1 ? 0.36 : 0)) - risk * cost - (bend / 60) ** 2 * 0.3 - (safe && o > 0.75 ? 0.3 : 0) + fond(s.kind);
     options.push({ stroke: s, u, clean });
   }
   // not everyone finds the best option; the longer he has been in, the better he chooses
@@ -193,7 +198,8 @@ export function decideBat(c: BatContext): BatDecision {
   if (!s) return { kind: best.duck ? 'duck' : 'leave', stroke: null, clean: true, advance: 0, timing: 0, lateral: 0, height: 0, edge: 0, assist: 0.5 };
   const defensive = s.kind === 'defence' || s.kind === 'backdefence', hard = HARD[s.kind] ?? 1;
   let advance = 0;
-  if (spin && !defensive && s.loft > 0 && !isCross(s.kind) && read.bounceX > 3.4 && rng() < 0.45 * tempo) advance = lerp(0.6, 1.25, rng());
+  if (spin && !defensive && s.loft > 0 && !isCross(s.kind) && read.bounceX > 3.4 && rng() < 0.45 * tempo * (own?.charge ?? 1)) advance = lerp(0.6, 1.25, rng());
+  else if (!spin && own?.chargePace && !defensive && !isCross(s.kind) && s.foot !== 'back' && read.bounceX > 3.4 && read.bounceX < 7.4 && rng() < own.chargePace * lerp(0.4, 1.4, tempo)) advance = lerp(0.5, 0.95, rng());
 
   // late movement: how far the ball ends up from where he expected it when he committed
   const spec = STROKES[s.kind as SwungKind], xh = (s.foot === 'back' && spec.foot === 'front' ? spec.short : c.path.bounceX > 7.6 ? spec.short : spec.full) + advance;

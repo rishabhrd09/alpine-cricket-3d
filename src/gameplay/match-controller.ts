@@ -28,6 +28,7 @@ import { ballInHand, bowlingPose, planAction } from '../characters/bowling-anim.
 import type { BowlingAction } from '../characters/bowling-anim.ts';
 import { BatterBody, batFromHand } from '../characters/batting-anim.ts';
 import { styleOf } from '../characters/batting-style.ts';
+import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
 import type { BattingStyle } from '../characters/batting-style.ts';
 import type { Signal } from '../characters/fielding-anim.ts';
 import { makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
@@ -442,7 +443,7 @@ export class MatchController implements PlayHost {
     this.path.at(t, _a); this.ghost.at(g, _b);
     return [_a[1] - _b[1], _a[2] - _b[2]];
   }
-  private styles(p: Player | null): BattingStyle { const k = p?.look.seed ?? 0; let s = this.styled.get(k); if (!s) this.styled.set(k, (s = styleOf((k % 997) / 997, p?.attack, p?.power))); return s; }
+  private styles(p: Player | null): BattingStyle { const k = p?.look.seed ?? 0; let s = this.styled.get(k); if (!s) this.styled.set(k, (s = p?.signature && SIGNATURE_BATTING[p.signature] ? { ...SIGNATURE_BATTING[p.signature], seed: (k % 997) / 997 } : styleOf((k % 997) / 997, p?.attack, p?.power))); return s; }
   private readonly styled = new Map<number, BattingStyle>();
   private commit(sw: Swing, t: number): void { this.pending = null; this.body.play(sw, t); }
 
