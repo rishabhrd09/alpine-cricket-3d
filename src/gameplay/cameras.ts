@@ -136,8 +136,10 @@ export class CameraRig {
         // a clear look down the strip over the umpire's head while the ball is being chosen
         if (m.phase === 'setup') { set(L + 2.3, -0.5, 3.3, 3.4, 0, 0.1, 35); w.body = 0.5; w.head = 0.5; break; }
         if (!live) {
-          const follow = s.clock > 0 && s.live, rx = follow ? L + 3.4 : bw.x + 3.3, side = m.action && m.action.run.release[1] > 0 ? 1 : -1;
-          set(Math.max(L + 3.1, rx), (follow ? m.action?.run.release[1] ?? 0 : bw.y) + side * 0.95, 2.35, 0, 0, 0.75, 34); w.body = 0.16; w.head = 0.2;
+          // far enough behind him to see all of him run, leap and let go; then in towards the batter with the ball
+          const follow = s.clock > 0.16 && s.live, side = m.action && m.action.run.release[1] > 0 ? 1 : -1;
+          if (follow) { set(L + 3.7, (m.action?.run.release[1] ?? 0) + side * 0.95, 2.5, 0, 0, 0.75, 34); w.body = 0.34; w.head = 0.3; break; }
+          set(Math.max(L + 4.3, bw.x + 5.3), bw.y + side * 1.15, 2.85, 7.5, 0, 0.05, 44); w.body = 0.16; w.head = 0.2;
           break;
         }
         const u = smooth(0.15, 1, hit), d = Math.hypot(b[0] - L, b[1]);

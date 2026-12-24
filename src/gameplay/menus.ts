@@ -5,6 +5,7 @@ import type { Career, Profile, Settings } from '../core/profile.ts';
 import { onDesktop } from '../core/profile.ts';
 import { QUALITY, QUALITY_ORDER } from '../core/quality.ts';
 import type { QualityName } from '../core/quality.ts';
+import { canSpeak } from '../core/voice.ts';
 import { CONDITIONS } from '../physics/conditions.ts';
 import { SKIES } from '../physics/weather-play.ts';
 import type { Sky } from '../physics/weather-play.ts';
@@ -131,7 +132,8 @@ export class Menus {
           this.slider('Size of the display', (s.scale - 0.75) / 0.65, (v) => { s.scale = 0.75 + v * 0.65; changed(); }, (v) => `${Math.round((0.75 + v * 0.65) * 100)}%`),
           h('h3', {}, 'Batting camera'), this.choice<Settings['batCamera']>([['chase', 'Behind the batter'], ['helmet', 'Helmet'], ['broadcast', 'Broadcast'], ['stump', 'Stump']], s.batCamera, (v) => { s.batCamera = v; redraw(); }),
           h('h3', {}, 'Bowling camera'), this.choice<Settings['bowlCamera']>([['bowler', 'With the bowler'], ['broadcast', 'Broadcast'], ['stump', 'Stump']], s.bowlCamera, (v) => { s.bowlCamera = v; redraw(); })),
-        h('div', {}, h('h3', {}, 'Sound'), vol('Everything', 'master'), vol('Bat and ball', 'sfx'), vol('Crowd', 'crowd'), vol('Valley', 'ambience'), vol('Menus', 'ui')),
+        h('div', {}, h('h3', {}, 'Sound'), vol('Everything', 'master'), vol('Bat and ball', 'sfx'), vol('Crowd', 'crowd'), vol('Valley', 'ambience'), vol('Menus', 'ui'),
+          h('h3', {}, 'Commentary'), this.choice<Settings['commentary']>([['written', 'Written'], ...(canSpeak() ? [['spoken', 'Read aloud'] as [Settings['commentary'], string]] : []), ['off', 'Off']], s.commentary, (v) => { s.commentary = v; redraw(); })),
         h('div', {}, h('h3', {}, 'Play'), flag('Batters judge their own runs', 'autoRun', 'You can still call'), flag('Television pictures', 'television', 'Umpires, huddles and walks back between balls'), flag('Replays', 'replays', 'Boundaries and wickets again in slow motion'), flag('Ball streak', 'trail', 'A faint trail behind a fast ball'), flag('Key hints', 'hints', 'Keys on the screen while you play'))),
       h('p.note', {}, onDesktop() ? 'Settings and career are saved on this computer.' : 'Settings and career are saved in this browser.'));
   }
