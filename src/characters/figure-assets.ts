@@ -180,9 +180,9 @@ export function easeShoulders(p: Part): void {
   const ease = (t: number): number => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
   /** 1 at a place `y` up and `z` back beside the chest, 0 well away from it */
   const zone = (i: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, a: number, b: number): number => ease((b - Math.hypot((Math.abs(X[i * 3]) - x) / rx, (X[i * 3 + 1] - y) / ry, (X[i * 3 + 2] - z) / rz)) / (b - a));
-  // the armpit, and the hollow in front of the shoulder that closes as an arm comes across the chest
-  const pull = Array.from({ length: n }, (_, i) => Math.max(zone(i, 0.165, 1.30, -0.02, 0.10, 0.16, 0.20, 0.5, 1.4), zone(i, 0.135, 1.44, -0.06, 0.08, 0.10, 0.10, 0.5, 1.4)));
-  const calm = Array.from({ length: n }, (_, i) => Math.max(zone(i, 0.165, 1.30, -0.02, 0.07, 0.09, 0.14, 0.4, 1.3), zone(i, 0.135, 1.44, -0.07, 0.06, 0.08, 0.06, 0.4, 1.3)));
+  // the armpit, the hollow in front of the shoulder that closes as an arm comes across the chest, and the top of the shoulder above it
+  const pull = Array.from({ length: n }, (_, i) => Math.max(zone(i, 0.165, 1.30, -0.02, 0.10, 0.16, 0.20, 0.5, 1.4), zone(i, 0.135, 1.44, -0.06, 0.08, 0.10, 0.10, 0.5, 1.4), zone(i, 0.13, 1.515, -0.03, 0.09, 0.08, 0.10, 0.5, 1.4)));
+  const calm = Array.from({ length: n }, (_, i) => Math.max(zone(i, 0.165, 1.30, -0.02, 0.07, 0.09, 0.14, 0.4, 1.3), zone(i, 0.135, 1.44, -0.07, 0.06, 0.08, 0.06, 0.4, 1.3), zone(i, 0.13, 1.515, -0.04, 0.075, 0.07, 0.08, 0.5, 1.3)));
   for (let i = 0; i < n; i++) if (calm[i] > 0) { let d = 1; for (const j of rim) d = Math.min(d, gap(i, j)); calm[i] *= ease((d - 0.004) / 0.035); }        // a hem stays where it was cut
   const free = pull.flatMap((k, i) => (k > 0 && near[i].length ? [i] : [])), folds = free.filter((i) => calm[i] > 0);
 

@@ -119,7 +119,7 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   const held = seamAway(part(top));
   for (let i = body.v0; i < body.v1; i++) m.life[i * 2 + 1] = Math.round(m.life[i * 2 + 1] * smooth(0.0, 0.05, held[i - body.v0]));
   if (spec.jumper) m.add(part('shirtV'), { surf: SURF.CLOTH, pal: PAL.SHIRT, mask: 0, to: 1 });
-  m.add(part('collar'), { surf: SURF.COLLAR, pal: whites || umpire ? PAL.SHIRT : PAL.TRIM, to: 1 });
+  m.add(part('collar'), { position: trimmed(part('collar')), surf: SURF.COLLAR, pal: whites || umpire ? PAL.SHIRT : PAL.TRIM, to: 1 });
   const leg = m.add(part(legs), { surf: SURF.TROUSER, pal: PAL.TROUSERS, mask: FOLDS.indexOf(legs) });
   // pads are strapped on over the trousers, which are gathered in under them
   if (gloved) for (let i = leg.v0; i < leg.v1; i++) {
@@ -145,7 +145,7 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   for (const s of ['L', 'R'] as const) {
     const mirror = s === 'R';
     const arm = part(`arm${s}`), hem = long ? 0.972 : 1.236, at = new Float32Array(arm.position), ax = mirror ? 0.2067 : -0.2067;
-    for (let i = 0; i < at.length; i += 3) { const y = at[i + 1], q = (1 + muscle * (0.11 * Math.exp(-(((y - 1.118) / 0.045) ** 2)) + 0.03 * smooth(1.20, 1.26, y))) * (1 - 0.15 * smooth(hem - 0.006, hem + 0.024, at[i + 1])); at[i] = ax + (at[i] - ax) * q; at[i + 2] = -0.028 + (at[i + 2] + 0.028) * q; }
+    for (let i = 0; i < at.length; i += 3) { const y = at[i + 1], q = (1 + muscle * (0.11 * Math.exp(-(((y - 1.118) / 0.045) ** 2)) + 0.03 * smooth(1.20, 1.26, y))) * (1 - (long ? 0.15 * smooth(hem - 0.006, hem + 0.024, at[i + 1]) : 0.28 * smooth(hem - 0.04, hem + 0.022, at[i + 1]))); at[i] = ax + (at[i] - ax) * q; at[i + 2] = -0.028 + (at[i + 2] + 0.028) * q; }
     // only as much of it as can be seen up the sleeve: any more would come through the cloth when the elbow bends
     m.add(arm, { surf: SURF.SKIN, pal: PAL.SKIN, position: at, keep: (_x, y) => y < hem + (long ? 0.06 : 0.11) });
     if (!gloved) { m.add(part(`hand${s}`), { surf: SURF.SKIN, pal: PAL.SKIN }); continue; }
@@ -179,6 +179,23 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   if (!umpire) spikes(m, part('soles').position);
   build(m, spec);
   return { geometry: m.build(), uniforms: u, print, moves, who };
+}
+
+/** Where a collar folds over, from the throat round to the nape every thirty degrees: distance from the middle of the neck and height (m). */
+const FOLD: readonly (readonly [number, number])[] = [[0.0755, 1.512], [0.0765, 1.524], [0.079, 1.5605], [0.0715, 1.595], [0.063, 1.5975], [0.056, 1.596], [0.050, 1.588], [0.0495, 1.587]];
+const TRIMMED = new WeakMap<Part, Float32Array>();
+/** The collar cut to a sportsman's: its flaps drawn in towards the fold by a good third. */
+function trimmed(p: Part): Float32Array {
+  const known = TRIMMED.get(p);
+  if (known) return known;
+  const at = new Float32Array(p.position), cz = -0.02;
+  for (let i = 0; i < at.length; i += 3) {
+    const x = at[i], y = at[i + 1], z = at[i + 2] - cz, r = Math.hypot(x, z) || 1e-6, a = Math.atan2(Math.abs(x), -z) / (Math.PI / 6) + 0.5, k = Math.min(6, Math.floor(a)), u = Math.min(1, a - k);
+    const fr = lerp(FOLD[k][0], FOLD[k + 1][0], u), fy = lerp(FOLD[k][1], FOLD[k + 1][1], u), d = Math.hypot(r - fr, y - fy), q = 0.38 * smooth(0.004, 0.026, d) * smooth(-0.004, 0.004, r - fr), nr = lerp(r, fr, q);
+    at[i] = (x / r) * nr; at[i + 1] = lerp(y, fy, q); at[i + 2] = cz + (z / r) * nr;
+  }
+  TRIMMED.set(p, at);
+  return at;
 }
 
 const SEAMS = new WeakMap<Part, Float32Array>();
