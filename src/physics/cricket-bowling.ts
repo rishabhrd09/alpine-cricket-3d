@@ -66,6 +66,7 @@ export interface BowlerProfile {
   /** stock speed, km/h */ pace: number;
   /** all 0..1 */ accuracy: number; movement: number; stamina: number;
   /** height of the hand at release, metres */ releaseZ: number;
+  /** his own way of running in and bowling, by name: see bowling-style.ts. Without one he bowls like the book */ signature?: string;
   /** what he can bowl, in the order of the number keys */ repertoire: readonly DeliveryKind[];
 }
 
