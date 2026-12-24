@@ -55,7 +55,7 @@ test('the list: every nation has plenty to choose from, and the words fit the nu
     assert.ok(stateOfPlay(s, teamById('ind'), teamById('aus')).length >= 2);
   }
   // what the sentence promises is what the scoreboard says
-  const wants: Record<string, number> = { 'kohli-pant': 115, 'ashwin-jadeja': 72, 'cummins-lyon': 30, 'last-session': 120, 'last-wicket': 30, 'defend-85': 65, 'spin-web': 89 };
+  const wants: Record<string, number> = { 'kohli-pant': 115, 'ashwin-jadeja': 72, 'cummins-lyon': 19, 'last-session': 120, 'last-wicket': 30, 'defend-85': 65, 'spin-web': 89 };
   for (const [id, need] of Object.entries(wants)) { const { m } = begin(of(id)), i = innings(m); assert.equal((i.target as number) - i.runs, need, id); }
   assert.equal(innings(begin(of('defend-85')).m).target, 86); assert.equal(-lead(begin(of('wrap-up')).m, 1), 60); assert.ok(lead(begin(of('follow-on')).m, 1) - 35 < 200 && lead(begin(of('follow-on')).m, 1) >= 200);
   assert.ok(lead(begin(of('lyon-last-day')).m, 0) > 0);
@@ -105,9 +105,9 @@ test('goals at their edges', () => {
   // saving a Test on the last day: the engine calls it a draw, the challenge a success
   { const { m, c } = begin(of('save-the-test')); dots(m, 89); assert.ok(!m.done); dots(m, 1); assert.ok(m.done && m.winner === null, 'a draw'); assert.equal(c.judge(m)?.outcome, 'won'); }
   // a chase: won by the ball that passes the target, a tie when the last wicket falls level, a draw when the time is gone
-  { const { m, c } = begin(of('cummins-lyon')); for (let k = 0; k < 7; k++) ball(m, { runs: 4, boundary: 4 }); ball(m, { runs: 1 }); assert.equal(c.judge(m), null); ball(m, { extra: 'wide' }); assert.deepEqual([c.judge(m)?.outcome, c.judge(m)?.stars, m.winner], ['won', 3, 0]); }
+  { const { m, c } = begin(of('cummins-lyon')); for (let k = 0; k < 4; k++) ball(m, { runs: 4, boundary: 4 }); ball(m, { runs: 2 }); assert.equal(c.judge(m), null); ball(m, { extra: 'wide' }); assert.deepEqual([c.judge(m)?.outcome, c.judge(m)?.stars, m.winner], ['won', 3, 0]); }
   { const { m, c } = begin(of('last-wicket')); for (let k = 0; k < 7; k++) ball(m, { runs: 4, boundary: 4 }); ball(m, { runs: 1 }); ball(m, out); assert.equal(c.judge(m)?.outcome, 'drawn', 'level and all out is a tie'); assert.equal(m.winner, null); }
-  { const { m, c } = begin(of('last-session')); dots(m, 120); assert.ok(m.done); assert.equal(c.judge(m)?.outcome, 'drawn'); }
+  { const { m, c } = begin(of('last-session')); dots(m, 144); assert.ok(m.done); assert.equal(c.judge(m)?.outcome, 'drawn'); }
   // so many runs, in so many balls
   { const { m, c } = begin(of('follow-on')); for (let k = 0; k < 8; k++) ball(m, { runs: 4, boundary: 4 }); ball(m, { runs: 2 }); assert.equal(c.judge(m), null, 'one short'); ball(m, { byes: 'bye', runs: 1 }); assert.deepEqual([c.judge(m)?.outcome, c.judge(m)?.stars], ['won', 3]); }
   { const { m, c } = begin(of('declaration')); dots(m, 60); assert.equal(c.judge(m)?.outcome, 'lost'); }
@@ -115,7 +115,7 @@ test('goals at their edges', () => {
   { const s = of('bumrah-hour'), { m, c } = begin(s); ball(m, out); dots(m, (s.overs as number) * 6 - 2); assert.equal(c.judge(m), null); ball(m, out); assert.deepEqual([c.judge(m)?.outcome, c.judge(m)?.stars], ['won', 3]); }
   { const { m, c } = begin(of('wrap-up')); ball(m, out); for (let k = 0; k < 14; k++) ball(m, { runs: 4, boundary: 4 }); ball(m, { runs: 3 }); assert.equal(c.judge(m), null); ball(m, { runs: 1 }); assert.equal(c.judge(m)?.outcome, 'lost'); }
   { const { m, c } = begin(of('day-five-push')); dots(m, 96); assert.equal(c.judge(m)?.outcome, 'drawn', 'they held on'); }
-  { const { m, c } = begin(of('defend-85')); for (let k = 0; k < 7; k++) ball(m, out); assert.deepEqual([c.judge(m)?.outcome, c.judge(m)?.stars], ['won', 3]); }
+  { const { m, c } = begin(of('defend-85')); for (let k = 0; k < 6; k++) ball(m, out); assert.deepEqual([c.judge(m)?.outcome, c.judge(m)?.stars], ['won', 3]); }
 });
 
 /** Two computer sides through the real controller. */

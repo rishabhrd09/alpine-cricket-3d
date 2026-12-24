@@ -50,9 +50,10 @@ export function situation(m: Match, brief: Brief | null = null, bowling: Bowling
     const left = brief?.left ?? (Number.isFinite(f.matchOvers) ? Math.max(1, (f.matchOvers - m.oversBowled) * 6) : Infinity), want = brief ? brief.need : need, hold = brief?.hold ?? true;
     if (want !== null && want > 0) {
       rate = (want * 6) / left;
+      // (the last pairs win matches by hitting, not by waiting for the ball with their name on it)
       // with a draw on the table nobody chases more than his wickets in hand allow
       if (hold && rate > lerp(2.2, 7.4, wicketsLeft / 10)) { tempo = 0.05; dear = 1.5; hunt = 0.95; }
-      else { tempo += clamp((rate - at.usual) * at.more, -0.02, 0.6) + clamp((wicketsLeft * 24 - want) / 900, 0, 0.1); hunt = clamp(0.3 + want / (wicketsLeft * 26 + 1) * 0.5 - Math.max(0, rate - 5) * 0.06, 0.24, 1); }
+      else { tempo += clamp((rate - at.usual) * at.more, -0.02, 0.6) + clamp((wicketsLeft * 24 - want) / 900, 0, 0.1) + (wicketsLeft <= 2 && want < 60 ? 0.24 : 0); hunt = clamp(0.3 + want / (wicketsLeft * 26 + 1) * 0.5 - Math.max(0, rate - 5) * 0.06, 0.24, 1); }
       rate = Math.max(rate, par);
     } else if (want === null && hold && brief) { tempo = 0.05; dear = 1.5; hunt = 1; }
     else if (m.current === 2 && lead(m, i.side) > 180) { tempo += 0.18; hunt = 0.35; }         // runs quickly, before the declaration

@@ -80,10 +80,10 @@ export const SCENARIOS: readonly Scenario[] = [
     now: { runs: 38, wickets: 2, overs: 11, in: at(1, [21, 30], [1, 7]) }, overs: 16, goal: { kind: 'score', runs: 110 }, stars: { by: 'lost', two: 2, three: 1 },
   },
   {
-    id: 'cummins-lyon', label: 'Cummins and Lyon', you: 'bat', theme: ['aus', 'ind'], when: 'Day five, last hour', pitch: 'worn', tod: 'golden',
-    line: 'Two wickets left and 30 to win. The captain is in, the off-spinner is with him, and Hazlewood has his pads on.',
+    id: 'cummins-lyon', label: 'Cummins and Lyon', you: 'bat', theme: ['aus', 'ind'], when: 'Day five, last hour', pitch: 'true', tod: 'golden',
+    line: 'Two wickets left, 19 to win, and Bumrah has just been handed the second new ball. The captain is in, Lyon is with him, and Hazlewood has his pads on.',
     past: [{ by: 'them', runs: 296, wickets: 10, overs: 93.4 }, { by: 'us', runs: 311, wickets: 10, overs: 95.1 }, { by: 'them', runs: 238, wickets: 10, overs: 79.5 }],
-    now: { runs: 194, wickets: 8, overs: 61, in: at(7, [37, 64], [2, 6]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 60, three: 36 },
+    now: { runs: 205, wickets: 8, overs: 80, in: at(7, [41, 72], [3, 8]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 36, three: 22 },
   },
   {
     id: 'lyon-last-day', label: 'Lyon on the last day', you: 'bowl', theme: ['aus', 'ind'], when: 'Day five, last session', pitch: 'worn', tod: 'golden',
@@ -99,8 +99,8 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'four-slips', label: 'Four slips and a gully', you: 'bowl', when: 'Day one, evening', pitch: 'green', tod: 'overcast',
-    line: 'They are 61 for five in reply to 188 and the ball is still talking. Fifteen overs to stumps: take the other five.',
-    past: [{ by: 'us', runs: 188, wickets: 10, overs: 58.2 }], now: { runs: 61, wickets: 5, overs: 16, in: at(4, [18, 34], [2, 7]) }, overs: 15, goal: { kind: 'take', wickets: 5 }, stars: { by: 'conceded', two: 60, three: 35 }, field: 'test-four-slips',
+    line: 'They are 61 for six in reply to 188 and the ball is still talking. Fifteen overs to stumps: take the other four.',
+    past: [{ by: 'us', runs: 188, wickets: 10, overs: 58.2 }], now: { runs: 61, wickets: 6, overs: 16, in: at(4, [18, 34], [2, 7]) }, overs: 15, goal: { kind: 'take', wickets: 4 }, stars: { by: 'conceded', two: 50, three: 30 }, field: 'test-four-slips',
   },
   {
     id: 'counter-attack', label: 'Counter-attack', you: 'bat', when: 'Day one, before lunch', pitch: 'green', tod: 'morning',
@@ -109,8 +109,8 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'break-the-stand', label: 'Break the stand', you: 'bowl', when: 'Day two, afternoon', pitch: 'true', tod: 'midday',
-    line: 'Two set batters, an old ball and tired legs. The new ball is four overs away. Take two wickets in 13 overs.',
-    past: [{ by: 'us', runs: 356, wickets: 10, overs: 104.3 }], now: { runs: 243, wickets: 3, overs: 76, in: at(2, [104, 188], [71, 131]) }, overs: 13, goal: { kind: 'take', wickets: 2 }, stars: { by: 'conceded', two: 45, three: 25 },
+    line: 'Two set batters, an old ball and tired legs. The new ball is four overs away. Take two wickets in 16 overs.',
+    past: [{ by: 'us', runs: 356, wickets: 10, overs: 104.3 }], now: { runs: 243, wickets: 3, overs: 76, in: at(2, [104, 188], [71, 131]) }, overs: 16, goal: { kind: 'take', wickets: 2 }, stars: { by: 'conceded', two: 55, three: 30 },
   },
   {
     id: 'reverse-swing', label: 'Reverse swing', you: 'bowl', when: 'Day three, afternoon', pitch: 'dry', tod: 'midday',
@@ -130,13 +130,13 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'declaration', label: 'Declaration runs', you: 'bat', when: 'Day four, evening', pitch: 'true', tod: 'golden',
     line: 'The captain wants an hour at them tonight. Eighty more in ten overs, and never mind the wickets.',
-    past: [{ by: 'us', runs: 341, wickets: 10, overs: 98.2 }, { by: 'them', runs: 298, wickets: 10, overs: 93.1 }], now: { runs: 187, wickets: 3, overs: 48, in: at(2, [66, 101], [28, 44]) }, overs: 10, goal: { kind: 'score', runs: 80 }, stars: { by: 'used', two: 54, three: 45 },
+    past: [{ by: 'us', runs: 341, wickets: 10, overs: 98.2 }, { by: 'them', runs: 298, wickets: 10, overs: 93.1 }], now: { runs: 187, wickets: 3, overs: 48, in: at(2, [66, 101], [28, 44]) }, overs: 10, goal: { kind: 'score', runs: 80 }, stars: { by: 'used', two: 57, three: 51 },
   },
   {
-    id: 'last-session', label: 'Fifth-day chase', you: 'bat', when: 'Day five, last session', pitch: 'worn', tod: 'golden',
-    line: '120 to win, 20 overs to get them, six wickets in hand, and the pitch is going.',
+    id: 'last-session', label: 'Fifth-day chase', you: 'bat', when: 'Day five, last session', pitch: 'dry', tod: 'golden',
+    line: '120 to win, 24 overs to get them, six wickets in hand, and the pitch is starting to go.',
     past: [{ by: 'them', runs: 318, wickets: 10, overs: 99.2 }, { by: 'us', runs: 274, wickets: 10, overs: 85.4 }, { by: 'them', runs: 231, wickets: 9, overs: 70, declared: true }],
-    now: { runs: 156, wickets: 4, overs: 44, in: at(3, [61, 112], [17, 36]) }, overs: 20, goal: { kind: 'chase' }, stars: { by: 'hand', two: 3, three: 5 },
+    now: { runs: 156, wickets: 4, overs: 44, in: at(3, [61, 112], [17, 36]) }, overs: 24, goal: { kind: 'chase' }, stars: { by: 'hand', two: 3, three: 5 },
   },
   {
     id: 'save-the-test', label: 'Save the Test', you: 'bat', when: 'Day five, last session', pitch: 'worn', tod: 'golden',
@@ -152,9 +152,9 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'defend-85', label: 'Defend 85', you: 'bowl', when: 'Day five, morning', pitch: 'worn', tod: 'morning',
-    line: 'Only 85 to defend, but the pitch is crumbling and they are three down already. They need 65 more.',
+    line: 'Only 85 to defend, but the pitch is crumbling and they are four down already. They need 65 more.',
     past: [{ by: 'us', runs: 212, wickets: 10, overs: 69.5 }, { by: 'them', runs: 268, wickets: 10, overs: 86.2 }, { by: 'us', runs: 141, wickets: 10, overs: 49.1 }],
-    now: { runs: 21, wickets: 3, overs: 9, in: at(1, [10, 24], [2, 6]) }, goal: { kind: 'defend' }, stars: { by: 'spare', two: 10, three: 24 },
+    now: { runs: 21, wickets: 4, overs: 9, in: at(1, [10, 24], [2, 6]) }, goal: { kind: 'defend' }, stars: { by: 'spare', two: 10, three: 24 },
   },
   {
     id: 'spin-web', label: 'Spin web', you: 'bowl', when: 'Day four, evening', pitch: 'worn', tod: 'golden',

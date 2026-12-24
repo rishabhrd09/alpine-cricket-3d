@@ -141,7 +141,7 @@ export class Game {
   async start(plan: Plan, from: SavedMatch | null = null): Promise<void> {
     this.plan = plan;
     await this.dip(true);
-    this.menus.close(); this.leaveRoam(); this.menus.landing = plan.settings.scenario ? 'challenge' : null;
+    this.menus.close(); this.leaveRoam(); this.menus.landing = plan.settings.scenario && plan.settings.format === 'test' ? 'challenge' : null;
     const s = plan.settings, humans: [boolean, boolean] = plan.part === 'watch' ? [false, false] : [true, plan.part === 'two'];
     if (plan.part === 'bat' && s.format !== 'nets' && !from) s.first = 0;
     const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, assist: this.profile.settings.assist, difficulty: this.profile.settings.difficulty, seed: s.seed && (this.fixedSeed || from) ? s.seed : Math.floor(Math.random() * 1e9) });
