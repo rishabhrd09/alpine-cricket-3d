@@ -39,7 +39,7 @@ export interface ShotInfo {
 }
 export interface ShotName { id: string; name: string }
 
-const CROSS_INTENT = new Set(['pull', 'hook', 'cut', 'latecut', 'sweep', 'reversesweep', 'slogsweep', 'uppercut', 'slog', 'paddle']);
+const CROSS_INTENT = new Set(['pull', 'hook', 'cut', 'latecut', 'sweep', 'reversesweep', 'slogsweep', 'uppercut', 'slog', 'paddle', 'frontpull', 'jab', 'swat', 'switchhit']);
 const LOW_INTENT = new Set(['sweep', 'reversesweep', 'slogsweep', 'paddle']);
 
 /** Names a stroke from what the ball did off the bat, not only from what was intended. */
@@ -57,6 +57,9 @@ export function classifyShot(info: ShotInfo): ShotName {
   const lofted = elev > 14 && speed > 15;
   const loft = (s: ShotName): ShotName => (lofted ? { id: `lofted-${s.id}`, name: `Lofted ${s.name.charAt(0).toLowerCase()}${s.name.slice(1)}` } : s);
   if (intent === 'scoop' && a > 120) return { id: 'scoop', name: 'Scoop over the keeper' };
+  if (intent === 'reverseramp' && a > 120) return { id: 'reverse-ramp', name: 'Reverse ramp' };
+  if (intent === 'switchhit' && off && a > 40) return { id: 'switch-hit', name: 'Switch hit' };
+  if (intent === 'swat' && a < 40) return { id: 'flat-bat', name: 'Flat-batted down the ground' };
   if (intent === 'uppercut' && off && a > 90) return { id: 'upper-cut', name: 'Upper cut' };
   if (intent === 'steer' && off && a > 95) return { id: 'steer', name: 'Steered to third' };
   if (intent === 'paddle' && !off && a > 120) return { id: 'paddle', name: 'Paddle sweep' };
@@ -75,7 +78,7 @@ export function classifyShot(info: ShotInfo): ShotName {
     if (!off && low && a > 40) return lofted && a < 105 ? { id: 'slog-sweep', name: 'Slog sweep' } : { id: 'sweep', name: 'Sweep' };
     if (off && a > 55 && a < 140) return a > 112 || intent === 'latecut' ? { id: 'late-cut', name: 'Late cut' } : loft({ id: 'cut', name: 'Square cut' });
     if (off && a >= 140) return { id: 'late-cut', name: 'Late cut' };
-    if (!off && a > 40 && a < 150) return z > 1.35 ? { id: 'hook', name: 'Hook' } : loft({ id: 'pull', name: 'Pull' });
+    if (!off && a > 40 && a < 150) return z > 1.35 ? { id: 'hook', name: 'Hook' } : intent === 'jab' ? { id: 'short-arm-jab', name: 'Short-arm jab' } : loft({ id: 'pull', name: intent === 'frontpull' ? 'Front-foot pull' : 'Pull' });
     if (!off && a >= 150) return { id: 'glance', name: 'Fine glance' };
     if (off && a <= 55) return loft({ id: 'slash', name: 'Slash through cover' });
   }

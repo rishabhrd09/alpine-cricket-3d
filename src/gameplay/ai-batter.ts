@@ -132,7 +132,7 @@ export const carryOf = (exit: number): number => Math.max(6, 3.0 * (exit - 8.3))
 
 const AIMS = [-165, -140, -120, -100, -84, -66, -50, -34, -18, -6, 6, 18, 34, 50, 66, 84, 100, 120, 142];
 /** How hard each stroke is to play, 1 for a straight bat to a half-volley. */
-const HARD: Partial<Record<Stroke['kind'], number>> = { defence: 0.5, backdefence: 0.55, drive: 0.9, ondrive: 1.1, coverdrive: 1.05, squaredrive: 1.2, latecut: 1.25, cut: 1.05, pull: 1.15, hook: 1.4, glance: 0.85, flick: 0.95, sweep: 1.2, reversesweep: 1.6, scoop: 1.75, loft: 1.25, slogsweep: 1.45, insideout: 1.4, punch: 0.95, steer: 1.15, uppercut: 1.5, pickup: 1.3, slog: 1.4, paddle: 1.25 };
+const HARD: Partial<Record<Stroke['kind'], number>> = { defence: 0.5, backdefence: 0.55, drive: 0.9, ondrive: 1.1, coverdrive: 1.05, squaredrive: 1.2, latecut: 1.25, cut: 1.05, pull: 1.15, hook: 1.4, glance: 0.85, flick: 0.95, sweep: 1.2, reversesweep: 1.6, scoop: 1.75, loft: 1.25, slogsweep: 1.45, insideout: 1.4, punch: 0.95, steer: 1.15, uppercut: 1.5, pickup: 1.3, slog: 1.4, frontpull: 1.25, jab: 1.1, swat: 1.4, switchhit: 1.7, reverseramp: 1.75, paddle: 1.25 };
 
 type SwungKind = Exclude<Stroke['kind'], 'leave' | 'duck'>;
 
@@ -155,6 +155,10 @@ export function awkward(kind: Stroke['kind'], b: BallRead, power: number, fast =
     case 'flick': case 'pickup': return 0.95 * smooth(0, 0.28, o) + 0.35 * smooth(1.05, 1.4, h);
     case 'glance': return 0.9 * smooth(-0.02, 0.2, o);
     case 'pull': return 0.8 * (1 - (b.spin ? smooth(4.8, 5.8, x) : smooth(7.3, 8.7, x))) + 0.75 * smooth(0.35, 0.75, o) + 0.5 * smooth(1.3, 1.7, h) + 0.42 * fast;
+    case 'frontpull': return 0.8 * (1 - smooth(6.1, 7.2, x)) + 0.4 * smooth(8.2, 9.4, x) + 0.7 * smooth(0.35, 0.75, o) + 0.6 * smooth(1.05, 1.35, h) + 0.36 * fast;
+    case 'jab': return 0.75 * (1 - smooth(6.6, 7.9, x)) + 0.7 * smooth(0.28, 0.6, o) + 0.5 * smooth(1.15, 1.5, h) + 0.24 * fast;
+    case 'swat': return 0.2 + 0.6 * (1 - smooth(5.6, 7, x)) + 0.45 * smooth(0.4, 0.75, o) + 0.6 * smooth(1.35, 1.7, h) + 0.2 * fast;
+    case 'switchhit': return 0.4 + 0.7 * smooth(5, 6.4, x) + 0.4 * smooth(0.5, 0.8, o) + 0.3 * fast;
     case 'hook': return 0.35 + 0.9 * (1 - smooth(1.15, 1.4, h)) + 0.7 * smooth(1.6, 1.95, h) + 0.5 * smooth(0.25, 0.5, o) + 0.5 * fast;
     case 'cut': return 1.1 * (1 - smooth(0.2, 0.46, o)) + 0.7 * (1 - (b.spin ? smooth(4.4, 5.6, x) : smooth(6.4, 8, x))) + 0.4 * smooth(1.3, 1.6, h);
     case 'latecut': case 'steer': return 0.8 * (1 - smooth(0.1, 0.34, o));
@@ -203,11 +207,12 @@ export function decideBat(c: BatContext): BatDecision {
   options.push({ stroke: defend, clean: solid, u: 0.06 + urge.defend + fond(defend.kind) - cost * (1 - solid) * (onStumps ? 0.09 : 0.06) - (safe ? 0.12 : 0) });
 
   const strength = lerp(0.2, 1, player.power), inSpeed = (delivery.kmh / 3.6) * 0.86;
-  for (const aim of AIMS) for (const [mode, soft] of [[0, 0.05], [0, 0.12], [0, 0.19], [1, 1], [2, 1]] as const) {
+  for (const aim of own?.likes?.reverseramp ? [...AIMS, 164] : AIMS) for (const [mode, soft] of [[0, 0.05], [0, 0.12], [0, 0.19], [1, 1], [2, 1]] as const) {
     const power = mode === 0 ? soft : mode === 1 ? lerp(0.27, 0.54, strength) + 0.13 * tempo : lerp(0, 0.7, strength);
-    const s = chooseStroke({ aim, mode: mode === 2 ? 'loft' : 'ground', foot: 'auto', power }, read);
+    const s = chooseStroke({ aim, mode: mode === 2 ? 'loft' : 'ground', foot: 'auto', power }, read, own?.likes);
     if (Math.abs(s.aim - aim) > 14) continue;                                        // it cannot be hit there
-    if (s.kind === 'scoop' && (tempo < (fond('scoop') > 0.15 ? 0.45 : 0.75) || skill < 0.75)) continue;
+    if ((s.kind === 'scoop' || s.kind === 'reverseramp') && (tempo < (fond(s.kind) > 0.15 ? 0.45 : 0.75) || skill < 0.75)) continue;
+    if (s.kind === 'switchhit' && tempo < (spin ? 0.4 : 0.62)) continue;
     if ((s.kind === 'reversesweep' || s.kind === 'sweep' || s.kind === 'paddle') && !spin) continue;
     const spec = STROKES[s.kind as SwungKind], ease = 1 - clamp(fond(s.kind) * 2, 0, 0.6), ill = awkward(s.kind, read, s.power, fast) * (1 - clamp(fond(s.kind) * 1.7, 0, 0.7)) * (aim < -15 ? 1 - 0.85 * (own?.toLeg ?? 0) : 1), bend = against(aim, nat, o, short, spin, mode === 2, tempo) * Math.min(ease, aim < -15 && aim > -130 ? 1 - 0.55 * (own?.toLeg ?? 0) : 1), cross = isCross(s.kind);
     const clean = clamp(cleanStrike(skill, threat, HARD[s.kind] ?? 1, mode, bend) - ill * lerp(0.2, 0.1, tempo), 0.05, 0.97), exit = exitSpeed(lerp(spec.v0, spec.v1, s.power), inSpeed);

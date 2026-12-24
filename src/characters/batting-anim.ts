@@ -15,11 +15,11 @@ import { DEG, clamp, clamp01, lerp, smooth } from '../core/math.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
 import { BALL, BAT, copyPose, makeCapsule, makePose, qRotate } from '../physics/cricket-ball.ts';
 import type { Capsule, Pose } from '../physics/cricket-ball.ts';
-import { basisToQuat, batFromAxis, swingAngle, swingPose, swingPoseAt } from '../physics/cricket-swing.ts';
+import { basisToQuat, batFromAxis, swingAngle, swingPose, swingPoseAt, isReverse } from '../physics/cricket-swing.ts';
 import type { Swing } from '../physics/cricket-swing.ts';
 import type { Hand } from '../physics/cricket-rules.ts';
-import { BODY, DOWN, LOADS, REST, chooseFinish, makeHold, setHold, styleOf } from './batting-style.ts';
-import type { BattingStyle, Finish, FinishKey, Hold, Legs, Load, Local, Shape, Stand, Trigger } from './batting-style.ts';
+import { BODY, DOWN, GRIPS, LOADS, REST, chooseFinish, endsOf, liftOf, makeHold, setHold, shapeOf, styleOf } from './batting-style.ts';
+import type { BattingStyle, Lift, Finish, FinishKey, Hands, Hold, Legs, Load, Local, Shape, Stand, Trigger } from './batting-style.ts';
 import { hash, wander } from './motion-body.ts';
 import { B, aimKnee, FARM, FIST, PALM, UARM, boneDir, fistAt, jointAt, makeBodyPose, makeRig, orientHand, reachArm, setFoot, shortfall, solveRig, solveTrunk } from './skeleton.ts';
 import type { BodyPose, Rig } from './skeleton.ts';
@@ -144,6 +144,7 @@ export class BatterBody {
   /** when he began to come out of the follow-through */ private tEase = 0;
   /** individual habits, 0..1 */ private seed: number;
   /** how he stands and how he likes to play */ style: BattingStyle;
+  /** his own shape for the stroke he is playing, and whether it is played down on one knee */ private shape: Shape = BODY.drive; private low = false;
   /** how this stroke will finish, and how much of the bottom hand's grip had gone when he came out of it */ private end: Finish | null = null; private offFrom = 0;
   /** where the elbows point, front and back, seen from the chest */ private readonly elbows: [Vec3, Vec3] = [[0.3, 0.7, -0.6], [-0.4, -0.7, -0.6]];
 
@@ -220,9 +221,9 @@ export class BatterBody {
   /** He has seen where it will pitch and shapes up for a stroke: most of the way there before the bat starts on its way. */
   prime(sw: Swing, t: number): void {
     if (this.mode !== 'ready' || this.advanced > 0) return;
-    const S = this.plan(sw), f = this.room, B = this.to, [front, rear] = this.feet, low = sw.spec.crouch > 0.6, k = low ? 0.45 : S.back ? 0.7 : 0.5, t1 = t + (S.back ? 0.22 : 0.24), g = this.go;
+    const S = this.plan(sw), f = this.room, B = this.to, [front, rear] = this.feet, low = this.low, k = low ? 0.45 : S.back ? 0.7 : 0.5, t1 = t + (S.back ? 0.22 : 0.24), g = this.go;
     for (const c of ['x', 'y', 'z'] as const) g[c].go(lerp(g[c].to, B[c], c === 'z' && low ? 0.35 : k), t1);
-    g.yaw.go(lerp(g.yaw.to, LOADS[BODY[sw.kind].load].yaw, 0.5), t1); g.twist.go(-0.08, t1); g.lean.go(lerp(g.lean.to, B.lean, k * 0.5), t1);
+    g.yaw.go(lerp(g.yaw.to, LOADS[this.shape.load].yaw, 0.5), t1); g.twist.go(-0.08, t1); g.lean.go(lerp(g.lean.to, B.lean, k * 0.5), t1);
     if (S.back) { rear.to(lerp(rear.x1, f[2], 0.85), lerp(rear.y1, f[3], 0.85), lerp(rear.h1, S.bh, 0.3), 0, t, t + 0.2); front.to(lerp(front.x1, f[0], 0.8), lerp(front.y1, f[1], 0.8), lerp(front.h1, S.fh, 0.4), 0.2, t + 0.05, t + 0.27); }
     else front.to(lerp(front.x1, f[0], low ? 0.5 : 0.7), lerp(front.y1, f[1], 0.7), lerp(-1.2, S.fh, 0.5), 0.05, t, t + 0.21);
   }
@@ -231,12 +232,12 @@ export class BatterBody {
   play(sw: Swing, t: number): void {
     this.enter('stroke', t, 0);
     this.swing = sw; this.stage = 0; this.offFrom = 0;
-    this.end = chooseFinish(sw.kind, sw.power, sw.loft, this.style.flair, hash(sw.tContact * 7.77 + this.seed * 3.1), this.style.ends);
-    const tc = sw.tContact, T = tc - t, S = this.plan(sw), [fx, fy, bx, by] = this.room, { fh, bh, fp, bp, fk, bk } = S, B = this.to, V = this.rate, W = LOADS[BODY[sw.kind].load], [front, rear] = this.feet, g = this.go;
+    this.end = chooseFinish(sw.kind, sw.power, sw.loft, this.style.flair, hash(sw.tContact * 7.77 + this.seed * 3.1), endsOf(this.style, sw.kind));
+    const tc = sw.tContact, T = tc - t, S = this.plan(sw), [fx, fy, bx, by] = this.room, { fh, bh, fp, bp, fk, bk } = S, B = this.to, V = this.rate, W = LOADS[this.shape.load], L = liftOf(this.style, sw.kind), [front, rear] = this.feet, g = this.go;
     // The bat is at its highest a fifth of a second before the ball; called late, he has to hurry it up and down.
     const late = this.late = 1 - smooth(0.2, 0.36, T);
-    this.tTop = lerp(Math.max(t + Math.min(0.12, 0.38 * T), tc - Math.max(0.19, sw.Td * 0.85 + 0.03)), t + 0.46 * T, late);
-    this.backlift(sw, W);
+    this.tTop = lerp(Math.max(t + Math.min(0.12, 0.38 * T), tc - Math.max(0.19, sw.Td * 0.85 + 0.03) - L.early), t + 0.46 * T, late);
+    this.backlift(sw, W, L);
     // and then it does not get all the way there: a shorter lift from where it is, and the whole time used for it
     if (late > 0) { const F = this.from, o = this.top, s = 0.45 * late; for (let i = 0; i < 3; i++) { (o.g as Vec3)[i] = lerp(o.g[i], F.g[i], s); (o.a as Vec3)[i] = lerp(o.a[i], F.a[i], s); (o.f as Vec3)[i] = lerp(o.f[i], F.f[i], s); } }
     // wound up: on his way there, hips already beginning to open, the shoulders still turned away over a leaning trunk
@@ -260,20 +261,29 @@ export class BatterBody {
   /** how fast the trunk goes through the shape of contact, from the plan */ private unwind: Partial<Stand> = {};
 
   /** Where the bat is taken for this stroke: little lifted for a push, all the way for a hit, each batter his own way. */
-  private backlift(sw: Swing, W: Load): void {
-    const q = this.style.stance, high = sw.spec.soft < 0.6 ? 0 : clamp01((-sw.alphaB - 0.9) / 1.3), own = sw.spec.plane === 'vertical' ? 0.3 : 0.12, o = this.top;
+  private backlift(sw: Swing, W: Load, L: Lift): void {
+    const q = this.style.stance, high = sw.spec.soft < 0.6 ? 0 : clamp01((-sw.alphaB - 0.9) / 1.3), o = this.top, up = sw.spec.plane === 'vertical';
+    // a straight bat goes up as he always takes it up; across the line and down on one knee the stroke has more of a say
+    const own = W === LOADS.reverse || W === LOADS.scoop ? 0 : up ? 0.8 : W === LOADS.sweep ? 0.4 : 0.55, el = lerp(Math.min(0.42, L.rise * 0.36), L.rise, high), a = W.yaw + W.twist, c = Math.cos(a), s = Math.sin(a), dx = -Math.cos(L.line) * Math.cos(el), dy = -Math.sin(L.line) * Math.cos(el);
+    _h[0] = dx * c + dy * s; _h[1] = -dx * s + dy * c; _h[2] = Math.sin(el);
     for (let i = 0; i < 3; i++) {
-      (o.g as Vec3)[i] = lerp(W.low.g[i], W.high.g[i], high); (o.ef as Vec3)[i] = lerp(W.low.ef[i], W.high.ef[i], high); (o.eb as Vec3)[i] = lerp(W.low.eb[i], W.high.eb[i], high);
-      (o.a as Vec3)[i] = lerp(lerp(W.low.a[i], W.high.a[i], high), q.axis[i], own); (o.f as Vec3)[i] = lerp(lerp(W.low.f[i], W.high.f[i], high), q.face[i], own * 0.5);
+      (o.g as Vec3)[i] = lerp(W.low.g[i], W.high.g[i], high) + L.hands[i] * (own ? 1 : 0) * (0.35 + 0.65 * high); (o.ef as Vec3)[i] = lerp(W.low.ef[i], W.high.ef[i], high); (o.eb as Vec3)[i] = lerp(W.low.eb[i], W.high.eb[i], high);
+      (o.a as Vec3)[i] = lerp(lerp(W.low.a[i], W.high.a[i], high), _h[i], own); (o.f as Vec3)[i] = lerp(lerp(W.low.f[i], W.high.f[i], high), q.face[i], own * 0.35);
     }
+    // hands that go up take the back elbow with them, away from the ribs
+    (o.eb as Vec3)[2] += 1.6 * Math.max(0, L.hands[2]) * high;
   }
 
   /** Where feet, hips and shoulders belong at contact. */
   private plan(sw: Swing): typeof this.steps {
-    const sp = BODY[sw.kind], m = this.m, k = this.rig.scale, b = this.body, f = this.room, R = this.rate;
+    let sp = shapeOf(this.style, sw.kind);
+    const m = this.m, k = this.rig.scale, b = this.body, f = this.room, R = this.rate;
+    // nobody goes down on one knee to a ball at the height of the other
+    if (sp.feet === 'lunge' && (!sw.frontFoot || sw.C[2] > 0.52 || sw.power < 0.3)) sp = BODY[sw.kind];
+    this.shape = sp; this.low = sp.feet === 'kneel' || sp.feet === 'crouch' || sp.feet === 'lunge';
     // hands at contact, right-handed frame
     const g = sw.r - BAT.sweet, hx = sw.pivot[0] + sw.rv[0] * g, hy = (sw.pivot[1] + sw.rv[1] * g) * m, hz = sw.pivot[2] + sw.rv[2] * g, cx = sw.C[0], cy = sw.C[1] * m;
-    const back = !sw.frontFoot && sp.feet === 'stride', feet = back ? 'back' : sp.feet, adv = this.advanced, [front, rear] = this.feet, rx = rear.x1, ry = rear.y1;
+    const back = !sw.frontFoot && (sp.feet === 'stride' || sp.feet === 'press'), feet = back ? 'back' : sp.feet, adv = this.advanced, [front, rear] = this.feet, rx = rear.x1, ry = rear.y1;
     // hit squarer on the off side the shoulders stay turned away for longer, to leg they are round sooner
     const turn = sw.spec.plane === 'vertical' ? clamp((sw.spec.aim - sw.aim) * DEG * 0.35, -0.3, 0.3) : 0, yaw = sp.yaw + turn * 0.8, twist = sp.twist + turn * 0.2, a = yaw + twist, c = Math.cos(a), s = Math.sin(a);
     let X = hx - sp.f * k * c + sp.l * k * s, Y = hy - sp.f * k * s - sp.l * k * c, w = sp.w;
@@ -285,7 +295,11 @@ export class BatterBody {
       fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45);
       // inside out he steps away to leg first, both feet, to give his arms the room
       if (sw.kind === 'insideout') { fy = clamp(cy + 0.52, -0.1, 0.66); by = Math.max(ry, fy - 0.02); fx = Math.min(fx, bx + 0.8 * k); }
-    } else if (feet === 'press') { fx = clamp(cx - 0.26, 1.15 + adv, 1.9 + adv); fy = clamp(cy + (sw.kind === 'steer' ? 0.2 : 0.07), -0.3, 0.46); bx = clamp(rx, fx - 0.8 * k, fx - 0.42 * k); by = clamp(ry, fy - (sw.kind === 'steer' ? -0.08 : 0.12), fy + 0.2); bp = 0.35; bh = -1.3; fh = -0.8; }
+    } else if (feet === 'lunge') { fx = clamp(cx - 0.02 + (own?.reach ?? 0), 1.5 + adv, 2.2 + adv); fy = clamp(cy + 0.25, -0.72, 0.46); bx = Math.max(rx, fx - 1.0 * k); by = clamp(fy + 0.1, ry, ry + 0.14); bp = 1.12; bh = -0.8; bk = -0.85; fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45); }
+    else if (feet === 'press') { fx = clamp(cx - 0.26, 1.15 + adv, 1.9 + adv); fy = clamp(cy + (sw.kind === 'steer' ? 0.2 : 0.07), -0.3, 0.46); bx = clamp(rx, fx - 0.8 * k, fx - 0.42 * k); by = clamp(ry, fy - (sw.kind === 'steer' ? -0.08 : 0.12), fy + 0.2); bp = 0.35; bh = -1.3; fh = -0.8;
+      // forward, but the chest has to stay behind the ball: the foot goes down under it, not beside the contact
+      if (sw.kind === 'frontpull') { fx = clamp(X + 0.26, 1.2 + adv, 1.8 + adv); fy = clamp(Y + 0.1, -0.4, 0.5); bx = clamp(rx, fx - 0.8 * k, fx - 0.56 * k); by = clamp(ry, fy - 0.24, fy + 0.1); fh = -0.5; bh = -0.95; }
+    }
     else if (feet === 'back') { bx = clamp(cx - 0.46, 0.34, 0.82); by = clamp(cy + 0.24, -0.45, 0.42); fx = bx + 0.33 * k; fy = by + 0.05; bh = -1.45; bp = 0.12; fh = -1.1; fp = 0.35; w = 0.5; }
     else if (feet === 'cut') { bx = clamp(X - 0.18, 0.34, 0.9); by = clamp(Y + 0.1, -0.42, 0.5); fx = bx + 0.42 * k; fy = by + 0.06; bh = -1.85; fh = -1.35; fp = 0.3; }
     else if (feet === 'open') { bx = clamp(X - 0.16, 0.4, 1.0); by = Y - 0.12; fx = bx + 0.44 * k; fy = Y + 0.12; bh = -0.8; fh = -0.35; bp = 0.35; }
@@ -300,9 +314,9 @@ export class BatterBody {
     let px = X - ff * cp + ll * spn, py = Y - ff * spn - ll * cp;
     const ex = px - lx, ey = py - ly, e = Math.hypot(ex, ey), loose = 0.07 * k;
     if (e > loose) { px = lx + (ex * loose) / e; py = ly + (ey * loose) / e; }
-    const dx = X - px, dy = Y - py, r = Math.hypot(dx, dy), lim = (feet === 'kneel' || feet === 'crouch' ? 0.4 : S1.has(feet) ? 0.27 : 0.33) * k;
+    const dx = X - px, dy = Y - py, r = Math.hypot(dx, dy), lim = (feet === 'kneel' || feet === 'crouch' ? 0.4 : feet === 'lunge' ? 0.37 : S1.has(feet) ? 0.27 : 0.33) * k;
     if (r > lim) { const go = (r - lim) * 0.45; px += (dx / r) * go; py += (dy / r) * go; X = px + (dx * lim) / r; Y = py + (dy * lim) / r; }
-    b.X = X; b.Y = Y; b.Z = Z; b.x = px; b.y = py; b.yaw = yaw; b.twist = twist; b.hinge = sp.hinge; b.low = feet === 'kneel' ? 0.5 * k : feet === 'crouch' ? 0.55 * k : 0.68 * k;
+    b.X = X; b.Y = Y; b.Z = Z; b.x = px; b.y = py; b.yaw = yaw; b.twist = twist; b.hinge = sp.hinge; b.low = feet === 'kneel' ? 0.5 * k : feet === 'lunge' ? 0.53 * k : feet === 'crouch' ? 0.55 * k : 0.68 * k;
     f[0] = fx; f[1] = fy; f[2] = bx; f[3] = by; f[4] = fh; f[5] = bh;
     const S = this.steps, p = sw.power;
     S.fp = fp; S.bp = bp; S.fk = S.bk = S.fo = S.bo = 0;
@@ -310,7 +324,7 @@ export class BatterBody {
     R.x = sp.on * (0.35 + 0.65 * p); R.y = 0; R.z = 0; R.yaw = sp.open * (0.3 + 0.7 * p) * 0.4; R.twist = sp.open * (0.3 + 0.7 * p) * 0.6; R.lean = -sp.rise * p; R.side = 0; R.hinge = 0;
     // these pull against each other: legs out of the ball's way, shoulders close enough to it, feet under the body
     this.makeRoom(sw);
-    for (let i = 0; i < 5; i++) { this.meetBall(sw); const stepped = this.stepUnder(feet === 'kneel'); if (this.makeRoom(sw) === 0 && !stepped) break; }
+    for (let i = 0; i < 5; i++) { this.meetBall(sw); const stepped = this.stepUnder(feet === 'kneel' || feet === 'lunge'); if (this.makeRoom(sw) === 0 && !stepped) break; }
     this.fold();
     // a cut is hit off the back foot: both feet go to where his weight is on that one, the front leg long
     if (feet === 'cut') { const d = clamp(b.x - lerp(f[2], f[0], sp.w), -0.16, 0.16); f[0] += d + 0.03; f[2] += d; }
@@ -404,7 +418,7 @@ export class BatterBody {
     this.compose(P, b.x + R.x * d, b.y, b.z, b.yaw + R.yaw * d, b.twist + R.twist * d, b.lean + R.lean * d, b.side, b.hinge);
     setFoot(P.feet[front], f[0], f[1] * m, f[4] * m, 0, fp, true, fk); setFoot(P.feet[1 - front], f[2], f[3] * m, f[5] * m, 0, bp, true, bk); turnKnee(P, front, fo * m); turnKnee(P, 1 - front, bo * m);
     for (let i = 0; i < 2; i++) need = Math.max(need, shortfall(P, i as 0 | 1, this.rig.scale));
-    P.pz -= need; gripBat(P, this.trialBat, this.hand, 1);
+    P.pz -= need; gripBat(P, this.trialBat, this.hand, 1, 0, this.on);
     solveRig(P, this.trial);
   }
 
@@ -419,7 +433,7 @@ export class BatterBody {
       this.tryAt(sw, sw.kind === 'cut' ? Math.min(0, MEET[n % 6]) : MEET[n % 6]);
       const [x, y, z] = pulled(R, P.yaw, _p);
       // the shoulders lean out further than the hips move
-      b.x += x * 0.75; b.X += x; b.y += y * m * 0.6; b.Y += y * m; b.Z = clamp(b.Z + z, sw.spec.crouch > 0.6 ? 0.78 : 1.08 * k, 1.47 * k);
+      b.x += x * 0.75; b.X += x; b.y += y * m * 0.6; b.Y += y * m; b.Z = clamp(b.Z + z, this.low ? 0.78 : 1.08 * k, 1.47 * k);
       this.elbowRoom(R, m, k);
     }
   }
@@ -433,7 +447,7 @@ export class BatterBody {
       const h = Math.hypot(dx, dy), need = Math.sqrt(Math.max(0, clear * clear - dz * dz)) - h;
       if (h > 0.02) { x += (dx / h) * need; y += (dy / h) * need; } else y += need * m;
     };
-    for (let h = 0; h < 2; h++) { wristAt(bat, h === 0, m, k, _p); jointAt(R, (h === 0) === (m > 0) ? B.UARM_L : B.UARM_R, _q); off(_q[0] - _p[0], _q[1] - _p[1], _q[2] - _p[2], 0.2 * k); }
+    for (let h = 0; h < 2; h++) { wristAt(bat, h === 0, m, k, _p, this.on); jointAt(R, (h === 0) === (m > 0) ? B.UARM_L : B.UARM_R, _q); off(_q[0] - _p[0], _q[1] - _p[1], _q[2] - _p[2], 0.2 * k); }
     jointAt(R, B.HIPS, _a); jointAt(R, B.SPINE2, _b, 0, 0.14, 0); qRotate(bat.q, 0, 1, 0, _q);
     const lx = _b[0] - _a[0], ly = _b[1] - _a[1], lz = _b[2] - _a[2], l = lx * lx + ly * ly + lz * lz || 1;
     // the hands need a fist and a forearm more room before the chest than the blade
@@ -470,14 +484,14 @@ export class BatterBody {
   leave(t: number, line: number, height: number): void {
     this.enter('leave', t, 0.2);
     const y = line * this.m, away = height > 1.25, [front, back] = this.feet, k = this.rig.scale, how = this.style.leave ?? 'inside';
-    setHold(this.held, away ? REST.sway : how === 'under' ? REST.under : how === 'shoulder' ? REST.shoulder : REST.inside);
-    this.flourish = how === 'flourish' && !away;
+    setHold(this.held, away ? REST.sway : how === 'under' ? REST.under : how === 'shoulder' ? REST.shoulder : how === 'high' ? REST.high : how === 'withdraw' ? REST.feint : REST.inside);
+    this.then = away ? null : how === 'flourish' ? REST.flourish : how === 'withdraw' ? REST.inside : null; this.soon = how === 'withdraw' ? 0.13 : 0.28;
     // to a short ball the hands drop and the head sways back out of its way
     if (away) this.send({ x: this.go.x.x - 0.06, y: 0.42, z: 0.9 * k, yaw: -1.2, twist: 0.12, lean: 0.12, side: -0.34, hinge: 0.5 }, t + 0.24);
     // the front foot goes to it as if to play, the weight over it, and there he stays and watches
     else { const A = this.advanced, fx = Math.max(1.6, front.x1 + 0.06) + A * 0, fy = clamp(y + 0.32, -0.2, 0.34); front.to(fx, fy, -1.05, 0, t, t + 0.28); this.send({ x: lerp(back.x1, fx, 0.55), y: lerp(back.y1, fy, 0.5) + 0.04, z: 0.86 * k, yaw: -1.2, twist: -0.02, lean: 0.52, side: 0.06, hinge: 0.7 }, t + 0.34); back.to(back.x1, back.y1, -1.5, 0.12, t + 0.1, t + 0.32, 0, 0); }
   }
-  /** a showy leave: the bat goes round over the ball and points after it */ private flourish = false;
+  /** a leave in two parts: round over the ball to point after it, or shaped to play and taken away; and when the second begins, s */ private then: Hold | null = null; private soon = 0.28;
 
   /** Gets under a bouncer. */
   duck(t: number): void {
@@ -598,7 +612,7 @@ export class BatterBody {
         const up = smooth(0, 1, (t - this.tMode) / Math.max(0.03, this.tTop - this.tMode));
         this.in.mix(_u, _w, up, _u);
         // changed over to the other side, the bat passes in front of his chest and not through his chin
-        if (sw.kind === 'reversesweep') { const far = 0.52 * (1 - 0.8 * this.late) * up * (1 - up), a = this.T[3]; _u.p[0] += Math.cos(a) * far; _u.p[1] += Math.sin(a) * far * this.m; }
+        if (isReverse(sw.kind)) { const far = 0.52 * (1 - 0.8 * this.late) * up * (1 - up), a = this.T[3]; _u.p[0] += Math.cos(a) * far; _u.p[1] += Math.sin(a) * far * this.m; }
         this.down.mix(_u, out, smooth(this.tTop - 0.02 - 0.05 * this.late, sw.tContact - 0.05 + 0.02 * this.late, t), out);
       }
       const toe = out.p[2] + qRotate(out.q, 0, 1, 0, _q)[2] * BAT.toe;
@@ -622,7 +636,7 @@ export class BatterBody {
       return this.within(out, 1, t);
     }
     if (this.mode === 'guard' || this.mode === 'ready') this.waiting(t, out, this.mode === 'guard' ? 0.6 : 1); else this.carried(this.held.g, this.held.a, this.held.f, out);
-    if (this.mode === 'leave' && this.flourish) { const F = REST.flourish; this.carried(F.g, F.a, F.f, _w); this.down.mix(out, _w, smooth(this.tMode + 0.28, this.tMode + 0.66, t), out); }
+    if (this.mode === 'leave' && this.then) { const F = this.then; this.carried(F.g, F.a, F.f, _w); this.down.mix(out, _w, smooth(this.tMode + this.soon, this.tMode + this.soon + (F === REST.flourish ? 0.38 : 0.26), t), out); }
     if (t < this.blendTo) { this.carried(this.from.g, this.from.a, this.from.f, _u); this.in.mix(_u, out, smooth(this.tMode, this.blendTo, t), out); }
     const toe = out.p[2] + qRotate(out.q, 0, 1, 0, _q)[2] * BAT.toe;
     if (toe < 0.03) out.p[2] += 0.03 - toe;
@@ -636,7 +650,7 @@ export class BatterBody {
     if (share <= 0) return b;
     const S = this.shove, since = t - this.shoveT, keep = since >= 0 && since < 0.1 ? Math.exp(-9 * since) : 0;
     const T = this.T, m = this.m, k = this.rig.scale, most = ((UARM + FARM) * 0.968 + 0.035) * k, both = this.off < 0.02;
-    for (let h = 0; h < 2; h++) wristAt(b, h === 0, m, k, WRISTS[h]);
+    for (let h = 0; h < 2; h++) wristAt(b, h === 0, m, k, WRISTS[h], this.on);
     let x = S[0] * keep, y = S[1] * keep, z = S[2] * keep;
     qRotate(b.q, 0, 1, 0, _q);
     for (let n = 0; n < 14; n++) {
@@ -763,11 +777,11 @@ export class BatterBody {
     // away from the ball it is the other way round: the bat goes where the top hand can take it
     if (this.mode !== 'raw' && from > 0.045) {
       const h = fistAt(this.rig, m > 0 ? 0 : 1, _p), a = qRotate(this.bat.q, 0, 1, 0, _q), near = smooth(0.045, 0.1, from);
-      for (let i = 0; i < 3; i++) this.bat.p[i] += (h[i] - this.bat.p[i] - a[i] * TOP_HAND) * near;
+      for (let i = 0; i < 3; i++) this.bat.p[i] += (h[i] - this.bat.p[i] - a[i] * this.on.top) * near;
     }
     this.solve(dt);
     // the bat stays where it is in the hand when he lets go with the other one
-    this.rig.tilt = 0; this.rig.held = m > 0 ? BOTTOM_HAND : TOP_HAND; this.rig.heldT = t;
+    this.rig.tilt = 0; this.rig.held = m > 0 ? this.on.bottom : this.on.top; this.rig.heldT = t;
   }
 
   private lunged = false; /** the finish has been reached and he begins to come out of it */ private eased = false;
@@ -789,7 +803,7 @@ export class BatterBody {
     } else if (this.stage === 2 && !this.eased && t > tc + last + 0.04) {
       // nobody freezes there: the trunk goes on coming up while he watches the ball go, and the back foot is drawn after him
       this.eased = true; const g = this.go, r = this.feet[1], f = this.feet[0], t1 = t + 0.55, k = this.rig.scale;
-      if (sw.spec.crouch < 0.6) {
+      if (!this.low) {
         g.lean.go(g.lean.to * 0.6, t1); g.yaw.go(g.yaw.to + 0.08, t1); g.z.go(g.z.to + 0.04 * k, t1);
         const far = f.x1 - r.x1;
         // the weight goes on over the front foot, and the back one is dragged up after it on its toe
@@ -801,15 +815,16 @@ export class BatterBody {
     }
   }
 
+  /** where his hands are on the handle */ private get on(): Hands { return this.style.hands ?? TEXTBOOK; }
   /** Hands on the bat: both, or the top one alone while the other goes to where a free arm goes. */
   private hands(P: BodyPose, t: number, dt: number): void {
     const sw = this.swing, T = this.T, m = this.m, stroke = this.mode === 'stroke' && sw !== null, turn = T[3], E = this.elbows, c = Math.cos(turn), s = Math.sin(turn);
     // the elbows go to where this part of the movement wants them, in their own time
-    const H: { ef: Local; eb: Local } = stroke ? (this.stage === 3 ? REST.easy : t < this.tTop ? this.top : t < sw.tContact - 0.06 ? DOWN : t < sw.tContact + 0.05 || !this.end ? BODY[sw.kind].elbows : this.end) : this.mode === 'hold' ? REST.easy : this.mode === 'raw' ? REST.play : this.held;
+    const H: { ef: Local; eb: Local } = stroke ? (this.stage === 3 ? REST.easy : t < this.tTop ? this.top : t < sw.tContact - 0.06 ? DOWN : t < sw.tContact + 0.05 || !this.end ? this.shape.elbows : this.end) : this.mode === 'hold' ? REST.easy : this.mode === 'raw' ? REST.play : this.held;
     const q = this.settled && dt > 0 && dt < 0.12 ? 1 - Math.exp(-(stroke && this.stage < 3 ? 20 : 11) * dt) : 1;
     for (let i = 0; i < 3; i++) { E[0][i] += (H.ef[i] - E[0][i]) * q; E[1][i] += (H.eb[i] - E[1][i]) * q; }
     for (let i = 0; i < 2; i++) { const e = E[i], o = i ? _pb : _pf; o[0] = e[0] * c - e[1] * s; o[1] = (e[0] * s + e[1] * c) * m; o[2] = e[2]; }
-    grip(P, this.bat, m, _pf, _pb);
+    grip(P, this.bat, m, _pf, _pb, this.on);
     const off = this.off;
     if (off < 0.001) return;
     const A = P.arms[m > 0 ? 1 : 0], k = this.rig.scale, easy = this.mode === 'hold' || (stroke && this.stage === 3) ? 1 : 0;
@@ -830,7 +845,7 @@ export class BatterBody {
 
   /** The body once the ball has gone: round, up and over the front foot, and what the legs do about it: a dragged toe, a pivot, a leg swung round, both heels off the ground. */
   private after(sw: Swing, end: Finish | null, t: number, t1: number): void {
-    const b = this.to, [f, r] = this.feet, p = sw.power, sp = BODY[sw.kind], k = this.rig.scale, full = sw.frontFoot && sw.spec.crouch < 0.5, low = sw.spec.crouch > 0.6, legs: Legs = end?.legs ?? 'stay', q = 0.35 + 0.65 * p;
+    const b = this.to, [f, r] = this.feet, p = sw.power, sp = this.shape, k = this.rig.scale, low = this.low, full = sw.frontFoot && sw.spec.crouch < 0.5 && !low, legs: Legs = end?.legs ?? 'stay', q = 0.35 + 0.65 * p;
     const S = { ...b };
     if (end) {
       S.yaw = b.yaw + end.turn * 0.5; S.twist = b.twist + end.turn * 0.5; S.lean = low ? lerp(b.lean, end.lean + 0.25, 0.5 * q) : lerp(b.lean, end.lean, q); S.side = lerp(b.side, end.side, q); S.z = b.z + (low ? 0.02 : end.rise * q);
@@ -839,10 +854,21 @@ export class BatterBody {
     if (own && end) { const w = p * (sw.spec.soft < 0.7 ? 0 : 1); S.yaw += (own.turn ?? 0) * 0.5 * w; S.twist += (own.turn ?? 0) * 0.5 * w; S.side -= (own.fall ?? 0) * w; S.lean -= (own.fall ?? 0) * 0.5 * w; }
     let fx = f.x1, fy = f.y1, rx = r.x1, ry = r.y1, over = full ? lerp(sp.w, end?.over ?? sp.w + 0.05, q) : sp.w;
     // across the line he stays tall over the back leg, which turns on its ball under him
-    if (sp.feet === 'open' && legs !== 'swivel' && legs !== 'toes') { S.z += 0.03 * k; r.to(rx + 0.03, ry, r.h1 + 0.55, 0.16, t + 0.01, t + 0.34, 0, 0.1); f.to(fx, fy, f.h1 + 0.15, 0.3, t + 0.03, t + 0.36, 0, 0.1); over = 0.46; }
+    if (sp.feet === 'open' && legs !== 'swivel' && legs !== 'toes' && legs !== 'flamingo' && legs !== 'open') { S.z += 0.03 * k; r.to(rx + 0.03, ry, r.h1 + 0.55, 0.16, t + 0.01, t + 0.34, 0, 0.1); f.to(fx, fy, f.h1 + 0.15, 0.3, t + 0.03, t + 0.36, 0, 0.1); over = 0.46; }
     else if (legs === 'swivel') {
       // round on the ball of the back foot, the front leg off the ground and down again behind him
       over = 0.42; r.to(rx, ry, r.h1 + 0.75, 0.16, t, t + 0.36, 0, 0.1); fx = rx + 0.3; fy = ry + 0.42; S.z += 0.025 * k; f.to(fx, fy, f.h1 + 0.75, 0.1, t + 0.02, t + 0.44, 0, 2);
+    } else if (legs === 'flamingo') {
+      // up on one leg: the front knee comes across and hangs there while he watches it go
+      over = 0.2; r.to(rx, ry, r.h1 + 0.62, 0.22, t, t + 0.34, 0, 0.1); fx = rx + 0.34; fy = ry + 0.3; S.z += 0.03 * k; f.to(fx, fy, f.h1 + 0.6, 0.35, t + 0.02, t + 0.62, 0.35, 3.4);
+    } else if (legs === 'open') {
+      // front leg braced, hips all the way round over it, the back foot turned up on its toe
+      over = 0.4; r.to(rx + 0.05, ry - 0.02, r.h1 + 0.85, 0.85, t + 0.01, t + 0.32, 0, 0.1); f.to(fx, fy + 0.03, f.h1 + 0.5, 0.05, t + 0.02, t + 0.3, 0, 0.1); S.z += 0.02 * k;
+    } else if (legs === 'fall') {
+      over = 0.5; r.to(rx + 0.04, ry + 0.06, r.h1 + 0.4, 0.5, t + 0.02, t + 0.3, 0, 0.3); f.to(fx + 0.04, fy + 0.2, f.h1 + 0.45, 0, t + 0.12, t + 0.42);
+    } else if (legs === 'knee' && full && sw.C[2] < 0.7) {
+      // over the bent front knee, the back one down to the turf and the toe turned under
+      const drop = clamp(b.z - 0.62 * k, 0, 0.16) * q; S.z = b.z - drop; S.lean = lerp(b.lean, end?.lean ?? 0.3, 0.6 * q); r.to(rx - 0.03, ry + 0.02, r.h1 + 0.1, 1.05, t + 0.01, t + 0.3, -0.7, 0); over = 0.6;
     } else if (legs === 'toes') { r.to(rx, ry, r.h1 + 0.25, 0.7, t, t + 0.2, 0, 0.1); f.to(fx + 0.02, fy, f.h1 + 0.2, 0.45, t, t + 0.22, 0, 0.2); }
     else if (legs === 'through' && full) { rx = fx + 0.2; ry = fy + 0.26; r.to(rx, ry, -0.7, 0, t + 0.1, t + 0.52); over = 0.35; }
     else if (legs === 'cross' && full) { rx += 0.06; ry += 0.02; S.z += 0.05 * k; r.to(rx, ry, r.h1 + 0.5, 0.55, t + 0.02, t + 0.36, 0, 0.3); }
@@ -956,7 +982,7 @@ function legGap(r: Rig, left: boolean, p: Vec3, q: Vec3, n: Vec3): number {
   return best;
 }
 /** Where each fist sits along the handle, and how the palm lies diagonally across it. */
-const TOP_HAND = -0.078, BOTTOM_HAND = 0.03, ONE_HAND = -0.03, SLANT = 0.85;
+const TEXTBOOK: Hands = GRIPS.textbook, ONE_HAND = -0.03, SLANT = 0.85;
 /** How fast a head turns at most, rad/s. */
 const NECK = 11;
 /** Footwork in which he stands beside his feet's line, seat behind the heels, chest over the toes. */
@@ -982,34 +1008,37 @@ function pulled(r: Rig, yaw: number, out: Vec3): Vec3 {
   out[0] = (D[0] * s - D[2] * c) * k; out[1] = (-D[0] * c - D[2] * s) * k; out[2] = D[1] * k;
   return out;
 }
-const WRISTS: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]], _f: Vec3 = [0, 0, 0], _m: Vec3 = [0, 0, 0];
+const _s1: Vec3 = [0, 0, 0], _f1: Vec3 = [0, 0, 0], WRISTS: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]], _f: Vec3 = [0, 0, 0], _m: Vec3 = [0, 0, 0];
 /** Where the wrist of a hand on the handle is: the arm has to reach that far, and the hand does the rest. */
-function wristAt(bat: Pose, top: boolean, m: number, k: number, out: Vec3): Vec3 {
-  const c = Math.cos(SLANT), s = Math.sin(SLANT), g = top ? -0.85 : 0.85, at = top ? TOP_HAND : BOTTOM_HAND;
+function wristAt(bat: Pose, top: boolean, m: number, k: number, out: Vec3, on: Hands): Vec3 {
+  const c = Math.cos(SLANT), s = Math.sin(SLANT), g = top ? -0.85 : 0.85, at = top ? on.top : on.bottom, r = (top ? on.topTurn : on.bottomTurn) * m, cr = Math.cos(r), sr = Math.sin(r);
   _f[0] = -c * m; _f[1] = s; _f[2] = 0; _m[0] = -0.4 * m; _m[1] = 0; _m[2] = g;
-  const d = _m[0] * _f[0], x = _m[0] - _f[0] * d, y = -_f[1] * d, l = (k * FIST) / Math.hypot(x, y, g);
-  qRotate(bat.q, -_f[0] * PALM * k - x * l, at - _f[1] * PALM * k - y * l, -g * l, out);
+  const d = _m[0] * _f[0], x = _m[0] - _f[0] * d, y = -_f[1] * d, l = (k * FIST) / Math.hypot(x, y, g), X = -_f[0] * PALM * k - x * l, Z = -g * l;
+  // (the whole hand turned about the handle)
+  qRotate(bat.q, X * cr + Z * sr, at - _f[1] * PALM * k - y * l, Z * cr - X * sr, out);
   out[0] += bat.p[0]; out[1] += bat.p[1]; out[2] += bat.p[2];
   return out;
 }
 /** Puts both hands on the handle: thumbs towards the toe, palms facing each other, the front elbow high into a drive. */
-export function gripBat(P: BodyPose, bat: Pose, hand: Hand, drive = 0, turn = 0): void {
+export function gripBat(P: BodyPose, bat: Pose, hand: Hand, drive = 0, turn = 0, on: Hands = TEXTBOOK): void {
   const m = hand === 'left' ? -1 : 1, tc = Math.cos(turn), ts = Math.sin(turn), ex = 0.55 + 0.35 * drive;
   // the top elbow leads towards the bowler, the bottom one stays in by the ribs, and both come round with a trunk that has turned by `turn`
   _pf[0] = ex * tc + 0.1 * ts; _pf[1] = (ex * ts - 0.1 * tc) * m; _pf[2] = -0.5 + 0.55 * drive;
   _pb[0] = -0.35 * tc - 0.35 * ts; _pb[1] = (-0.35 * ts + 0.35 * tc) * m; _pb[2] = -0.85;
-  grip(P, bat, m, _pf, _pb);
+  grip(P, bat, m, _pf, _pb, on);
 }
 /** The same with the directions the two elbows point in, pitch frame. */
-function grip(P: BodyPose, bat: Pose, m: number, front: Vec3, back: Vec3): void {
+function grip(P: BodyPose, bat: Pose, m: number, front: Vec3, back: Vec3, on: Hands): void {
   const top = m > 0 ? 0 : 1, c = Math.cos(SLANT), s = Math.sin(SLANT);
   qRotate(bat.q, 0, 1, 0, _ax); qRotate(bat.q, 0, 0, 1, _fc); qRotate(bat.q, m, 0, 0, _sd);
   for (let h = 0; h < 2; h++) {
-    const isTop = h === top, A = P.arms[h], at = isTop ? TOP_HAND : BOTTOM_HAND, sg = isTop ? -1 : 1, e = isTop ? front : back;
+    const isTop = h === top, A = P.arms[h], at = isTop ? on.top : on.bottom, sg = isTop ? -1 : 1, e = isTop ? front : back, r = (isTop ? on.topTurn : on.bottomTurn) * m, cr = Math.cos(r), sr = Math.sin(r);
+    // side and face as this hand sees them, turned about the handle
+    for (let i = 0; i < 3; i++) { _s1[i] = _sd[i] * m * cr - _fc[i] * sr; _f1[i] = _fc[i] * cr + _sd[i] * m * sr; _s1[i] *= m; }
     reachArm(A, bat.p[0] + _ax[0] * at, bat.p[1] + _ax[1] * at, bat.p[2] + _ax[2] * at, e[0], e[1], e[2], 0.92); A.fixed = true;
     orientHand(A,
-      -c * _sd[0] + s * _ax[0], -c * _sd[1] + s * _ax[1], -c * _sd[2] + s * _ax[2],
-      sg * _fc[0] * 0.85 - _sd[0] * 0.4, sg * _fc[1] * 0.85 - _sd[1] * 0.4, sg * _fc[2] * 0.85 - _sd[2] * 0.4);
+      -c * _s1[0] + s * _ax[0], -c * _s1[1] + s * _ax[1], -c * _s1[2] + s * _ax[2],
+      sg * _f1[0] * 0.85 - _s1[0] * 0.4, sg * _f1[1] * 0.85 - _s1[1] * 0.4, sg * _f1[2] * 0.85 - _s1[2] * 0.4);
   }
 }
 

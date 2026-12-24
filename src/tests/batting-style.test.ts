@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BatterBody } from '../characters/batting-anim.ts';
-import { FINISH, STANCES, chooseFinish, styleOf } from '../characters/batting-style.ts';
+import { FINISH, GRIPS, STANCES, chooseFinish, endsOf, formOf, liftOf, styleOf } from '../characters/batting-style.ts';
 import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
 import { B, fistAt, jointAt } from '../characters/skeleton.ts';
 import { decideBat } from '../gameplay/ai-batter.ts';
@@ -12,7 +12,7 @@ import type { Vec3 } from '../core/math.ts';
 import { qRotate } from '../physics/cricket-ball.ts';
 import { deliver } from './helpers.ts';
 
-const DT = 1 / 60, TOP_HAND = -0.078, BOTTOM_HAND = 0.03;
+const DT = 1 / 60;
 
 test('every stroke has a way to end for every kind of batter, and a habit shows', () => {
   for (const kind of Object.keys(STROKES) as (keyof typeof STROKES)[]) for (const f of STANCES.map((_, i) => styleOf(i / 7, i / 6, 1 - i / 6).flair)) for (let d = 0; d < 1; d += 0.09) {
@@ -21,7 +21,7 @@ test('every stroke has a way to end for every kind of batter, and a habit shows'
   }
   // his cover drive: wrists over the ball, the bat round in front of his left shoulder
   const share = (ends?: Partial<Record<keyof typeof FINISH, number>>): number => { let n = 0; for (let i = 0; i < 200; i++) if (chooseFinish('coverdrive', 0.9, 0, SIGNATURE_BATTING.kohli.flair, (i + 0.5) / 200, ends)?.id === 'wrap') n++; return n / 200; };
-  assert.ok(share(SIGNATURE_BATTING.kohli.ends) > share() + 0.1);
+  assert.ok(share(endsOf(SIGNATURE_BATTING.kohli, 'coverdrive')) > share() + 0.1);
 });
 
 test('each named batter takes guard, moves and leaves the ball in his own way, hands on the bat, without a jump', () => {
@@ -41,8 +41,8 @@ test('each named batter takes guard, moves and leaves the ball in his own way, h
       }
       // the top hand never lets go; the other one only to see to his pads while he waits
       qRotate(body.bat.q, 0, 1, 0, q);
-      for (const [side, at] of [[hand === 'right' ? 0 : 1, TOP_HAND], [hand === 'right' ? 1 : 0, BOTTOM_HAND]] as const) {
-        if (at === BOTTOM_HAND && body.loose(t) > 0) { assert.ok(n < 262 && s.touch, `${id}: a hand off the bat`); continue; }
+      for (const [side, at, top] of [[hand === 'right' ? 0 : 1, s.hands!.top, true], [hand === 'right' ? 1 : 0, s.hands!.bottom, false]] as const) {
+        if (!top && body.loose(t) > 0) { assert.ok(n < 262 && s.touch, `${id}: a hand off the bat`); continue; }
         fistAt(body.rig, side as 0 | 1, w);
         assert.ok(Math.hypot(...[0, 1, 2].map((i) => w[i] - body.bat.p[i] - q[i] * at)) < 0.07, `${id} ${hand}: a hand ${at} off the handle at frame ${n}`);
       }
@@ -66,4 +66,18 @@ test('named batters look for their own strokes: Kohli through cover, Smith to le
   }
   const more = (id: string, what: string, by: number): void => assert.ok((n[id][what] ?? 0) > by * (n.nobody[what] ?? 0), `${id} ${what}: ${n[id][what]} against ${n.nobody[what]}`);
   more('kohli', 'coverdrive', 1.4); more('kohli', 'flick', 1.1); more('smith', 'leg', 1.4); more('rahul', 'leave', 1.1); more('head', 'cut', 1.8);
+});
+
+test('no two of the great batters hold it, lift it and swing it alike', () => {
+  const S = SIGNATURE_BATTING, ids = ['tendulkar', 'sehwag', 'dravid', 'ponting', 'sangakkara', 'yuvraj', 'maxwell', 'pollard', 'kohli', 'rohit', 'rahul', 'root', 'smith', 'williamson'], seen = new Set<string>();
+  for (const id of ids) { const h = S[id].hands!, l = liftOf(S[id], 'drive'), f = formOf(S[id], 'drive'); seen.add([h.top, h.bottom, l.rise, l.line, f.arms, f.roll].map((x) => x.toFixed(2)).join()); }
+  assert.equal(seen.size, ids.length);
+  // the handle runs from -0.13 to 0.17: everybody's hands are on it, and Tendulkar's are the lowest
+  for (const [id, s] of Object.entries(S)) assert.ok(s.hands!.top - 0.045 > -0.14 && s.hands!.bottom + 0.045 < 0.175 && s.hands!.bottom - s.hands!.top > 0.075, `${id}: hands ${s.hands!.top} and ${s.hands!.bottom}`);
+  assert.ok(S.tendulkar.hands!.bottom >= Math.max(...ids.map((id) => S[id].hands!.bottom)) - 1e-9 && GRIPS.end.bottom < GRIPS.textbook.bottom);
+  const rise = (id: string): number => liftOf(S[id], 'drive').rise;
+  assert.ok(rise('yuvraj') > rise('rohit') && rise('rohit') > rise('tendulkar') && rise('tendulkar') > rise('williamson'));
+  // Sangakkara goes down on the back knee for his cover drive; Rohit pulls on one leg, Ponting rolls it down
+  const most = (id: string, kind: keyof typeof STROKES): string => { const n: Record<string, number> = {}; for (let i = 0; i < 200; i++) { const e = chooseFinish(kind, 0.85, kind === 'loft' || kind === 'slog' ? 0.8 : 0, S[id].flair, (i + 0.5) / 200, endsOf(S[id], kind)); if (e) n[e.id] = (n[e.id] ?? 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; };
+  for (const [id, kind, want] of [['sangakkara', 'coverdrive', 'crane'], ['rohit', 'pull', 'lazy'], ['ponting', 'pull', 'rolled'], ['tendulkar', 'drive', 'present'], ['tendulkar', 'uppercut', 'ramp'], ['kohli', 'coverdrive', 'wrap'], ['yuvraj', 'loft', 'flourish'], ['pollard', 'slog', 'baseball'], ['maxwell', 'slog', 'fallaway'], ['sehwag', 'squaredrive', 'carve'], ['rahul', 'coverdrive', 'poised'], ['root', 'latecut', 'chop']] as const) assert.equal(most(id, kind), want, `${id} ${kind}`);
 });

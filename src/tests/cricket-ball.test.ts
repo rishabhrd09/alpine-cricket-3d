@@ -230,10 +230,13 @@ test('every stroke, well timed, sends the ball where it was aimed and names itse
     pull: [[10, -0.05], 36, 'pull'], hook: [[11.6, 0.05], 39, 'hook'], glance: [[6, 0.2], 37, 'glance'], flick: [[4.8, 0.12], 37, 'flick'], sweep: [[3.6, 0], 23, 'sweep'],
     reversesweep: [[3.6, -0.1], 23, 'reverse-sweep'], scoop: [[3.2, 0], 36, 'scoop'], loft: [[3.8, -0.1], 35, 'lofted-straight-drive'], slogsweep: [[3.6, 0], 23, 'slog-sweep'], insideout: [[3.8, 0], 23, 'inside-out'],
     punch: [[8, -0.25], 37, 'back-foot-punch'], steer: [[7, -0.4], 37, 'steer'], uppercut: [[10.6, -0.4], 38, 'upper-cut'], pickup: [[4.6, 0.1], 36, 'pick-up'], slog: [[4.4, -0.2], 35, 'slog'], paddle: [[3.8, 0], 23, 'paddle'],
+    frontpull: [[7.2, -0.05], 37, 'pull'], jab: [[8.8, -0.12], 37, 'short-arm-jab'], swat: [[8.8, -0.15], 36, 'flat-bat'], switchhit: [[3.8, 0], 24, 'switch-hit'], reverseramp: [[4.6, -0.12], 36, 'reverse-ramp'],
   };
-  for (const hand of ['right', 'left'] as const) for (const kind of Object.keys(STROKES) as (keyof typeof STROKES)[]) {
+  // the textbook way, and the ways of men who do it nothing like that: long arms, a late meeting, wrists that hardly cock
+  const ways = [undefined, { arms: 1.18, lag: 0.66, roll: 0.4, loop: 0.04, late: -0.07, tempo: 0.9, flat: 0.5 }, { arms: 0.84, lag: 0.92, roll: 0.8, loop: 0.46, late: 0.17, tempo: 1.1, flat: 0.5 }];
+  for (const form of ways) for (const hand of ['right', 'left'] as const) for (const kind of Object.keys(STROKES) as (keyof typeof STROKES)[]) {
     const spec = STROKES[kind], [[tx, ty], v, name] = balls[kind];
-    const r = play([tx, hand === 'left' ? -ty : ty], v, { kind: kind as StrokeKind, aim: spec.aim, power: 0.8, loft: spec.e0 > 10 ? 0.7 : 0 }, 0, { hand });
+    const r = play([tx, hand === 'left' ? -ty : ty], v, { kind: kind as StrokeKind, aim: spec.aim, power: 0.8, loft: spec.e0 > 10 ? 0.7 : 0 }, 0, { hand, form });
     assert.ok(r.hit && r.face === 1, `${hand} ${kind}: hit ${r.hit} face ${r.face}`);
     if (spec.soft > 0.6) {
       const off = Math.abs(((r.ang - spec.aim + 540) % 360) - 180);

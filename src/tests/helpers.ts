@@ -2,7 +2,7 @@ import { BALL, STEP, collideBat, collideStumps, copyPose, createBall, launchBall
 import type { BallState } from '../physics/cricket-ball.ts';
 import { BallTrack } from '../physics/cricket-bowling.ts';
 import { planSwing, swingPose } from '../physics/cricket-swing.ts';
-import type { Stroke, Swing } from '../physics/cricket-swing.ts';
+import type { Form, Stroke, Swing } from '../physics/cricket-swing.ts';
 import { classifyShot, fieldAngle } from '../physics/cricket-rules.ts';
 import type { Vec3 } from '../core/math.ts';
 
@@ -21,10 +21,10 @@ export function deliver(target: [number, number], speed: number, rel: Vec3 = [18
 export interface Played { hit: boolean; stump: number; name: string | null; ang: number; elev: number; kmh: number; face: number; along: number; sw: Swing | null }
 
 /** Bowls a ball, plays a stroke `dt` seconds off perfect timing, and reports what came of it. */
-export function play(target: [number, number], speed: number, stroke: Stroke, dt = 0, o: { assist?: number; lateral?: number; hand?: 'right' | 'left' } = {}): Played {
+export function play(target: [number, number], speed: number, stroke: Stroke, dt = 0, o: { assist?: number; lateral?: number; hand?: 'right' | 'left'; form?: Form } = {}): Played {
   const hand = o.hand ?? 'right', { s, path } = deliver(target, speed, [18.6, hand === 'left' ? 0.25 : -0.25, 2.1]);
-  const probe = planSwing(stroke, hand, 0.4, path, { assist: 1 });
-  const sw = probe && planSwing(stroke, hand, probe.tArr + dt, path, { assist: o.assist ?? 0.6, lateralError: o.lateral ?? 0 });
+  const probe = planSwing(stroke, hand, 0.4, path, { assist: 1, form: o.form });
+  const sw = probe && planSwing(stroke, hand, probe.tArr + dt, path, { assist: o.assist ?? 0.6, lateralError: o.lateral ?? 0, form: o.form });
   const a = makePose(), b = makePose();
   if (sw) swingPose(sw, 0, a);
   let hit = false, stump = -1;

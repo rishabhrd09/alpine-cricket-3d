@@ -27,7 +27,7 @@ import type { BallOutcome, BallResult, DismissalKind, FormatId, Hand, Match, Sho
 import { ballInHand, bowlingPose, breaksOff, planAction, seamInHand } from '../characters/bowling-anim.ts';
 import type { BowlingAction } from '../characters/bowling-anim.ts';
 import { BatterBody, batFromHand } from '../characters/batting-anim.ts';
-import { styleOf } from '../characters/batting-style.ts';
+import { formOf, styleOf } from '../characters/batting-style.ts';
 import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
 import type { BattingStyle } from '../characters/batting-style.ts';
 import type { Signal } from '../characters/fielding-anim.ts';
@@ -440,10 +440,12 @@ export class MatchController implements PlayHost {
 
   /** Shuffles across the crease before the ball. */
   guard(dx: number, dy: number): void { if (this.humanBats && (this.phase === 'setup' || this.phase === 'runup')) this.body.moveGuard(dx, dy); }
+  /** The strokes the man on strike is known for: the player who bats as him has them too. */
+  private likes(): Partial<Record<Stroke['kind'], number>> | undefined { const id = this.striker.player?.signature; return id ? SIGNATURE_BATTING[id]?.likes : undefined; }
   /** The stroke a player would get if he pressed now: for the HUD. */
   preview(mode: ShotIntent['mode'], power = 0.92): Stroke | null {
     if (this.phase !== 'flight') return null;
-    return chooseStroke({ aim: this.aim, mode, foot: this.foot, power }, readBall(this.path, this.hand, this.delivery?.spin ?? false));
+    return chooseStroke({ aim: this.aim, mode, foot: this.foot, power }, readBall(this.path, this.hand, this.delivery?.spin ?? false), this.likes());
   }
   /** Swings: contact comes LEAD seconds of ball time after the press. */
   swing(mode: ShotIntent['mode'], power = 0.92): boolean {
@@ -457,7 +459,7 @@ export class MatchController implements PlayHost {
     this.swung = true;
     if (stroke.kind === 'leave') { this.leaveIt(); return true; }
     const h = HELP[this.settings.assist], adv = this.advanced, dev = this.lateMovement(1.4 + adv);
-    const sw = planSwing(stroke, this.hand, this.now + lead, this.path, { assist: h.assist, advance: adv, lateralError: -dev[0] * h.movement, heightError: -dev[1] * h.movement, edgeBias: this.rng() < 0.62 ? 0.8 : -0.8 });
+    const sw = planSwing(stroke, this.hand, this.now + lead, this.path, { assist: h.assist, form: formOf(this.body.style, stroke.kind), advance: adv, lateralError: -dev[0] * h.movement, heightError: -dev[1] * h.movement, edgeBias: this.rng() < 0.62 ? 0.8 : -0.8 });
     if (!sw) return false;
     this.commit(sw, this.now);
     return true;
@@ -557,7 +559,7 @@ export class MatchController implements PlayHost {
   private shapeUp(): void {
     this.shapeAt = Infinity;
     if (this.swung || this.body.mode !== 'ready') return;
-    const s = this.preview('ground', 0.7), sw = s && s.kind !== 'leave' ? planSwing(s, this.hand, this.now + 0.42, this.path, { assist: 1, advance: this.advanced }) : null;
+    const s = this.preview('ground', 0.7), sw = s && s.kind !== 'leave' ? planSwing(s, this.hand, this.now + 0.42, this.path, { assist: 1, advance: this.advanced, form: formOf(this.body.style, s.kind) }) : null;
     if (sw) this.body.prime(sw, this.now);
   }
 
@@ -572,7 +574,7 @@ export class MatchController implements PlayHost {
     if (c.kind === 'duck') { this.later = { at: seen, run: () => this.body.duck(this.now) }; return; }
     const advance = c.advance > 0 ? this.within(c.advance) : 0;
     if (advance > 0) { this.advanced = advance; this.body.advance(this.now, advance); }
-    const o = { assist: c.assist, advance, lateralError: this.edgy(c.lateral), heightError: c.height, edgeBias: c.edge }, s = c.stroke as Stroke, probe = planSwing(s, this.hand, this.now + 0.4, this.path, { ...o, assist: 1 });
+    const s = c.stroke as Stroke, o = { assist: c.assist, advance, lateralError: this.edgy(c.lateral), heightError: c.height, edgeBias: c.edge, form: formOf(this.body.style, s.kind) }, probe = planSwing(s, this.hand, this.now + 0.4, this.path, { ...o, assist: 1 });
     if (!probe) return;
     const sw = planSwing(s, this.hand, probe.tArr + c.timing, this.path, o);
     if (sw) { this.swung = true; this.pending = { swing: sw, at: Math.max(this.now, sw.tContact - 0.46) }; }

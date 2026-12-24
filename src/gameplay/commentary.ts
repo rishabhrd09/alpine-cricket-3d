@@ -23,7 +23,8 @@ const HOW: Record<StrokeKind, readonly string[]> = {
   pull: ['swivels into the pull', 'pulls', 'gets inside it and pulls'], hook: ['takes on the short one and hooks', 'hooks'], flick: ['flicks it off the pads', 'turns the wrists on it', 'clips it off the legs'], glance: ['glances it fine', 'helps it on its way'],
   sweep: ['gets down and sweeps', 'sweeps'], paddle: ['paddles it round the corner', 'laps it fine'], reversesweep: ['switches the hands and reverse-sweeps', 'reverse-sweeps'], scoop: ['ramps it over the keeper', 'gets under it and scoops'],
   loft: ['goes over the top', 'lifts it'], insideout: ['makes room and lifts it inside-out', 'goes inside-out over cover'], slogsweep: ['slog-sweeps', 'gets down on one knee and swings'], pickup: ['picks it up off the pads', 'whips it up off the toes'],
-  slog: ['clears the front leg and swings', 'winds up and heaves'], leave: ['lets it go'], duck: ['ducks'],
+  slog: ['clears the front leg and swings', 'winds up and heaves'], frontpull: ['pulls it off the front foot', 'picks it up early and pulls, still coming forward'], jab: ['jabs it away, short in the arms', 'short-arms it through the leg side'],
+  swat: ['flat-bats it like a forehand', 'stands tall and clubs it straight'], switchhit: ['changes hands and hits it the other way round', 'switches, and swings'], reverseramp: ['turns the bat over and ramps it', 'reverse-ramps, cool as you like'], leave: ['lets it go'], duck: ['ducks'],
 };
 const RUNS = ['no run', 'a single', 'two', 'three', 'four', 'five', 'six'] as const;
 /** "to mid-wicket", "behind square". */
