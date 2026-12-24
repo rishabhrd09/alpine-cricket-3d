@@ -66,6 +66,7 @@ export interface BowlerProfile {
   /** stock speed, km/h */ pace: number;
   /** all 0..1 */ accuracy: number; movement: number; stamina: number;
   /** height of the hand at release, metres */ releaseZ: number;
+  /** his own way of running in and bowling, by name: see bowling-style.ts. Without one he bowls like the book */ signature?: string;
   /** what he can bowl, in the order of the number keys */ repertoire: readonly DeliveryKind[];
 }
 
@@ -88,8 +89,15 @@ export function bowlerLabel(b: BowlerProfile): string {
 // ---------------------------------------------------------------------------------------------------------------------
 // Run-up and release geometry
 
+/** How a bowler comes in, as far as the clock and the release point have to know. */
+export interface Approach {
+  /** metres of run, and speed at the crease, m/s */ length: number; speed: number;
+  /** mean speed over the run as a share of that */ ease: number;
+  /** seconds from take-off to the back foot, from there to the front foot, and on to the release */ leap: number; delivery: number; plant: number;
+  /** hand at release against the book: higher, further in front, wider on the crease (metres) */ rise?: number; reach?: number; wide?: number;
+}
 export interface RunUp {
-  /** seconds from the start of the run */ tGather: number; tBackFoot: number; tFrontFoot: number; tRelease: number; tEnd: number;
+  /** seconds from the start of the run */ tGather: number; /** last push into the bound */ tLeap: number; tBackFoot: number; tFrontFoot: number; tRelease: number; tEnd: number;
   /** metres of run, speed at the crease */ length: number; speed: number;
   /** hand at release, pitch frame */ release: Vec3;
   /** line of the run-up */ y: number;
@@ -101,15 +109,18 @@ export function releaseY(arm: Arm, side: Side, wide = 0): number {
   return (side === 'over' ? over * (0.38 + 0.42 * wide) : -over * (0.86 + 0.3 * wide));
 }
 
-export function planRunUp(b: BowlerProfile, side: Side, wide = 0): RunUp {
-  const pace = b.style === 'pace', q = pace ? smooth(115, 150, b.pace) : 0;
-  const length = pace ? lerp(14, 22, q) : b.style === 'wrist' ? 7.2 : 6.2, speed = pace ? lerp(5.2, 7, q) : 2.7;
-  // the run accelerates from a jog: average speed is about two thirds of the speed at the crease
-  const tGather = length / (speed * (pace ? 0.7 : 0.66)), stride = pace ? 0.34 : 0.4, delivery = pace ? 0.2 : 0.3;
-  const tBackFoot = tGather + stride, tFrontFoot = tBackFoot + delivery, tRelease = tFrontFoot + (pace ? 0.1 : 0.13);
-  const y = releaseY(b.arm, side, wide);
-  const x = PITCH.length - PITCH.popping - (pace ? 0.32 : 0.1);
-  return { tGather, tBackFoot, tFrontFoot, tRelease, tEnd: tRelease + (pace ? 1.5 : 1.0), length, speed, release: [x, y, b.releaseZ], y: y - (b.arm === 'right' ? 1 : -1) * (pace ? 0.42 : 0.36) };
+/** The book's way of coming in. */
+function plainApproach(b: BowlerProfile): Approach {
+  if (b.style === 'pace') { const q = smooth(115, 150, b.pace); return { length: lerp(14, 22, q), speed: lerp(5.2, 7, q), ease: 0.7, leap: 0.27, delivery: 0.2, plant: 0.1 }; }
+  return { length: b.style === 'wrist' ? 7.2 : 6.2, speed: 2.7, ease: 0.66, leap: 0.26, delivery: 0.3, plant: 0.13 };
+}
+
+export function planRunUp(b: BowlerProfile, side: Side, wide = 0, by: Approach = plainApproach(b)): RunUp {
+  const pace = b.style === 'pace', { length, speed, ease, leap, delivery, plant } = by;
+  // the beat of the gather is the last foot going down, a moment before it pushes off
+  const tGather = length / (speed * ease), tLeap = tGather + 0.06, tBackFoot = tLeap + leap, tFrontFoot = tBackFoot + delivery, tRelease = tFrontFoot + plant;
+  const mid = releaseY(b.arm, side, wide), y = mid + Math.sign(mid) * (by.wide ?? 0), x = PITCH.length - PITCH.popping - (pace ? 0.32 : 0.1) - (by.reach ?? 0);
+  return { tGather, tLeap, tBackFoot, tFrontFoot, tRelease, tEnd: tRelease + (pace ? 2.3 : 1.7), length, speed, release: [x, y, b.releaseZ + (by.rise ?? 0)], y: y - (b.arm === 'right' ? 1 : -1) * (pace ? 0.42 : 0.36) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

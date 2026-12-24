@@ -476,7 +476,7 @@ export class Game {
       m.step(dt);
       for (const x of m.take()) this.happen(x);
       if (m.live) { const b = m.ball; turnBall(this.live.spin, b.wx, b.wy, b.wz, m.now - before); }
-      m.pose(); capture(m, this.live);
+      m.pose(); capture(m, this.live); m.seam(this.live.spin);
       if (!m.review && (m.live || m.phase === 'dead' || m.phase === 'runup')) this.tape.push(this.live);
       if (this.demo && m.phase === 'result') this.background();
     }

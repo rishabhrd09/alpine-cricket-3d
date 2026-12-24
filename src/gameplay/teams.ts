@@ -22,13 +22,13 @@ export interface Colours { shirt: string; trim: string; trousers: string; cap: s
 export interface Team { id: string; name: string; short: string; colours: Colours; players: Player[] }
 
 type Row = [name: string, number: number, bat: number, power: number, attack: number, field: number, bowl: string | null, look: string];
-/** bowl: "pace 142 r .8" | "finger 88 l .7" | "wrist 83 r .75"; look: "skin build beard hair colour" with flags */
+/** bowl: "pace 142 r .8 glider" | "finger 88 l .7 flat" | "wrist 83 r .75 rocker", the last word his way of bowling (bowling-style.ts); look: "skin build beard hair colour" with flags */
 function parse(team: string, rows: readonly Row[]): Player[] {
   return rows.map(([raw, number, bat, power, attack, field, bowl, look], id) => {
     const left = raw.includes('*'), keeper = raw.includes('+'), name = raw.replace(/[*+]/g, ''), parts = name.split(' '), seed = hashString(team + name) % 100000, r = (k: number): number => (((seed * (k * 2 + 3)) % 997) / 997);
     let profile: BowlerProfile | null = null, tall = 1.78 + r(1) * 0.12;
     if (bowl) {
-      const [style, speed, arm, acc] = bowl.split(' '), o = { arm: arm === 'l' ? 'left' as const : 'right' as const, pace: Number(speed), accuracy: Number(acc), movement: 0.6 + r(2) * 0.35, stamina: 0.55 + r(3) * 0.4 };
+      const [style, speed, arm, acc, signature] = bowl.split(' '), o = { signature, arm: arm === 'l' ? 'left' as const : 'right' as const, pace: Number(speed), accuracy: Number(acc), movement: 0.6 + r(2) * 0.35, stamina: 0.55 + r(3) * 0.4 };
       if (style === 'pace') tall += 0.05;
       profile = style === 'pace' ? paceBowler({ ...o, releaseZ: 1.03 + tall * 0.62 }) : spinBowler(style as 'finger' | 'wrist', { ...o, releaseZ: 0.92 + tall * 0.62 });
     }
@@ -47,15 +47,15 @@ export const TEAMS: readonly Team[] = [
     players: parse('kea', [
       ['Tom Harker', 7, 0.84, 0.62, 0.42, 0.72, null, '0 .45 .2 short #6b4a30'],
       ['Isaac Te Rangi*', 11, 0.86, 0.7, 0.55, 0.78, null, '3 .6 .35 short #1c1512'],
-      ['Will Ashcombe', 22, 0.92, 0.66, 0.46, 0.84, 'finger 84 r .6', '0 .4 .6 short #8a5a34'],
+      ['Will Ashcombe', 22, 0.92, 0.66, 0.46, 0.84, 'finger 84 r .6 looper', '0 .4 .6 short #8a5a34'],
       ['Dev Menon', 18, 0.9, 0.74, 0.58, 0.8, null, '4 .42 .5 short #14100e'],
-      ['Josh Pemberton', 4, 0.82, 0.88, 0.76, 0.75, 'pace 129 r .68', '1 .75 .3 short #5a4230'],
+      ['Josh Pemberton', 4, 0.82, 0.88, 0.76, 0.75, 'pace 129 r .68 trundler', '1 .75 .3 short #5a4230'],
       ['Ruan Fourie+*', 12, 0.8, 0.8, 0.68, 0.9, null, '1 .5 .1 short #a5793f'],
-      ['Kahu Parata', 33, 0.72, 0.86, 0.74, 0.86, 'finger 89 r .82', '3 .7 .45 short #17110f'],
-      ['Mitch Lowden', 27, 0.55, 0.6, 0.6, 0.7, 'pace 141 l .82', '0 .55 .15 short #7a5a3a'],
-      ['Saif Rahmani', 8, 0.34, 0.4, 0.5, 0.68, 'wrist 84 r .84', '4 .35 .7 short #120e0d'],
-      ['Ben Corrigan', 38, 0.3, 0.55, 0.5, 0.62, 'pace 147 r .84', '0 .62 .55 short #9a5a30'],
-      ['Finn Marsden', 55, 0.18, 0.35, 0.35, 0.6, 'pace 137 r .88', '1 .48 .25 short #4a3626'],
+      ['Kahu Parata', 33, 0.72, 0.86, 0.74, 0.86, 'finger 89 r .82 highpivot', '3 .7 .45 short #17110f'],
+      ['Mitch Lowden', 27, 0.55, 0.6, 0.6, 0.7, 'pace 141 l .82 whippy', '0 .55 .15 short #7a5a3a'],
+      ['Saif Rahmani', 8, 0.34, 0.4, 0.5, 0.68, 'wrist 84 r .84 bounder', '4 .35 .7 short #120e0d'],
+      ['Ben Corrigan', 38, 0.3, 0.55, 0.5, 0.62, 'pace 147 r .84 leaper', '0 .62 .55 short #9a5a30'],
+      ['Finn Marsden', 55, 0.18, 0.35, 0.35, 0.6, 'pace 137 r .88 classic', '1 .48 .25 short #4a3626'],
     ]),
   },
   {
@@ -64,15 +64,15 @@ export const TEAMS: readonly Team[] = [
     players: parse('falcons', [
       ['Harry Selwyn*', 3, 0.85, 0.6, 0.4, 0.74, null, '1 .42 .1 short #5b3f2a'],
       ['Arjun Kale', 45, 0.87, 0.68, 0.52, 0.8, null, '4 .45 .4 short #15100e'],
-      ['Nate Wairau', 9, 0.9, 0.76, 0.6, 0.82, 'pace 126 r .62', '3 .66 .3 short #1a1311'],
+      ['Nate Wairau', 9, 0.9, 0.76, 0.6, 0.82, 'pace 126 r .62 hopper', '3 .66 .3 short #1a1311'],
       ['Owen Tregear', 21, 0.88, 0.64, 0.44, 0.78, null, '0 .5 .65 short #7d5233'],
-      ['Sipho Dlamini', 10, 0.83, 0.9, 0.78, 0.85, 'finger 87 r .7', '5 .68 .2 short #0f0c0b'],
+      ['Sipho Dlamini', 10, 0.83, 0.9, 0.78, 0.85, 'finger 87 r .7 darter', '5 .68 .2 short #0f0c0b'],
       ['Luke Ferrier+', 16, 0.79, 0.72, 0.62, 0.9, null, '1 .44 .25 short #86643e'],
-      ['Jack Ironside', 28, 0.7, 0.92, 0.82, 0.76, 'pace 134 r .74', '0 .8 .8 short #a0622f'],
-      ['Tane Horomona*', 42, 0.6, 0.62, 0.55, 0.8, 'finger 86 l .86', '3 .55 .35 short #181210'],
-      ['Craig Maddern', 6, 0.36, 0.5, 0.5, 0.64, 'pace 144 r .85', '0 .6 .45 short #6e4a2e'],
-      ['Yusuf Qadir', 77, 0.28, 0.42, 0.45, 0.66, 'wrist 82 l .8', '4 .4 .75 short #110d0c'],
-      ['Ollie Brandt', 19, 0.2, 0.4, 0.4, 0.6, 'pace 139 l .83', '1 .58 .1 short #b08a4c'],
+      ['Jack Ironside', 28, 0.7, 0.92, 0.82, 0.76, 'pace 134 r .74 bustler', '0 .8 .8 short #a0622f'],
+      ['Tane Horomona*', 42, 0.6, 0.62, 0.55, 0.8, 'finger 86 l .86 flowing', '3 .55 .35 short #181210'],
+      ['Craig Maddern', 6, 0.36, 0.5, 0.5, 0.64, 'pace 144 r .85 charger', '0 .6 .45 short #6e4a2e'],
+      ['Yusuf Qadir', 77, 0.28, 0.42, 0.45, 0.66, 'wrist 82 l .8 rocker', '4 .4 .75 short #110d0c'],
+      ['Ollie Brandt', 19, 0.2, 0.4, 0.4, 0.6, 'pace 139 l .83 skidder', '1 .58 .1 short #b08a4c'],
     ]),
   },
   {
@@ -81,15 +81,15 @@ export const TEAMS: readonly Team[] = [
     players: parse('glaciers', [
       ['Sam Whitlock', 14, 0.83, 0.7, 0.56, 0.75, null, '0 .5 .3 short #6a4c33'],
       ['Reza Karimi*', 5, 0.86, 0.66, 0.5, 0.78, null, '3 .45 .5 short #15100e'],
-      ['Angus Petrie', 1, 0.91, 0.62, 0.42, 0.82, 'finger 82 r .55', '0 .52 .7 short #9c5c32'],
-      ['Manu Tauila', 30, 0.84, 0.94, 0.8, 0.8, 'pace 130 r .66', '4 .85 .3 short #120d0c'],
+      ['Angus Petrie', 1, 0.91, 0.62, 0.42, 0.82, 'finger 82 r .55 tidy', '0 .52 .7 short #9c5c32'],
+      ['Manu Tauila', 30, 0.84, 0.94, 0.8, 0.8, 'pace 130 r .66 scurrier', '4 .85 .3 short #120d0c'],
       ['Callum Dyer', 25, 0.86, 0.72, 0.54, 0.84, null, '1 .4 .15 short #4e3827'],
       ['Eli Rosewarne+', 13, 0.78, 0.76, 0.64, 0.91, null, '1 .42 .1 short #75542f'],
-      ['Vikram Sethi', 23, 0.68, 0.7, 0.62, 0.82, 'finger 88 r .85', '4 .48 .55 short #130f0d'],
-      ['Hamish Orr', 36, 0.52, 0.68, 0.6, 0.72, 'pace 140 r .8', '0 .66 .6 short #a7703a'],
-      ['Leo Stanhope', 17, 0.32, 0.45, 0.45, 0.65, 'pace 145 l .82', '1 .6 .2 short #58402b'],
-      ['Bilal Aziz', 99, 0.26, 0.4, 0.4, 0.66, 'wrist 85 r .83', '4 .38 .65 short #100c0b'],
-      ['Max Thornley', 20, 0.16, 0.36, 0.35, 0.58, 'pace 138 r .87', '0 .56 .35 short #7a5735'],
+      ['Vikram Sethi', 23, 0.68, 0.7, 0.62, 0.82, 'finger 88 r .85 winder', '4 .48 .55 short #130f0d'],
+      ['Hamish Orr', 36, 0.52, 0.68, 0.6, 0.72, 'pace 140 r .8 tower', '0 .66 .6 short #a7703a'],
+      ['Leo Stanhope', 17, 0.32, 0.45, 0.45, 0.65, 'pace 145 l .82 glider', '1 .6 .2 short #58402b'],
+      ['Bilal Aziz', 99, 0.26, 0.4, 0.4, 0.66, 'wrist 85 r .83 legcutter', '4 .38 .65 short #100c0b'],
+      ['Max Thornley', 20, 0.16, 0.36, 0.35, 0.58, 'pace 138 r .87 metronome', '0 .56 .35 short #7a5735'],
     ]),
   },
   {
@@ -99,14 +99,14 @@ export const TEAMS: readonly Team[] = [
       ['Ethan Kirkbride', 15, 0.84, 0.64, 0.46, 0.76, null, '0 .46 .25 short #5f442f'],
       ['Rangi Mahuta', 2, 0.85, 0.78, 0.62, 0.8, null, '3 .7 .4 short #17110f'],
       ['Karthik Rao*', 24, 0.91, 0.7, 0.52, 0.8, null, '5 .4 .45 short #0f0c0b'],
-      ['Dylan Voss', 32, 0.87, 0.74, 0.56, 0.83, 'pace 128 r .64', '1 .58 .5 short #8d6436'],
+      ['Dylan Voss', 32, 0.87, 0.74, 0.56, 0.83, 'pace 128 r .64 skipper', '1 .58 .5 short #8d6436'],
       ['Patrick Quill', 40, 0.82, 0.84, 0.72, 0.77, null, '0 .74 .75 short #a35f2e'],
       ['Joel Hastings+*', 29, 0.79, 0.74, 0.64, 0.9, null, '1 .45 .15 short #6b4d32'],
-      ['Aroha-James Pene', 44, 0.71, 0.88, 0.78, 0.84, 'finger 90 r .8', '3 .65 .2 short #1b1412'],
-      ['Stefan Kruger', 34, 0.5, 0.7, 0.62, 0.7, 'pace 143 r .81', '1 .72 .35 short #9b7340'],
-      ['Imran Siddiq', 49, 0.35, 0.42, 0.45, 0.66, 'wrist 83 r .86', '4 .4 .7 short #110d0c'],
-      ['Toby Ellwood', 31, 0.24, 0.44, 0.45, 0.62, 'pace 146 r .83', '0 .6 .2 short #734f30'],
-      ['Gus Merrick', 26, 0.17, 0.34, 0.35, 0.6, 'pace 136 l .88', '0 .5 .55 short #87572f'],
+      ['Aroha-James Pene', 44, 0.71, 0.88, 0.78, 0.84, 'finger 90 r .8 flat', '3 .65 .2 short #1b1412'],
+      ['Stefan Kruger', 34, 0.5, 0.7, 0.62, 0.7, 'pace 143 r .81 mast', '1 .72 .35 short #9b7340'],
+      ['Imran Siddiq', 49, 0.35, 0.42, 0.45, 0.66, 'wrist 83 r .86 roller', '4 .4 .7 short #110d0c'],
+      ['Toby Ellwood', 31, 0.24, 0.44, 0.45, 0.62, 'pace 146 r .83 slinger', '0 .6 .2 short #734f30'],
+      ['Gus Merrick', 26, 0.17, 0.34, 0.35, 0.6, 'pace 136 l .88 swinger', '0 .5 .55 short #87572f'],
     ]),
   },
 ];
