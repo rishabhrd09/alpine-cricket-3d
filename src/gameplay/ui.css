@@ -280,6 +280,13 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 .fingers .bowl { top: calc(4.6rem + env(safe-area-inset-top)); transform: none; } .fingers .bowl kbd { display: none; }
 .fingers .banner { bottom: 18rem; } .fingers.telling :is(.timing, .meter), .fingers .telling :is(.timing, .meter) { bottom: 17.6rem; }
 .fingers .roam .hints { display: none; }
+/* held upright, the bowling controls lie across the sky and leave the field in view */
+@media (max-width: 640px) and (orientation: portrait) {
+  .fingers .bowl, .fingers .bowl.on { width: auto; right: var(--edge); padding: .5rem; gap: .5rem; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  .fingers .bowl .deliveries { grid-column: 1 / -1; display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; } .fingers .bowl .deliveries::-webkit-scrollbar { display: none; }
+  .fingers .bowl .deliveries li { flex: none; scroll-snap-align: center; } .fingers .bowl .deliveries button { min-height: 44px; padding: 0 .85rem; border: 1px solid var(--line); white-space: nowrap; }
+  .fingers .bowl .dials { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); gap: .9rem; padding: .1rem .2rem .2rem; border-top: 0; } .fingers .bowl .side { min-height: 40px; }
+}
 @media (max-height: 500px) { .fingers .touch .pads { bottom: .9rem; } .fingers .touch .pads button:not(.main) { height: 44px; } .fingers :is(.timing, .meter) { bottom: 6.1rem; } .fingers .banner { bottom: 7.4rem; } .fingers .radar { bottom: .9rem; } .fingers .bowl { top: 4.4rem; } .fingers .bug .bowling { display: none; } .fingers .bug { transform: translateX(-62%); } }
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before { animation: none !important; transition-duration: .01s !important; } }
 

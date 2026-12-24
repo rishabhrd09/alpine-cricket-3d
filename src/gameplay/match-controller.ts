@@ -543,8 +543,9 @@ export class MatchController implements PlayHost {
 
   /** A red ball never quite stops moving: the push that is only mistimed in a short game finds the edge in whites, the outside one more often than not, and most of all while the ball is new. */
   private edgy(lateral: number): number {
-    if (this.match.format.id !== 'test' || this.delivery?.spin) return lateral;
-    const inside = lateral * offSign(this.hand) > 0, k = lerp(1.6, 2.6, clamp01(conventionalStrength(this.cond) * this.conditions.swing));
+    if (this.match.format.id !== 'test') return lateral;
+    // (against spin it is the pitch that does it: nothing much on the first morning, everything out of the dust of the last day)
+    const inside = lateral * offSign(this.hand) > 0, k = this.delivery?.spin ? lerp(1.1, 2.7, smooth(1.05, 1.75, this.env.gripScale ?? 1)) : lerp(2, 3.1, clamp01(conventionalStrength(this.cond) * this.conditions.swing));
     return inside && this.rng() < 0.4 ? -lateral * k * 1.2 : lateral * k;
   }
   /** Before he presses, the batter already moves towards the ball: forward or back, on the side he is aiming at. */

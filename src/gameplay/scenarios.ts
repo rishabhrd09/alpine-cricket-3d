@@ -71,19 +71,19 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'kohli-arrives', label: 'Kohli walks in', you: 'bowl', theme: ['aus', 'ind'], when: 'Day one, morning', pitch: 'green', tod: 'overcast',
-    line: 'India are 38 for two under cloud and Kohli has just taken guard. Starc, Hazlewood and Cummins have 12 overs to take two more.',
-    now: { runs: 38, wickets: 2, overs: 12, in: at(1, [19, 38], [0, 2]) }, overs: 12, goal: { kind: 'take', wickets: 2 }, stars: { by: 'conceded', two: 40, three: 22 },
+    line: 'India are 38 for two under cloud and Kohli has just taken guard. Starc, Hazlewood and Cummins have 18 overs to take two more.',
+    now: { runs: 38, wickets: 2, overs: 12, in: at(1, [19, 38], [0, 2]) }, overs: 18, goal: { kind: 'take', wickets: 2 }, stars: { by: 'conceded', two: 40, three: 22 },
   },
   {
     id: 'head-counter', label: 'Head hits back', you: 'bat', theme: ['aus', 'ind'], when: 'Day one, before lunch', pitch: 'green', tod: 'morning',
-    line: 'Bumrah has taken both of the wickets and Australia are 38 for two. Head and Smith: 110 more in the 16 overs to lunch.',
-    now: { runs: 38, wickets: 2, overs: 11, in: at(1, [21, 30], [1, 7]) }, overs: 16, goal: { kind: 'score', runs: 110 }, stars: { by: 'lost', two: 2, three: 1 },
+    line: 'Bumrah has taken both of the wickets and Australia are 38 for two. Head and Smith: 95 more in the 16 overs to lunch.',
+    now: { runs: 38, wickets: 2, overs: 11, in: at(1, [21, 30], [1, 7]) }, overs: 16, goal: { kind: 'score', runs: 95 }, stars: { by: 'lost', two: 2, three: 1 },
   },
   {
     id: 'cummins-lyon', label: 'Cummins and Lyon', you: 'bat', theme: ['aus', 'ind'], when: 'Day five, last hour', pitch: 'true', tod: 'golden',
-    line: 'Two wickets left, 19 to win, and Bumrah has just been handed the second new ball. The captain is in, Lyon is with him, and Hazlewood has his pads on.',
+    line: 'Two wickets left, 12 to win, and Bumrah has just been handed the second new ball. The captain is in, Lyon is with him, and Hazlewood has his pads on.',
     past: [{ by: 'them', runs: 296, wickets: 10, overs: 93.4 }, { by: 'us', runs: 311, wickets: 10, overs: 95.1 }, { by: 'them', runs: 238, wickets: 10, overs: 79.5 }],
-    now: { runs: 205, wickets: 8, overs: 80, in: at(7, [41, 72], [3, 8]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 36, three: 22 },
+    now: { runs: 212, wickets: 8, overs: 80, in: at(7, [48, 79], [3, 8]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 30, three: 18 },
   },
   {
     id: 'lyon-last-day', label: 'Lyon on the last day', you: 'bowl', theme: ['aus', 'ind'], when: 'Day five, last session', pitch: 'worn', tod: 'golden',
@@ -104,8 +104,8 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'counter-attack', label: 'Counter-attack', you: 'bat', when: 'Day one, before lunch', pitch: 'green', tod: 'morning',
-    line: 'Thirty for four. The ball is nine overs old and the slips are waiting. Hit your way out: 110 more in 16 overs.',
-    now: { runs: 30, wickets: 4, overs: 9, in: at(3, [11, 19], [0, 1]) }, overs: 16, goal: { kind: 'score', runs: 110 }, stars: { by: 'lost', two: 2, three: 1 },
+    line: 'Thirty for four. The ball is nine overs old and the slips are waiting. Hit your way out: 85 more in 16 overs.',
+    now: { runs: 30, wickets: 4, overs: 9, in: at(3, [11, 19], [0, 1]) }, overs: 16, goal: { kind: 'score', runs: 85 }, stars: { by: 'lost', two: 2, three: 1 },
   },
   {
     id: 'break-the-stand', label: 'Break the stand', you: 'bowl', when: 'Day two, afternoon', pitch: 'true', tod: 'midday',
@@ -134,9 +134,9 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'last-session', label: 'Fifth-day chase', you: 'bat', when: 'Day five, last session', pitch: 'dry', tod: 'golden',
-    line: '120 to win, 24 overs to get them, six wickets in hand, and the pitch is starting to go.',
+    line: 'A hundred to win, 24 overs to get them, six wickets in hand, and the pitch is starting to go.',
     past: [{ by: 'them', runs: 318, wickets: 10, overs: 99.2 }, { by: 'us', runs: 274, wickets: 10, overs: 85.4 }, { by: 'them', runs: 231, wickets: 9, overs: 70, declared: true }],
-    now: { runs: 156, wickets: 4, overs: 44, in: at(3, [61, 112], [17, 36]) }, overs: 24, goal: { kind: 'chase' }, stars: { by: 'hand', two: 3, three: 5 },
+    now: { runs: 176, wickets: 4, overs: 48, in: at(3, [73, 126], [24, 47]) }, overs: 24, goal: { kind: 'chase' }, stars: { by: 'hand', two: 3, three: 5 },
   },
   {
     id: 'save-the-test', label: 'Save the Test', you: 'bat', when: 'Day five, last session', pitch: 'worn', tod: 'golden',
@@ -146,9 +146,9 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'last-wicket', label: 'The last wicket', you: 'bat', when: 'Day four, afternoon', pitch: 'true', tod: 'midday',
-    line: 'Thirty to win and one wicket left. Somebody set at one end, number eleven at the other.',
+    line: 'Eighteen to win and one wicket left. Somebody set at one end, number eleven at the other.',
     past: [{ by: 'them', runs: 246, wickets: 10, overs: 78.1 }, { by: 'us', runs: 221, wickets: 10, overs: 70.4 }, { by: 'them', runs: 198, wickets: 10, overs: 63.2 }],
-    now: { runs: 194, wickets: 9, overs: 63, in: at(5, [58, 109], [3, 14]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 54, three: 33 },
+    now: { runs: 206, wickets: 9, overs: 63, in: at(5, [66, 114], [6, 18]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 36, three: 22 },
   },
   {
     id: 'defend-85', label: 'Defend 85', you: 'bowl', when: 'Day five, morning', pitch: 'worn', tod: 'morning',

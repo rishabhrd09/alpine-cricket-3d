@@ -132,7 +132,12 @@ export class Hud {
     if (!on) return;
     const p = m.profile, key = `${m.bowler.player?.id}/${p.repertoire.length}`;
     if (key !== this.listed) { this.listed = key; this.list.replaceChildren(...p.repertoire.map((k, n) => h('li', {}, h('button', { type: 'button', 'data-kind': k, title: DELIVERIES[k].note, onclick: () => this.onKind(k) }, h('kbd', {}, '1234567890-'[n] ?? ''), DELIVERIES[k].label)))); }
-    for (const li of this.list.children) { const b = li.firstElementChild as HTMLElement; toggle(b, 'on', b.dataset.kind === m.plan.kind); }
+    for (const li of this.list.children) {
+      const b = li.firstElementChild as HTMLElement, chosen = b.dataset.kind === m.plan.kind;
+      // where the list runs sideways the chosen one is brought to the middle
+      if (chosen && !b.classList.contains('on') && this.list.scrollWidth > this.list.clientWidth) this.list.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - this.list.clientWidth / 2, behavior: 'smooth' });
+      toggle(b, 'on', chosen);
+    }
     this.seam.style.transform = `translateX(${m.plan.seam * 50}cqw)`;
     this.effort.style.transform = `scaleX(${clamp01(invLerp(0.8, 1.1, m.plan.effort)).toFixed(3)})`;
     const e = m.fatigue.get(m.bowler.player?.id ?? -1)?.energy ?? 1;

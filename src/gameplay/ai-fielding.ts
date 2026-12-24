@@ -71,7 +71,9 @@ export function catchChance(p: Person, c: Cut, t0: number): number {
   const skill = p.player?.field ?? 0.6, T = c.t - t0, keeper = p.role === 'keeper';
   let q = 0.975;
   q -= 0.3 * smooth(21, 40, c.speed);
-  q -= (keeper ? 0.26 : 0.4) * (1 - smooth(0.24, 0.62, T));
+  // (the cordon stands where an edge gives it half a second, crouched and waiting for nothing else)
+  const cordon = p.x < 1 && p.distance(0, 0) < 22;
+  q -= (keeper ? 0.12 : cordon ? 0.2 : 0.4) * (1 - smooth(0.2, 0.55, T));
   q -= c.dive ? 0.3 : 0;
   // taken at full stretch at the end of a run, it goes down one time in three
   q -= 0.3 * (1 - smooth(0, 0.7, c.margin));
@@ -102,6 +104,8 @@ export function planField(men: readonly Person[], tr: BallTrack, t0: number, air
     if (!c) continue;
     // the keeper and the man with time call for it
     const q = catchChance(p, c, t0), w = q + (p.role === 'keeper' ? 0.04 : 0) + Math.min(0.1, c.margin * 0.05);
+    // past him before he can move a hand: nobody goes for that, and nobody has dropped it
+    if (q < 0.2) continue;
     if (w > plan.chance) { plan.chance = w; plan.catcher = p; plan.catchAt = c; }
   }
   if (plan.catcher && plan.catchAt) plan.chance = catchChance(plan.catcher, plan.catchAt, t0);
