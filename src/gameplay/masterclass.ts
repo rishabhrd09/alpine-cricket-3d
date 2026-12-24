@@ -34,10 +34,10 @@ interface Ball { by: 'fast' | 'spin'; kind: DeliveryKind; x: number; off: number
 const fast = (kind: DeliveryKind, x: number, off: number, o: Partial<Ball> = {}): Ball => ({ by: 'fast', kind, x, off, ...o }), slow = (kind: DeliveryKind, x: number, off: number, o: Partial<Ball> = {}): Ball => ({ by: 'spin', kind, x, off, ...o });
 const BALLS: Record<StrokeKind, Ball> = {
   leave: fast('outswinger', 6.6, 0.46), duck: fast('bouncer', 11, 0),
-  defence: fast('outswinger', 5.8, 0.1), backdefence: fast('outswinger', 8.2, 0.08), drive: fast('outswinger', 4.4, 0.06), ondrive: fast('inswinger', 4.3, 0), coverdrive: fast('outswinger', 4.3, 0.36), squaredrive: fast('outswinger', 4.6, 0.52),
-  latecut: fast('outswinger', 8.4, 0.46), cut: fast('outswinger', 9, 0.6), pull: fast('bouncer', 9.4, -0.02), hook: fast('bouncer', 10.6, -0.12), glance: fast('inswinger', 6, -0.14, { aims: [-142, -130, -118, -150, -112] }), flick: fast('inswinger', 4.9, -0.04),
+  defence: fast('outswinger', 4.7, 0.1), backdefence: fast('outswinger', 8.2, 0.08), drive: fast('outswinger', 4.4, 0.06), ondrive: fast('inswinger', 4.3, 0), coverdrive: fast('outswinger', 4.3, 0.36), squaredrive: fast('outswinger', 4.6, 0.52),
+  latecut: fast('outswinger', 7.6, 0.46), cut: fast('outswinger', 8.2, 0.6), pull: fast('bouncer', 9.4, -0.02), hook: fast('bouncer', 10.6, -0.12), glance: fast('inswinger', 6, -0.14, { aims: [-142, -130, -118, -150, -112] }), flick: fast('inswinger', 4.9, -0.04),
   sweep: slow('offbreak', 3.7, 0.12), reversesweep: slow('offbreak', 3.7, 0.12), scoop: fast('slower', 3.4, 0.06, { aims: [-148, -138, -200, -132, -155] }), loft: fast('outswinger', 4.1, 0.08, { loft: 0.75 }), slogsweep: slow('offbreak', 3.7, 0.1, { loft: 0.8 }), insideout: slow('offbreak', 3.8, 0.14, { loft: 0.7 }),
-  punch: fast('outswinger', 8.2, 0.16), steer: fast('outswinger', 6.8, 0.32), uppercut: fast('bouncer', 10, 0.42, { loft: 0.8, power: 1 }), pickup: fast('inswinger', 5.4, -0.04, { loft: 0.75 }), slog: fast('slower', 5, 0.08, { loft: 0.85 }), paddle: slow('offbreak', 3.7, 0.04, { aims: [-124, -120, -116, -112, -108] }),
+  punch: fast('outswinger', 7.8, 0.16), steer: fast('outswinger', 6.8, 0.32), uppercut: fast('bouncer', 10, 0.42, { loft: 0.8, power: 1 }), pickup: fast('inswinger', 5.4, -0.04, { loft: 0.75 }), slog: fast('slower', 5, 0.08, { loft: 0.85 }), paddle: slow('offbreak', 3.7, 0.04, { aims: [-124, -120, -116, -112, -108] }),
   frontpull: fast('outswinger', 7.4, 0.02), jab: fast('outswinger', 8.4, -0.04), swat: fast('outswinger', 8.2, 0.02, { loft: 0.7 }), switchhit: slow('offbreak', 3.9, 0.12, { loft: 0.8 }), reverseramp: fast('slower', 3.6, 0.1),
 };
 /** the same strokes to the other kind of bowler */

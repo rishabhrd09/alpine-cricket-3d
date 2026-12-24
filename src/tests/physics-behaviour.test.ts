@@ -137,7 +137,8 @@ test('the middle of the bat is quiet, the toe stings and an edge twists it', () 
 test('a dead bat keeps the ball down, whatever over-spin it brings', () => {
   for (const [x, v] of [[6, 37], [7, 33], [5.5, 24], [4.2, 23]] as const) for (const kind of ['defence', 'backdefence'] as const) for (const dt of [-0.02, 0, 0.02]) {
     const r = play([x, -0.1], v, { kind, aim: 0, power: 0.4, loft: 0 }, dt);
-    assert.ok(r.hit && r.elev < 0 && r.elev > -45, `${kind} to ${v} m/s: ${r.elev.toFixed(0)} degrees`);
+    // forward, the hands are ahead of the blade: the slower the ball the more so, and it goes down at his feet
+    assert.ok(r.hit && r.elev < 0 && r.elev > (kind === 'defence' ? -85 : -45), `${kind} to ${v} m/s: ${r.elev.toFixed(0)} degrees`);
     assert.ok(r.kmh < 25, `${r.kmh}`);
   }
 });

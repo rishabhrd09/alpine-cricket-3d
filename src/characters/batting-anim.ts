@@ -21,7 +21,7 @@ import type { Hand } from '../physics/cricket-rules.ts';
 import { BODY, DOWN, GRIPS, LOADS, REST, chooseFinish, endsOf, liftOf, makeHold, setHold, shapeOf, styleOf } from './batting-style.ts';
 import type { BattingStyle, Lift, Finish, FinishKey, Hands, Hold, Legs, Load, Local, Shape, Stand, Trigger } from './batting-style.ts';
 import { hash, wander } from './motion-body.ts';
-import { B, aimKnee, FARM, FIST, PALM, UARM, boneDir, fistAt, jointAt, makeBodyPose, makeRig, orientHand, reachArm, setFoot, shortfall, solveRig, solveTrunk } from './skeleton.ts';
+import { B, aimKnee, FARM, FIST, PALM, SLANT, UARM, boneDir, fistAt, jointAt, makeBodyPose, makeRig, orientHand, reachArm, setFoot, shortfall, solveRig, solveTrunk } from './skeleton.ts';
 import type { BodyPose, Rig } from './skeleton.ts';
 
 export type BodyPart = 'pad' | 'thigh' | 'body' | 'helmet' | 'glove' | 'arm';
@@ -62,6 +62,8 @@ class Glide {
   }
 }
 
+/** A place a foot goes through in the air, or comes down at: x, y, height of the sole, heading, heel over toe, knee bent aside, and when. */
+type Via = readonly [number, number, number, number, number, number, number];
 /** One foot: where it stands, and the step it is taking or about to take. */
 class Foot {
   readonly x = new Glide(); readonly y = new Glide(); readonly h = new Glide(); readonly p = new Glide(); readonly k = new Glide(); /** knee turned to leg of the toes, rad */ readonly o = new Glide();
@@ -69,18 +71,31 @@ class Foot {
   private readonly all: readonly Glide[] = [this.x, this.y, this.h, this.p, this.k, this.o, this.base];
   private t = 0; private t0 = -2; t1 = -1; private high = 0;
   private next: readonly [number, number, number, number, number, number, number, number, number] | null = null;
-  set(x: number, y: number, h: number, t: number): void { this.x.set(x, t); this.y.set(y, t); this.h.set(h, t); this.p.set(0, t); this.k.set(0, t); this.o.set(0, t); this.base.set(0, t); this.t = t; this.t0 = t - 2; this.t1 = t - 1; this.high = 0; this.next = null; }
+  /** a leg swung through the air: the places it goes by, and which one it is on its way to */ private way: readonly Via[] | null = null; private leg = 0;
+  set(x: number, y: number, h: number, t: number): void { this.x.set(x, t); this.y.set(y, t); this.h.set(h, t); this.p.set(0, t); this.k.set(0, t); this.o.set(0, t); this.base.set(0, t); this.t = t; this.t0 = t - 2; this.t1 = t - 1; this.high = 0; this.next = this.way = null; }
   /** Where it will be when it has stepped. */
-  get x1(): number { return this.next ? this.next[0] : this.x.to; } get y1(): number { return this.next ? this.next[1] : this.y.to; } get h1(): number { return this.next ? this.next[2] : this.h.to; } get p1(): number { return this.next ? this.next[3] : this.p.to; }
+  get x1(): number { return this.next ? this.next[0] : this.way ? this.way[this.way.length - 1][0] : this.x.to; } get y1(): number { return this.next ? this.next[1] : this.way ? this.way[this.way.length - 1][1] : this.y.to; }
+  get h1(): number { return this.next ? this.next[2] : this.way ? this.way[this.way.length - 1][3] : this.h.to; } get p1(): number { return this.next ? this.next[3] : this.way ? this.way[this.way.length - 1][4] : this.p.to; }
   /** Steps between t0 and t1; `high` is 1 for a step, less for a drag of the toe, more for a leg swung off the ground. */
   to(x: number, y: number, h: number, p: number, t0: number, t1: number, knee = 0, high = 1, out = 0): void { this.next = [x, y, h, p, t0, Math.max(t0 + 0.08, t1), knee, high, out]; if (t0 <= this.t) this.begin(); }
+  /** Swings through the air by way of these places, without stopping at any before the last. */
+  fly(...way: Via[]): void {
+    const z = this.z, vz = this.vz;
+    this.next = null; this.way = way; this.high = 0; this.base.x = z; this.base.v = vz; this.base.a = 0; this.t0 = this.t; this.t1 = way[way.length - 1][6]; this.go(0, this.t);
+  }
+  private go(i: number, from: number): void {
+    const W = this.way as readonly Via[], K = W[i], N = W[i + 1], g = [this.x, this.y, this.base, this.h, this.p, this.k];
+    this.leg = i;
+    for (let c = 0; c < 6; c++) { const G = g[c], a = i ? W[i - 1][c] : G.x, d = K[6] - from, e = N ? N[6] - K[6] : 1, v = N ? ((K[c] - a) / d) * (e / (d + e)) + ((N[c] - K[c]) / e) * (d / (d + e)) : 0; G.go(K[c], K[6], v); }
+  }
   private begin(): void {
+    this.way = null;
     const [x, y, h, p, , t1, knee, high, out] = this.next as NonNullable<typeof this.next>, t = this.t, z = this.z, vz = this.vz, d = Math.hypot(x - this.x.x, y - this.y.x);
     this.next = null; this.x.go(x, t1); this.y.go(y, t1); this.h.go(h, t1); this.p.go(p, t1); this.k.go(knee, t1); this.o.go(out, t1);
     this.base.x = z; this.base.v = vz; this.base.a = 0; this.base.go(0, t1);
     this.t0 = t; this.t1 = t1; this.high = d > 0.025 || high > 1 ? Math.min(0.1, 0.022 + d * 0.13) * high : 0;
   }
-  step(t: number): void { this.t = t; for (const g of this.all) g.step(t); if (this.next && t >= this.next[4]) this.begin(); }
+  step(t: number): void { this.t = t; for (const g of this.all) g.step(t); if (this.next && t >= this.next[4]) this.begin(); else if (this.way && t >= this.way[this.leg][6]) { if (this.leg < this.way.length - 1) this.go(this.leg + 1, this.way[this.leg][6]); else this.way = null; } }
   /** 0 to 1 through the step */
   get u(): number { return clamp01((this.t - this.t0) / (this.t1 - this.t0)); }
   private get vz(): number { const u = this.u; return this.base.v + (this.high && u > 0 && u < 1 ? (this.high * 32 * u * (1 - u) * (1 - 2 * u)) / (this.t1 - this.t0) : 0); }
@@ -232,8 +247,11 @@ export class BatterBody {
   play(sw: Swing, t: number): void {
     this.enter('stroke', t, 0);
     this.swing = sw; this.stage = 0; this.offFrom = 0;
-    this.end = chooseFinish(sw.kind, sw.power, sw.loft, this.style.flair, hash(sw.tContact * 7.77 + this.seed * 3.1), endsOf(this.style, sw.kind));
-    const tc = sw.tContact, T = tc - t, S = this.plan(sw), [fx, fy, bx, by] = this.room, { fh, bh, fp, bp, fk, bk } = S, B = this.to, V = this.rate, W = LOADS[this.shape.load], L = liftOf(this.style, sw.kind), [front, rear] = this.feet, g = this.go;
+    // nobody plays the same stroke twice: a little more or less of everything, never enough to look like another man's
+    const vary = (n: number): number => { const h = (i: number): number => hash(sw.tContact * 13.37 + sw.C[1] * 41 + n * 5.31 + i); return h(1) + h(2) - 1; };
+    this.end = varied(chooseFinish(sw.kind, sw.power, sw.loft, this.style.flair, hash(sw.tContact * 7.77 + this.seed * 3.1), endsOf(this.style, sw.kind)), vary);
+    const tc = sw.tContact, T = tc - t, S = this.plan(sw), [fx, fy, bx, by] = this.room, B = this.to, V = this.rate, W = LOADS[this.shape.load], [front, rear] = this.feet, g = this.go;
+    const { fk, bk } = S, fh = S.fh + 0.1 * vary(1), bh = S.bh + 0.08 * vary(2), fp = Math.max(0, S.fp + 0.08 * vary(3)), bp = Math.max(0, S.bp + 0.1 * vary(4)), L = freely(liftOf(this.style, sw.kind), vary);
     // The bat is at its highest a fifth of a second before the ball; called late, he has to hurry it up and down.
     const late = this.late = 1 - smooth(0.2, 0.36, T);
     this.tTop = lerp(Math.max(t + Math.min(0.12, 0.38 * T), tc - Math.max(0.19, sw.Td * 0.85 + 0.03) - L.early), t + 0.46 * T, late);
@@ -291,7 +309,7 @@ export class BatterBody {
     let fx: number, fy: number, bx: number, by: number, fh = -0.95, bh = -1.6, bp = 0, fp = 0, fk = 0, bk = 0;
     if (feet === 'stride') {
       const def = sw.kind === 'defence';
-      fx = clamp(cx - (def ? 0.2 : 0.03) + (own?.reach ?? 0), 1.34 + adv, 2.1 + adv); fy = clamp(cy + (def ? 0.14 : 0.24), -0.72, 0.46); bx = clamp(rx, fx - 0.98 * k, fx - 0.62 * k); by = def ? ry : clamp(fy + 0.07, ry, ry + 0.12); bp = def ? 0.3 : 0.62; bh = def ? -1.15 : -0.62;
+      fx = clamp(cx - (def ? 0.12 : 0.17) + (own?.reach ?? 0), 1.34 + adv, 2.1 + adv); fy = clamp(cy + (def ? 0.14 : 0.24), -0.72, 0.46); bx = clamp(rx, fx - 0.98 * k, fx - 0.62 * k); by = def ? ry : clamp(fy + 0.07, ry, ry + 0.12); bp = def ? 0.66 : 0.62; bh = def ? -1.0 : -0.62;
       fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45);
       // inside out he steps away to leg first, both feet, to give his arms the room
       if (sw.kind === 'insideout') { fy = clamp(cy + 0.52, -0.1, 0.66); by = Math.max(ry, fy - 0.02); fx = Math.min(fx, bx + 0.8 * k); }
@@ -301,8 +319,8 @@ export class BatterBody {
       if (sw.kind === 'frontpull') { fx = clamp(X + 0.26, 1.2 + adv, 1.8 + adv); fy = clamp(Y + 0.1, -0.4, 0.5); bx = clamp(rx, fx - 0.8 * k, fx - 0.56 * k); by = clamp(ry, fy - 0.24, fy + 0.1); fh = -0.5; bh = -0.95; }
     }
     else if (feet === 'back') { bx = clamp(cx - 0.46, 0.34, 0.82); by = clamp(cy + 0.24, -0.45, 0.42); fx = bx + 0.33 * k; fy = by + 0.05; bh = -1.45; bp = 0.12; fh = -1.1; fp = 0.35; w = 0.5; }
-    else if (feet === 'cut') { bx = clamp(X - 0.18, 0.34, 0.9); by = clamp(Y + 0.1, -0.42, 0.5); fx = bx + 0.42 * k; fy = by + 0.06; bh = -1.85; fh = -1.35; fp = 0.3; }
-    else if (feet === 'open') { bx = clamp(X - 0.16, 0.4, 1.0); by = Y - 0.12; fx = bx + 0.44 * k; fy = Y + 0.12; bh = -0.8; fh = -0.35; bp = 0.35; }
+    else if (feet === 'cut') { bx = clamp(X - 0.12, 0.34, 0.9); by = clamp(Y + 0.06, -0.42, 0.5); fx = bx + 0.5 * k; fy = by + 0.12; bh = -1.85; fh = -1.25; fp = 0.55; }
+    else if (feet === 'open') { bx = clamp(X - 0.1, 0.4, 1.0); by = Y - 0.1; fx = bx + 0.4 * k; fy = Y + 0.14; bh = -0.85; fh = -0.3; bp = 0.14; fp = 0.45; }
     else if (feet === 'clear') { bx = clamp(X - 0.24, 0.8 + adv, 1.35 + adv); by = clamp(Y - 0.02, -0.45, 0.45); fx = bx + 0.5 * k; fy = by + 0.05; bh = -1.15; fh = -0.35; bp = 0.5; }
     else if (feet === 'kneel') { fx = clamp(cx - 0.54, 1.1 + adv, 2.0 + adv); fy = clamp(cy + 0.32, -0.2, 0.62); bx = Math.max(0.44 + adv, fx - 0.9 * k); by = fy + 0.14; bp = 1.15; bk = -1; fh = -0.45; bh = -0.7; }
     // under the ball: down behind its line, hips back, so that he can fold forward over the front thigh
@@ -314,7 +332,7 @@ export class BatterBody {
     let px = X - ff * cp + ll * spn, py = Y - ff * spn - ll * cp;
     const ex = px - lx, ey = py - ly, e = Math.hypot(ex, ey), loose = 0.07 * k;
     if (e > loose) { px = lx + (ex * loose) / e; py = ly + (ey * loose) / e; }
-    const dx = X - px, dy = Y - py, r = Math.hypot(dx, dy), lim = (feet === 'kneel' || feet === 'crouch' ? 0.4 : feet === 'lunge' ? 0.37 : S1.has(feet) ? 0.27 : 0.33) * k;
+    const dx = X - px, dy = Y - py, r = Math.hypot(dx, dy), lim = (feet === 'kneel' || feet === 'crouch' ? 0.4 : feet === 'lunge' ? 0.37 : S1.has(feet) ? 0.34 : 0.33) * k;
     if (r > lim) { const go = (r - lim) * 0.45; px += (dx / r) * go; py += (dy / r) * go; X = px + (dx * lim) / r; Y = py + (dy * lim) / r; }
     b.X = X; b.Y = Y; b.Z = Z; b.x = px; b.y = py; b.yaw = yaw; b.twist = twist; b.hinge = sp.hinge; b.low = feet === 'kneel' ? 0.5 * k : feet === 'lunge' ? 0.53 * k : feet === 'crouch' ? 0.55 * k : 0.68 * k;
     f[0] = fx; f[1] = fy; f[2] = bx; f[3] = by; f[4] = fh; f[5] = bh;
@@ -478,7 +496,7 @@ export class BatterBody {
   private readonly trialPose: BodyPose = makeBodyPose();
 
   /** the push `within` gave the bat, and when */ private readonly shove: Vec3 = [0, 0, 0]; private shoveT = -9;
-  /** how far the hips have come down for the length of the stride */ private sag = 0; private sagV = 0; /** how far the bottom hand has let go */ private off = 0; /** where the head points */ private readonly facing: Vec3 = [0, 0, 0];
+  /** how far the hips have come down for the length of the stride */ private sag = 0; private sagV = 0; private tuck = 1; /** how far the bottom hand has let go */ private off = 0; /** where the head points */ private readonly facing: Vec3 = [0, 0, 0];
 
   /** Lets it go: hands high inside the line, or swaying back from a short one. */
   leave(t: number, line: number, height: number): void {
@@ -748,11 +766,13 @@ export class BatterBody {
     this.compose(P, g.x.x + sway, g.y.x + wander(t * 1.1, s, 3) * 0.007 * idle, g.z.x - dip, g.yaw.x, g.twist.x + sway * 0.8, g.lean.x + breath, g.side.x - sway * 1.3, g.hinge.x);
     P.time = t; P.level = 0.9; P.gaze = true; P.gx = this.watch[0]; P.gy = this.watch[1]; P.gz = this.watch[2];
     P.look = true; this.follow(P, dt);
+    // waiting, his knees sit a little inside his feet
+    const tuck = this.mode === 'guard' || this.mode === 'ready' ? 1 : 0; this.tuck += (tuck - this.tuck) * (dt > 0 && dt < 0.1 ? 1 - Math.exp(-7 * dt) : 1);
     let need = 0, held = 0;
     for (let i = 0; i < 2; i++) {
       const st = this.feet[i], u = st.u, F = P.feet[(i === 0) === (m > 0) ? 0 : 1], lift = st.z, heel = i === 1 && this.mode === 'guard' ? 0.1 * Math.max(0, sway * 70) : 0;
       // the front foot is the left one of a right-hander
-      setFoot(F, st.x.x, st.y.x * m, st.h.x * m, lift, st.p.x + heel + st.droop, lift < 0.02, st.k.x); turnKnee(P, F === P.feet[1] ? 1 : 0, st.o.x * m);
+      setFoot(F, st.x.x, st.y.x * m, st.h.x * m, lift, st.p.x + heel + st.droop, lift < 0.02, st.k.x); turnKnee(P, F === P.feet[1] ? 1 : 0, (st.o.x + (i ? 0.2 : -0.2) * this.tuck) * m);
       const lack = shortfall(P, F === P.feet[1] ? 1 : 0, k);
       if (F.planted) held = Math.max(held, lack);
       need = Math.max(need, lack * (F.planted ? 1 : Math.max(smooth(0.5, 0.95, u), 1 - smooth(0, 0.3, u))));
@@ -809,7 +829,7 @@ export class BatterBody {
         // the weight goes on over the front foot, and the back one is dragged up after it on its toe
         if (sw.frontFoot && far > 0.55) { const d = (0.35 + 0.35 * sw.power) * (far - 0.42); r.to(r.x1 + d, r.y1 + 0.02, r.h1, 0.5, t + 0.02, t + 0.46, 0, 0.45); g.x.go(Math.max(g.x.to, f.x1 - 0.19 * k), t1); }
       } else g.lean.go(g.lean.to * 0.85, t1);
-    } else if (this.stage === 2 && t > tc + (end ? last + end.hold * (0.7 + 0.6 * this.seed) : 0.42)) {
+    } else if (this.stage === 2 && t > tc + (end ? last + end.hold * (0.7 + 0.6 * this.seed) : sw.spec.soft < 0.6 ? 1.05 + 0.5 * this.seed : 0.42)) {
       // and out of it again, standing up to watch where it went
       this.offFrom = this.loose(t); this.against(this.bat, this.from); this.stage = 3; this.tEase = t; this.settle(t);
     }
@@ -853,14 +873,21 @@ export class BatterBody {
     const own = this.style.manner;
     if (own && end) { const w = p * (sw.spec.soft < 0.7 ? 0 : 1); S.yaw += (own.turn ?? 0) * 0.5 * w; S.twist += (own.turn ?? 0) * 0.5 * w; S.side -= (own.fall ?? 0) * w; S.lean -= (own.fall ?? 0) * 0.5 * w; }
     let fx = f.x1, fy = f.y1, rx = r.x1, ry = r.y1, over = full ? lerp(sp.w, end?.over ?? sp.w + 0.05, q) : sp.w;
-    // across the line he stays tall over the back leg, which turns on its ball under him
-    if (sp.feet === 'open' && legs !== 'swivel' && legs !== 'toes' && legs !== 'flamingo' && legs !== 'open') { S.z += 0.03 * k; r.to(rx + 0.03, ry, r.h1 + 0.55, 0.16, t + 0.01, t + 0.34, 0, 0.1); f.to(fx, fy, f.h1 + 0.15, 0.3, t + 0.03, t + 0.36, 0, 0.1); over = 0.46; }
-    else if (legs === 'swivel') {
-      // round on the ball of the back foot, the front leg off the ground and down again behind him
-      over = 0.42; r.to(rx, ry, r.h1 + 0.75, 0.16, t, t + 0.36, 0, 0.1); fx = rx + 0.3; fy = ry + 0.42; S.z += 0.025 * k; f.to(fx, fy, f.h1 + 0.75, 0.1, t + 0.02, t + 0.44, 0, 2);
-    } else if (legs === 'flamingo') {
-      // up on one leg: the front knee comes across and hangs there while he watches it go
-      over = 0.2; r.to(rx, ry, r.h1 + 0.62, 0.22, t, t + 0.34, 0, 0.1); fx = rx + 0.34; fy = ry + 0.3; S.z += 0.03 * k; f.to(fx, fy, f.h1 + 0.6, 0.35, t + 0.02, t + 0.62, 0.35, 3.4);
+    // Across the line he has sat down on the back leg to hit it, and comes up out of it as the hips spin on the ball of that
+    // foot. The front leg has nothing to stand on for: it is picked up with the knee and carried round to leg by the hips.
+    if (sp.feet === 'open' && legs !== 'swivel' && legs !== 'toes' && legs !== 'flamingo' && legs !== 'open') {
+      S.z = Math.max(S.z, 0.9 * k); r.to(rx + 0.03, ry, r.h1 + 0.7, 0.3, t, t + 0.36, 0, 0.1); over = 0.4;
+      const X = fx - 0.05, Y = fy + 0.2 * q, h = f.h1 + 0.55; f.fly([lerp(fx, X, 0.4), lerp(fy, Y, 0.45), 0.14 + 0.1 * q, h - 0.2, 0.55, 0.1, t + 0.15], [X, Y, 0, h, 0.12, 0, t + 0.42]); fx = X; fy = Y;
+    } else if (legs === 'swivel' || legs === 'flamingo') {
+      // the whole way: knee up to the hip in front of him, the shin folded back as he comes round, and down again wide to leg;
+      // or, with nothing in the world to hurry for, held there, up on one leg
+      const hold = legs === 'flamingo', u = 0.55 + 0.45 * q, h = f.h1, X = rx + 0.1 * k, Y = ry + 0.62 * k * u;
+      over = 0.1; S.z = Math.max(S.z, 0.925 * k); S.x = rx + 0.06; S.y = ry + 0.06;
+      r.to(rx, ry, r.h1 + 1.15 * u, 0.34, t - 0.02, t + 0.42, 0, 0.1);
+      const up: Via = [rx + 0.4 * k, ry + 0.26 * k, 0.3 * k * u, h + 0.35, 0.6, 0.25, t + 0.14], round: Via = [rx + 0.16 * k, ry + 0.44 * k, 0.5 * k * u, h + 0.8, 0.95, 0.2, t + 0.33];
+      if (hold) f.fly(up, round, [rx + 0.14 * k, ry + 0.42 * k, 0.44 * k * u, h + 0.9, 0.9, 0.2, t + 0.62], [X + 0.1, Y - 0.12, 0, h + 0.75, 0.1, 0, t + 0.98]);
+      else f.fly(up, round, [X, Y, 0, h + 0.95, 0.06, 0, t + 0.68]);
+      fx = X; fy = Y;
     } else if (legs === 'open') {
       // front leg braced, hips all the way round over it, the back foot turned up on its toe
       over = 0.4; r.to(rx + 0.05, ry - 0.02, r.h1 + 0.85, 0.85, t + 0.01, t + 0.32, 0, 0.1); f.to(fx, fy + 0.03, f.h1 + 0.5, 0.05, t + 0.02, t + 0.3, 0, 0.1); S.z += 0.02 * k;
@@ -880,7 +907,7 @@ export class BatterBody {
       const x = lerp(rx, fx, over), y = lerp(ry, fy, over) + (!S1.has(sp.feet) ? 0 : legs === 'toes' ? -0.04 : 0.06);
       if (sp.feet === 'cut') S.z += 0.035 * k;
       // the hips keep to the line they were moving along: to where the weight belongs, not to the middle of anything
-      S.x = full ? Math.max(b.x + 0.02 * k, x) : lerp(b.x, x, sp.feet === 'open' ? 1 : 0.5); S.y = lerp(b.y, y + 0.03, full ? 0.6 : 0.4);
+      S.x = full ? Math.max(b.x + 0.02 * k, x) : lerp(b.x, x, sp.feet === 'open' ? 1 : 0.5); S.y = lerp(b.y, y + 0.03, full ? 0.6 : sp.feet === 'open' ? 0.85 : 0.4);
     }
     this.send(S, t1);
   }
@@ -970,6 +997,14 @@ function turnKnee(P: BodyPose, i: number, turn: number): void {
   const F = P.feet[i as 0 | 1], h = F.hd + turn, c = Math.cos(h), s = Math.sin(h), out = i ? 0.1 : -0.1, flat = 1 - 0.72 * Math.abs(F.knee);
   aimKnee(F, (c + out * s) * flat, (s - out * c) * flat, 0.05 + F.knee);
 }
+/** The same way of ending a stroke as it comes out this time: hands a couple of centimetres off, a touch further round, held a bit longer. */
+function varied(e: Finish | null, v: (n: number) => number): Finish | null {
+  if (!e) return null;
+  const keys = e.keys.map((K, i) => ({ ...K, at: K.at * (1 + 0.05 * v(20 + i)), grip: [K.grip[0] + 0.03 * v(30 + i), K.grip[1] + 0.03 * v(40 + i), K.grip[2] + 0.045 * v(50 + i)] as const, axis: [K.axis[0] + 0.1 * v(60 + i), K.axis[1] + 0.1 * v(70 + i), K.axis[2] + 0.1 * v(80 + i)] as const }));
+  return { ...e, keys, turn: e.turn * (1 + 0.16 * v(11)), lean: e.lean + 0.045 * v(12), side: e.side + 0.03 * v(13), rise: e.rise + 0.01 * v(14), hold: e.hold * (1 + 0.35 * v(15)) };
+}
+/** And the backlift: a few degrees higher or lower, a shade wider, a hundredth of a second sooner. */
+const freely = (L: Lift, v: (n: number) => number): Lift => ({ rise: L.rise + 0.07 * v(5), line: L.line + 0.05 * v(6), hands: [L.hands[0] + 0.012 * v(7), L.hands[1] + 0.012 * v(8), L.hands[2] + 0.018 * v(9)], early: L.early + 0.014 * v(10) });
 /** Metres from the middle of the blade to the bone of a leg, the thigh counted a centimetre thicker; `n` points from one to the other. */
 function legGap(r: Rig, left: boolean, p: Vec3, q: Vec3, n: Vec3): number {
   let best = 9;
@@ -985,7 +1020,7 @@ function legGap(r: Rig, left: boolean, p: Vec3, q: Vec3, n: Vec3): number {
   return best;
 }
 /** Where each fist sits along the handle, and how the palm lies diagonally across it. */
-const TEXTBOOK: Hands = GRIPS.textbook, ONE_HAND = -0.03, SLANT = 0.85;
+const TEXTBOOK: Hands = GRIPS.textbook, ONE_HAND = -0.03;
 /** How fast a head turns at most, rad/s. */
 const NECK = 11;
 /** Footwork in which he stands beside his feet's line, seat behind the heels, chest over the toes. */

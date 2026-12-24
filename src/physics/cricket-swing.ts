@@ -50,11 +50,11 @@ const S = (label: string, plane: Plane, foot: 'front' | 'back', full: number, sh
 });
 
 export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> = {
-  defence: S('Forward defence', 'vertical', 'front', 1.6, 1.3, 0, -35, 40, 1.4, 3.2, { r: 0.86, back: -0.8, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.3 }),
+  defence: S('Forward defence', 'vertical', 'front', 1.9, 1.5, 0, -35, 40, 1.4, 3.2, { r: 0.86, back: -0.8, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.3 }),
   backdefence: S('Back-foot defence', 'vertical', 'back', 1.05, 0.82, 5, -40, 45, 1.2, 2.8, { r: 0.84, back: -0.7, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.02 }),
-  drive: S('Straight drive', 'vertical', 'front', 1.7, 1.2, 0, -14, 26, 4.5, 26, { crouch: 0.26 }),
-  ondrive: S('On drive', 'vertical', 'front', 1.72, 1.15, -24, -50, -8, 4.2, 24, { crouch: 0.26 }),
-  coverdrive: S('Cover drive', 'vertical', 'front', 1.68, 1.2, 48, 18, 72, 4.5, 26, { crouch: 0.3 }),
+  drive: S('Straight drive', 'vertical', 'front', 1.86, 1.3, 0, -14, 26, 4.5, 26, { crouch: 0.26 }),
+  ondrive: S('On drive', 'vertical', 'front', 1.86, 1.28, -24, -50, -8, 4.2, 24, { crouch: 0.26 }),
+  coverdrive: S('Cover drive', 'vertical', 'front', 1.86, 1.3, 48, 18, 72, 4.5, 26, { crouch: 0.3 }),
   squaredrive: S('Square drive', 'vertical', 'front', 1.45, 1.0, 80, 60, 105, 4.5, 23, { crouch: 0.3 }),
   latecut: S('Late cut', 'cross', 'back', 0.5, 0.42, 142, 112, 168, 3, 8, { back: -1.4, through: 0.9, soft: 0.85, r: 0.86, slope: 48 }),
   cut: S('Square cut', 'cross', 'back', 0.72, 0.62, 88, 48, 118, 5, 25, { back: -2.1, through: 1.9 }),
@@ -284,6 +284,13 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   path.velocityAt(tMeet, _v);
   const tv = faceFor(_v, _d, speed, spec.soft, path.bounceT < tMeet ? overspin(Math.hypot(_v[0], _v[1])) : 0, [0, 0, 0]);
 
+  // Defending, the hands stay in front of the blade, so that whatever it hits goes down: a good way for a spinner, less for pace,
+  // hardly at all when he is up on his toes on the back foot.
+  if (spec.soft < 0.6) {
+    const s = Math.hypot(_v[0], _v[1], _v[2]), lean = (spec.foot === 'front' && stroke.foot !== 'back' ? lerp(25, 8, smooth(13, 32, s)) : 7) * DEG, h = Math.hypot(tv[0], tv[1]) || 1;
+    if (Math.atan2(-tv[2], h) < lean) { const c = Math.cos(lean) / h; tv[0] *= c; tv[1] *= c; tv[2] = -Math.sin(lean); }
+  }
+
   // the bat's axis at contact
   let rv: Vec3, choke = 0;
   const r = spec.r * (spec.soft < 0.6 ? 1 : form.arms);
@@ -291,8 +298,8 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
     // hands a little ahead of the blade, less so when lifting it; a high ball is met further up the blade, then flattens
     // the bat, since the pivot stays near the shoulders
     let beta = lerp(12, 2, loft) * DEG;
-    const top = spec.soft < 0.7 ? 1.46 : 1.62;
-    choke = clamp(C[2] + spec.r * Math.cos(beta) - top, 0, spec.soft < 0.7 ? 0.24 : spec.foot === 'back' ? 0.03 : 0.12);
+    const top = stroke.kind === 'defence' ? 1.1 : spec.soft < 0.7 ? 1.46 : spec.foot === 'back' ? 1.55 : 1.62;
+    choke = clamp(C[2] + spec.r * Math.cos(beta) - top, 0, stroke.kind === 'defence' ? 0.17 : spec.soft < 0.7 ? 0.24 : spec.foot === 'back' ? 0.045 : 0.12);
     const cosMax = (top - C[2]) / (spec.r - choke);
     if (Math.cos(beta) > cosMax) beta = Math.acos(clamp(cosMax, 0.15, 1));
     const l = Math.hypot(tv[0], tv[1]) || 1;

@@ -72,21 +72,21 @@ export interface Shape {
 /** Elbows while the bat comes down: the front one leads it, still below the shoulder, the back one drives in to the ribs. */
 export const DOWN: { readonly ef: Local; readonly eb: Local } = { ef: [0.7, 0.5, -0.3], eb: [-0.9, 0.1, 0.1] };
 // a high front elbow over a straight bat, the back one tucked in; long arms across the line
-const HIGH = { ef: [0.55, 0.72, 0.35], eb: [-0.1, -0.5, -0.85] } as const, BLOCK = { ef: [0.5, 0.62, 0.6], eb: [-0.1, -0.5, -0.85] } as const, LONG = { ef: [0.15, 0.75, -0.6], eb: [-0.1, -0.7, -0.7] } as const, OFFSIDE = { ef: [0.45, 0.7, -0.25], eb: [-0.1, -0.7, -0.7] } as const;
+const HIGH = { ef: [0.55, 0.72, 0.35], eb: [-0.1, -0.5, -0.85] } as const, BLOCK = { ef: [0.5, 0.62, 0.6], eb: [-0.1, -0.5, -0.85] } as const, FORWARD = { ef: [0.66, 0.72, 0.1], eb: [-0.35, -0.6, -0.7] } as const, LONG = { ef: [0.15, 0.75, -0.6], eb: [-0.1, -0.7, -0.7] } as const, OFFSIDE = { ef: [0.45, 0.7, -0.25], eb: [-0.1, -0.7, -0.7] } as const;
 const shape = (yaw: number, twist: number, lean: number, side: number, f: number, l: number, z: number, d0: number, d1: number, feet: Footwork, w: number, load: keyof typeof LOADS, elbows: Shape['elbows'], o: Partial<Shape> = {}): Shape => ({ yaw, twist, lean, side, hinge: 0.66, f, l, z, d0, d1, feet, w, on: 0.55, open: 4, rise: 0.9, load, elbows, ...o });
 export const BODY: Readonly<Record<string, Shape>> = {
   // chest over the front knee, hips a good half open, hands ahead of the eyes
-  drive: shape(-0.52, -0.1, 0.56, 0.02, 0.33, 0.03, 1.265, 0.26, 0.42, 'stride', 0.62, 'straight', HIGH, { hinge: 0.58 }),
-  ondrive: shape(-0.42, -0.08, 0.54, 0, 0.34, 0.04, 1.27, 0.26, 0.42, 'stride', 0.62, 'straight', HIGH),
-  coverdrive: shape(-0.76, -0.14, 0.58, 0.04, 0.32, 0.02, 1.26, 0.26, 0.42, 'stride', 0.68, 'wide', HIGH),
-  squaredrive: shape(-1.05, -0.18, 0.56, 0.06, 0.38, 0, 1.24, 0.24, 0.42, 'stride', 0.68, 'wide', HIGH, { open: 2.6 }),
-  defence: shape(-0.92, -0.14, 0.6, 0.06, 0.28, 0.02, 1.13, 0.24, 0.42, 'stride', 0.68, 'short', BLOCK, { on: 0.2, open: 0.3, rise: 0 }),
+  drive: shape(-0.52, -0.1, 0.7, 0.02, 0.28, 0.03, 1.17, 0.18, 0.42, 'stride', 0.7, 'straight', HIGH, { hinge: 0.58 }),
+  ondrive: shape(-0.42, -0.08, 0.68, 0, 0.29, 0.04, 1.18, 0.18, 0.42, 'stride', 0.7, 'straight', HIGH),
+  coverdrive: shape(-0.76, -0.14, 0.72, 0.04, 0.27, 0.02, 1.16, 0.18, 0.42, 'stride', 0.72, 'wide', HIGH),
+  squaredrive: shape(-1.05, -0.18, 0.66, 0.06, 0.36, 0, 1.17, 0.18, 0.42, 'stride', 0.7, 'wide', HIGH, { open: 2.6 }),
+  defence: shape(-0.92, -0.14, 0.74, 0.06, 0.27, 0.02, 1.06, 0.1, 0.36, 'stride', 0.7, 'short', FORWARD, { on: 0.2, open: 0.3, rise: 0 }),
   backdefence: shape(-1.12, -0.12, 0.3, 0.04, 0.29, 0.02, 1.36, 0.14, 0.4, 'back', 0.5, 'back', BLOCK, { on: 0.1, open: 0.3, rise: 0 }),
-  punch: shape(-0.95, -0.12, 0.26, 0.04, 0.33, 0.01, 1.36, 0.16, 0.42, 'back', 0.5, 'back', HIGH, { on: 0.35, open: 2.4, rise: 0.5 }),
-  cut: shape(-1.46, -0.12, 0.42, 0, 0.64, 0, 1.31, 0.12, 0.5, 'cut', 0.3, 'cut', OFFSIDE, { on: 0.2, open: 5.2, rise: 0.4 }),
-  latecut: shape(-1.7, -0.18, 0.38, -0.02, 0.44, -0.02, 1.28, 0.12, 0.5, 'cut', 0.4, 'cut', OFFSIDE, { on: 0, open: 0.4, rise: 0 }),
-  uppercut: shape(-1.42, -0.18, 0.06, -0.1, 0.46, 0, 1.4, -0.16, 0.4, 'cut', 0.3, 'cut', OFFSIDE, { on: 0, open: 1.2, rise: 0.8 }),
-  pull: shape(-0.14, 0.1, 0.03, -0.04, 0.58, 0, 1.47, 0, 0.5, 'open', 0.32, 'pull', LONG, { on: 0.1, open: 5.5, rise: 0.4, hinge: 0.5 }),
+  punch: shape(-0.95, -0.12, 0.24, 0.04, 0.34, 0.01, 1.4, 0.18, 0.42, 'back', 0.5, 'back', HIGH, { on: 0.35, open: 2.4, rise: 0.5 }),
+  cut: shape(-1.46, -0.12, 0.6, 0.05, 0.6, 0, 1.2, -0.1, 0.5, 'cut', 0.16, 'cut', OFFSIDE, { on: 0.2, open: 5.2, rise: 1 }),
+  latecut: shape(-1.7, -0.18, 0.56, 0, 0.42, -0.02, 1.17, -0.06, 0.5, 'cut', 0.24, 'cut', OFFSIDE, { on: 0, open: 0.4, rise: 0 }),
+  uppercut: shape(-1.42, -0.18, 0.02, -0.12, 0.46, 0, 1.33, -0.2, 0.4, 'cut', 0.16, 'cut', OFFSIDE, { on: 0, open: 1.2, rise: 0.8 }),
+  pull: shape(-0.14, 0.1, 0.2, -0.04, 0.56, 0, 1.33, -0.12, 0.5, 'open', 0.2, 'pull', LONG, { on: 0.1, open: 6.2, rise: 0.8, hinge: 0.56 }),
   hook: shape(-0.1, 0.14, -0.04, -0.12, 0.54, 0, 1.46, -0.1, 0.4, 'open', 0.36, 'pull', LONG, { on: 0, open: 5.5, rise: 0.6, hinge: 0.5 }),
   glance: shape(-0.55, 0.05, 0.46, 0.02, 0.33, 0.02, 1.28, 0.24, 0.42, 'press', 0.62, 'short', HIGH, { on: 0.2, open: 1.4, rise: 0.2 }),
   flick: shape(-0.68, 0.02, 0.42, 0.02, 0.32, 0.03, 1.31, 0.24, 0.42, 'press', 0.64, 'straight', HIGH, { on: 0.3, open: 4 }),
@@ -150,11 +150,11 @@ export type Touch = 'pad' | 'thigh' | 'helmet';
 const stance = (id: string, o: Omit<StanceStyle, 'id'>): StanceStyle => ({ id, ...o });
 export const STANCES: readonly StanceStyle[] = [
   // side-on, knees soft, flat back over the toes, bat tapping behind them and picked up towards second slip
-  stance('classical', { gap: 0.48, open: 0, yaw: -1.3, hip: 0.905, sit: 0.05, lean: 0.374, inside: 0, taps: 1, grip: [0.24, -0.16, -0.33], axis: [0.12, -0.8, 0.5], face: [0.78, 0.45, 0.4], wave: 0.012, tempo: 8, trigger: 'back-and-across' }),
+  stance('classical', { gap: 0.46, open: 0, yaw: -1.3, hip: 0.905, sit: 0.05, lean: 0.374, inside: 0, taps: 1, grip: [0.24, -0.16, -0.33], axis: [0.12, -0.8, 0.5], face: [0.78, 0.45, 0.4], wave: 0.012, tempo: 8, trigger: 'back-and-across' }),
   // upright and narrow, bat already up, hardly moves
   stance('tall', { gap: 0.4, open: 0.02, yaw: -1.25, hip: 0.94, sit: 0.03, lean: 0.281, inside: 0, taps: 0, grip: [0.23, -0.2, -0.24], axis: [0.1, -0.56, 0.8], face: [0.8, 0.5, 0.25], wave: 0.02, tempo: 6, trigger: 'press' }),
   // low and wide, bat picked up level behind him
-  stance('crouched', { gap: 0.54, open: 0.01, yaw: -1.32, hip: 0.87, sit: 0.065, lean: 0.446, inside: 0, taps: 2, grip: [0.25, -0.14, -0.34], axis: [0.12, -0.92, 0.28], face: [0.75, 0.4, 0.5], wave: 0.014, tempo: 9, trigger: 'back-and-across' }),
+  stance('crouched', { gap: 0.5, open: 0.01, yaw: -1.32, hip: 0.87, sit: 0.065, lean: 0.446, inside: 0, taps: 2, grip: [0.25, -0.14, -0.34], axis: [0.12, -0.92, 0.28], face: [0.75, 0.4, 0.5], wave: 0.014, tempo: 9, trigger: 'back-and-across' }),
   // two eyes on the bowler, front foot to leg; it comes back into line as the ball is bowled
   stance('open', { gap: 0.48, open: 0.18, yaw: -1.0, hip: 0.91, sit: 0.035, lean: 0.338, inside: 0.03, taps: 0, grip: [0.23, -0.2, -0.24], axis: [0.1, -0.6, 0.78], face: [0.78, 0.55, 0.2], wave: 0.03, tempo: 7, trigger: 'close', toe: -0.95 }),
   // a hitter: wide base, hands high by the back shoulder, waiting

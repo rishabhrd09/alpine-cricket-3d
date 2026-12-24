@@ -336,7 +336,7 @@ void figCloth( inout vec3 col, bool trousers ) {
 			float w = uWear.y, e = max( foot, 0.0008 );
 			float side = sleeve ? 0.0 : figStep( - e, e, abs( p.x ) - mix( 0.182, 0.262, figStep( 1.08, 1.335, p.y ) ) ) * step( p.y, 1.335 );
 			float yoke = sleeve ? 0.0 : figStep( - e, e, p.y - ( 1.425 - abs( p.x ) * 0.16 ) );
-			float cuff = sleeve ? 1.0 - figStep( - e, e, vRest.y - ( vRest.y > 1.1 ? 1.243 : 0.985 ) ) : 0.0;
+			float cuff = sleeve ? 1.0 - figStep( - e, e, vRest.y - ( vMask > 1.5 ? 0.985 : 1.243 ) ) : 0.0;
 			float tone = 0.0;
 			if ( w < 0.5 ) { float s = abs( fract( ( p.y + abs( p.x ) * 0.55 ) * 11.0 ) - 0.5 ) * 2.0; tone = figStep( 0.45, 0.55, s ) * figStep( 1.36, 1.12, p.y ); side = 0.0; }
 			else if ( w < 1.5 ) { tone = figStep( 0.0, 1.0, 1.0 - fract( ( p.y - p.x * 0.35 ) * 16.0 ) ) * figStep( 1.40, 1.05, p.y ); yoke = 0.0; }

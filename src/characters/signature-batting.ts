@@ -162,7 +162,7 @@ const TECHNIQUE: Readonly<Record<string, Technique>> = {
     slog: ends({ fallaway: 6, onehand: 2 }), pickup: ends({ onehand: 3, fallaway: 3 }), pull: ends({ swivel: 2, lazy: 1 }), hook: ends({ fallaway: 4 }), coverdrive: ends({ onehand: 1.6, over: 1 }), loft: ends({ onehand: 2.4, fallaway: 1.6 }), slogsweep: ends({ sweepover: 3 }) }),
   // nothing is hurried: a high, loose lift, hands by the ear, one leg in the air for the short ball
   rohit: t({ ...G.textbook, bottomTurn: 0.08 }, lift(74, 16, 6, 0, -0.01), swing(1.04, 0.82, 0.56, 0.12, 0.03, 1.12), {
-    pull: ends({ lazy: 9 }, { arms: 1.02 }, { lean: -0.02, z: 1.5, w: 0.26 }), hook: ends({ lazy: 9 }), coverdrive: ends({ flow: 2.2, high: 1 }), loft: ends({ flow: 2.4, high: 2 }), drive: ends({ high: 1.6, present: 1 }), pickup: ends({ lazy: 2.4, whip: 1 }), punch: ends({ check: 1.4, high: 1 }) }),
+    pull: ends({ lazy: 9 }, { arms: 1.02 }, { lean: 0.16, z: 1.35, w: 0.16 }), hook: ends({ lazy: 9 }), coverdrive: ends({ flow: 2.2, high: 1 }), loft: ends({ flow: 2.4, high: 2 }), drive: ends({ high: 1.6, present: 1 }), pickup: ends({ lazy: 2.4, whip: 1 }), punch: ends({ check: 1.4, high: 1 }) }),
   gill: t(G.textbook, lift(76, 10, 5, 0, 0.04), swing(1.06, 0.76, 0.42, 0.04, 0, 1), {
     pull: ends({ pulldown: 5, rolled: 1 }, { arms: 0.78, tempo: 0.86 }, { open: 4.2 }), drive: ends({ present: 2.4, maker: 1.6 }), punch: ends({ present: 3, maker: 1.4 }), coverdrive: ends({ high: 1.2, present: 1 }), ondrive: ends({ present: 1.6 }) }),
   jaiswal: t(G.firm, lift(80, 14, 7, 1, 0.03), swing(1.05, 0.84, 0.6, 0.12, -0.02, 0.94), { squaredrive: ends({ carve: 2.4 }), coverdrive: ends({ flourish: 1.2, high: 1 }), loft: ends({ flourish: 2.4 }), slogsweep: ends({ sweepover: 3 }), uppercut: ends({ ramp: 1.4 }) }),
@@ -216,11 +216,11 @@ const TECHNIQUE: Readonly<Record<string, Technique>> = {
   sehwag: t(G.firm, lift(70, 38, 5, 0, -0.02), swing(1.1, 0.86, 0.54, 0.3, 0, 0.88), {
     squaredrive: ends({ carve: 9 }), cut: ends({ carve: 6, slash: 2 }), uppercut: ends({ carve: 3, ramp: 1.6 }), coverdrive: ends({ high: 3, shoulder: 1 }), loft: ends({ high: 2.4, flow: 1.4 }), insideout: ends({ high: 2, flow: 2 }), slogsweep: ends({ sweepover: 2 }), drive: ends({ high: 1.6, present: 1 }) }),
   dravid: t(G.textbook, lift(68, 44, 2), swing(1.05, 0.82, 0.42, 0.36, 0.06, 1.08), {
-    coverdrive: ends({ flow: 5, crane: 1.6, maker: 1.4 }, undefined, { lean: 0.66, z: 1.18, on: 0.7 }), drive: ends({ maker: 3, flow: 1 }), ondrive: ends({ maker: 3, present: 1 }), defence: { shape: { lean: 0.7, z: 1.08, w: 0.74 } }, backdefence: { shape: { z: 1.39, lean: 0.26 } },
+    coverdrive: ends({ flow: 5, crane: 1.6, maker: 1.4 }, undefined, { lean: 0.66, z: 1.18, on: 0.7 }), drive: ends({ maker: 3, flow: 1 }), ondrive: ends({ maker: 3, present: 1 }), defence: { shape: { lean: 0.82, z: 1.02, w: 0.74 } }, backdefence: { shape: { z: 1.39, lean: 0.26 } },
     flick: ends({ whip: 3, roll: 1 }, { roll: 0.62, lag: 0.88 }), pull: ends({ rolled: 4 }), cut: ends({ cut: 1.4, cutdown: 1 }), squaredrive: ends({ high: 2, crane: 2 }) }),
   // a big high loop from wide of gully, the elbow, then the hips: rolled down in front of square
   ponting: t(G.firm, lift(74, 42, 6, 1, 0.01), swing(1.04, 0.86, 0.52, 0.36, -0.04, 0.95), {
-    pull: ends({ rolled: 10 }, { arms: 1.06 }, { z: 1.42, lean: 0.08, w: 0.42, open: 6.4 }), hook: ends({ rolled: 3, swivel: 3 }), drive: ends({ maker: 2, present: 2, flow: 1 }, undefined, { lean: 0.62, z: 1.2 }), coverdrive: ends({ maker: 1.4, high: 1.4 }, undefined, { lean: 0.62, z: 1.21 }), ondrive: ends({ present: 2 }), cut: ends({ cut: 2 }) }),
+    pull: ends({ rolled: 10 }, { arms: 1.06 }, { z: 1.33, lean: 0.22, w: 0.3, open: 6.8 }), hook: ends({ rolled: 3, swivel: 3 }), drive: ends({ maker: 2, present: 2, flow: 1 }, undefined, { lean: 0.62, z: 1.2 }), coverdrive: ends({ maker: 1.4, high: 1.4 }, undefined, { lean: 0.62, z: 1.21 }), ondrive: ends({ present: 2 }), cut: ends({ cut: 2 }) }),
   sangakkara: t(G.textbook, lift(66, 28, 2), swing(1.04, 0.8, 0.42, 0.22, -0.01, 1.06), {
     coverdrive: ends({ crane: 14, flow: 0.6 }, undefined, { feet: 'lunge', lean: 0.5, z: 1.06, w: 0.6, rise: 0.5 }), squaredrive: ends({ crane: 9 }, undefined, { feet: 'lunge', lean: 0.5, z: 1.05, w: 0.6 }), drive: ends({ maker: 2, high: 1 }), flick: ends({ whip: 2.4 }), cut: ends({ cut: 2.4 }), pull: ends({ swivel: 1.6, lazy: 1 }), punch: ends({ maker: 2 }) }),
   // past the vertical, arms at full stretch, and the bat ends behind his back

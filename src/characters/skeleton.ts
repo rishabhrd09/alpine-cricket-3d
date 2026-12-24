@@ -31,6 +31,8 @@ export const OFFSET = Float32Array.from(REST, (v, i) => (PARENT[(i / 3) | 0] < 0
 export const THIGH = 0.43516, SHIN = 0.43682, UARM = 0.2537, FARM = 0.26069;
 /** wrist to the middle of the closed fist, and how far that is in front of the palm's bones */
 export const PALM = 0.066, FIST = 0.022;
+/** the slant at which a handle lies across the palm, towards the tips of the fingers on the side of the thumb, rad */
+export const SLANT = 0.85;
 export const HIP_H = 0.98, ANKLE_H = 0.098, LEG = THIGH + SHIN, ARM = UARM + FARM + PALM;
 /** from the ankle to the ball of the foot and to the heel, along the foot */
 const BALL_OF_FOOT = 0.125, HEEL = 0.055;
@@ -203,7 +205,7 @@ function reject(a: Vec3, n: Vec3): Vec3 { const d = dot(a, n); a[0] -= n[0] * d;
 const v1: Vec3 = [0, 0, 0], v2: Vec3 = [0, 0, 0], v3: Vec3 = [0, 0, 0], v4: Vec3 = [0, 0, 0], v5: Vec3 = [0, 0, 0], X: Vec3 = [0, 0, 0], Y: Vec3 = [0, 0, 0], Z: Vec3 = [0, 0, 0];
 
 // Knuckle hinges from the index finger to the little finger.
-const KNUCKLE: readonly [Vec3, Vec3] = [[0.0217, 0.1517, 0.9882], [0.0217, -0.1517, -0.9882]];
+export const KNUCKLE: readonly [Vec3, Vec3] = [[0.0217, 0.1517, 0.9882], [0.0217, -0.1517, -0.9882]];
 
 /** Pitch-frame point to the figure's frame. */
 function toRig(r: Rig, x: number, y: number, z: number, out: Vec3): Vec3 {

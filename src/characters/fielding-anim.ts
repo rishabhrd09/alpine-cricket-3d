@@ -10,7 +10,7 @@ import { EASY, curve, ease1, hash, motionOf, overlay, pathOf, poise, wander } fr
 import type { Motion, Playing, Stance } from './motion-body.ts';
 import { clipAt, makeMoment } from './recorded.ts';
 import type { ClipName, Moment } from './recorded.ts';
-import { aimKnee } from './skeleton.ts';
+import { aimKnee, SLANT } from './skeleton.ts';
 import type { BodyPose, Rig } from './skeleton.ts';
 
 export { strideLength } from './motion-body.ts';
@@ -694,7 +694,6 @@ function leanOnBat(): void {
   glance(k * (cross ? 1 : 0.7));
 }
 
-const SLANT = 0.85;
 /** Turns the right hand so that a bat held in it (see `batFromHand`) points along (f, l, z), blade facing across the body. */
 function carryBat(w: number, f: number, l: number, z: number, tilt = m.act === 'lean' || m.act === 'idle' ? 0.35 : 0): void {
   const d = Math.hypot(f, l, z) || 1; f /= d; l /= d; z /= d;

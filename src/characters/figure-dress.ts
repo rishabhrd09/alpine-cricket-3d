@@ -1,6 +1,6 @@
 // Builds one cricketer: a head of their own, clothes and equipment for the role, assembled into one mesh.
 import * as THREE from 'three';
-import { clamp01, mulberry32 } from '../core/math.ts';
+import { clamp01, lerp, mulberry32 } from '../core/math.ts';
 import type { FigureSpec } from './figure.ts';
 import { FOLDS } from './figure-assets.ts';
 import type { FigureAssets } from './figure-assets.ts';
@@ -13,6 +13,7 @@ import { makeFigureUniforms } from './figure-material.ts';
 import type { FigureUniforms } from './figure-material.ts';
 import { MeshBuilder, PAL, SURF } from './figure-mesh.ts';
 import { makePrint } from './figure-print.ts';
+import { battingGloves } from './figure-gloves.ts';
 import { B } from './skeleton.ts';
 
 /** What each cut is made of: strips of strands on top, and short fur whose length runs from the clipped edge to the crown. */
@@ -98,7 +99,15 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   // clothes
   const batter = spec.role === 'batter', keeper = spec.role === 'keeper', gloved = batter || keeper, long = spec.sleeves === 'long' || spec.jumper === true;
   const top = spec.jumper ? 'jumper' : long ? 'shirtL' : !whites && !gloved && !umpire && rnd() < 0.5 ? 'shirtU' : 'shirtS', legs = gloved ? 'trousersB' : 'trousers';
-  const body = m.add(part(top), { surf: spec.jumper ? SURF.KNIT : SURF.CLOTH, pal: PAL.SHIRT, mask: FOLDS.indexOf(top) }), knit = spec.jumper ? 0.35 : 1;
+  // a long sleeve lies along the forearm and closes round the wrist
+  const shirt = part(top), sewn = new Float32Array(shirt.position);
+  if (long && !spec.jumper) for (let i = 0; i < shirt.count; i++) {
+    if (shirt.uv![i * 2 + 1] >= 0.435) continue;
+    const y = sewn[i * 3 + 1], down = smooth(1.2, 1.06, y), ax = (sewn[i * 3] < 0 ? -1 : 1) * 0.2125, az = -0.038, dx = sewn[i * 3] - ax, dz = sewn[i * 3 + 2] - az, r = Math.hypot(dx, dz), snug = 0.034 + 0.014 * smooth(0.97, 1.12, y);
+    const q = r > snug ? lerp(1, (snug + (r - snug) * 0.38) / r, down) : 1;
+    sewn[i * 3] = ax + dx * q; sewn[i * 3 + 2] = az + dz * q;
+  }
+  const body = m.add(shirt, { position: sewn, surf: spec.jumper ? SURF.KNIT : SURF.CLOTH, pal: PAL.SHIRT, mask: FOLDS.indexOf(top) }), knit = spec.jumper ? 0.35 : 1;
   // sleeves hang free at the hem, an open shirt at its tail; a tucked one only bellies out at the small of the back
   m.loosen(body, (_x, y, z, v) => {
     // the sleeves have the lower part of the pattern to themselves
@@ -140,10 +149,11 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
     // only as much of it as can be seen up the sleeve: any more would come through the cloth when the elbow bends
     m.add(arm, { surf: SURF.SKIN, pal: PAL.SKIN, position: at, keep: (_x, y) => y < hem + (long ? 0.06 : 0.11) });
     if (!gloved) { m.add(part(`hand${s}`), { surf: SURF.SKIN, pal: PAL.SKIN }); continue; }
-    const g = batter ? 'glove' : 'keeperglove';
-    m.add(part(`${g}-back`), { surf: SURF.GLOVE, pal: PAL.GLOVES, mirror }); m.add(part(`${g}-strap`), { surf: SURF.STRAP, pal: PAL.TRIM, mirror });
-    m.add(part(`${g}-palm`), { surf: SURF.GLOVE, pal: batter ? PAL.WHITE : PAL.TRIM, mirror });
-    if (keeper) m.add(part(`${g}-lining`), { surf: SURF.FOAM, pal: PAL.BLACK, mirror });
+    if (batter) { if (!mirror) battingGloves(m); } else {
+      const g = 'keeperglove';
+      m.add(part(`${g}-back`), { surf: SURF.GLOVE, pal: PAL.GLOVES, mirror }); m.add(part(`${g}-strap`), { surf: SURF.STRAP, pal: PAL.TRIM, mirror });
+      m.add(part(`${g}-palm`), { surf: SURF.GLOVE, pal: PAL.TRIM, mirror }); m.add(part(`${g}-lining`), { surf: SURF.FOAM, pal: PAL.BLACK, mirror });
+    }
     const p = batter ? 'pad' : 'keeperpad';
     m.add(part(`${p}-face`), { surf: SURF.PAD, pal: PAL.PADS, mirror }); m.add(part(`${p}-knee`), { surf: SURF.PAD, pal: PAL.PADS, mirror });
     m.add(part(`${p}-back`), { surf: SURF.FOAM, pal: PAL.WHITE, mirror }); m.add(part(`${p}-strap`), { surf: SURF.STRAP, pal: whites ? PAL.WHITE : PAL.TRIM, mirror, to: 1 });
