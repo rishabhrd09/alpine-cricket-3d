@@ -391,7 +391,8 @@ function flick(): void {
   if (far) shape(0.03 * k, 0.1 * k * smooth(0.05, 0.2, t), 0.2 * k * smooth(0.06, 0.24, t), 0, -s * ease1([[0, 0.35], [0.16, -0.1], [0.3, -0.4], [0.7, 0]], t));
   else shape(0.2 * k * smooth(-0.1, 0.12, t), 0.5 * k, 0.3 * k, -s * 0.15 * k, s * ease1([[0, -0.35], [0.16, 0.12], [0.32, 0.35], [0.7, 0]], t));
   const still = m.v < 1.2 && t < 0.62;
-  M.stride(m, stand(0.12), still ? 3 : 0);
+  // (the other foot finishes the step it was on)
+  M.stride(m, stand(0.12), still ? off + 1 : 0);
   if (still) M.step(m, off, 1, t / 0.15, far ? 0.22 : 0.42, s * 0.1, 0, 0.05);
   M.body(P, m, 26, 0.85); M.swingArms(P, m);
   if (far) { curve([[0, 0.12, -0.3, 1.42], [0.08, 0.0, -0.36, 1.62], [0.16, 0.42, -0.3, 1.72], [0.26, 0.6, -0.08, 1.24], [0.44, 0.3, -0.02, 0.92]], t, _c); arm(main, k, _c[0], s * _c[1], _c[2], 0.3, -s, -0.1, t < 0.16 ? 0.72 : 0.1); }

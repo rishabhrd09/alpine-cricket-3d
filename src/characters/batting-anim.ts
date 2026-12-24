@@ -252,9 +252,14 @@ export class BatterBody {
     if (S.back) {
       // with time in hand the front foot follows the back one at once, the hips go with them, and he is waiting for the ball when it comes
       const down = clamp(t + 0.2, t + 0.1, Math.max(t + 0.1, land - 0.08));
-      there = Math.min(tc, down + 0.06);
+      // (a long way to go takes all the time there is)
+      there = lerp(Math.min(tc, down + 0.06), tc, smooth(0.4, 0.68, Math.hypot(this.body.hx - this.hx.x, this.body.hy - this.hy.x)));
       rear.to(bx, by, bh, bp, t, down); front.to(fx, fy, fh, fp, Math.max(t + 0.04, Math.min(land - 0.2, t + 0.07)), Math.min(land + 0.02, t + 0.32));
-    } else { front.to(fx, fy, fh, fp, Math.max(t, land - 0.26), land, fk); rear.to(bx, by, bh, bp, Math.max(t + 0.05, tc - 0.14), Math.max(t + 0.2, tc + 0.05), bk); }
+    } else {
+      // reaching for a wide one the hips would leave the back leg behind: it pushes off early and is dragged along on its toe
+      const far = smooth(0.5, 0.78, Math.hypot(this.body.hx - rear.x.x, this.body.hy - rear.y.x));
+      front.to(fx, fy, fh, fp, Math.max(t, land - 0.26), land, fk); rear.to(bx, by, bh, bp, Math.max(t + 0.05, tc - 0.14 - 0.12 * far), Math.max(t + 0.2, tc + 0.05 - 0.07 * far), bk);
+    }
     // Everything arrives with the bat: weight still moving into the ball, hips already open, the shoulders just coming round.
     const B = this.body;
     this.hx.go(B.hx, there, on); this.hy.go(B.hy, there); this.tx.go(X, there, on); this.ty.go(Y, there); this.tz.go(B.Z, tc); this.yaw.go(spec.yaw, tc, turn * 0.5); this.hipYaw.go(0.2, tc, turn * 0.8);
@@ -301,13 +306,15 @@ export class BatterBody {
    *  the bat for a defensive push, inside a ball on the legs. */
   private makeRoom(sw: Swing, turn: number): number {
     const m = this.m, f = this.room, b = this.body, R = this.trial, legs = sw.kind === 'flick' || sw.kind === 'glance' || sw.spec.crouch > 0.6;
+    // bat and pad close together in defence; a free swing of the arms wants daylight beside the front leg
+    const gap = legs ? 0.03 : sw.kind === 'defence' || sw.kind === 'backdefence' ? 0.035 : 0.08;
     let moved = 0;
     for (let n = 0; n < 9 && moved < 0.62; n++) {
       this.tryAt(sw, turn, 0);
       let worst = 0.002, k = -1, nx = 0, ny = 1;
       for (let i = 0; i < 5; i++) {
         this.axis(i, R, _p, _q);
-        const d = approach(sw.C, sw.vin, _p, _q, _n), lack = this.parts[i].shape.r + BALL.radius + (i < 2 ? 0.03 : 0.045) - d;
+        const d = approach(sw.C, sw.vin, _p, _q, _n), lack = this.parts[i].shape.r + BALL.radius + (i < 2 ? gap : 0.045) - d;
         if (lack > worst) { worst = lack; k = i; nx = _n[0]; ny = _n[1] * m; }
       }
       if (k < 0) break;
@@ -649,7 +656,8 @@ export class BatterBody {
     if (!(dt > 0 && dt < 0.1)) { this.sag = need; this.sagV = 0; }
     else { const y = need > this.sag ? 44 : 14, j = this.sag - need, q = this.sagV + j * y, e = Math.exp(-y * dt); this.sag = clamp(need + (j + q * dt) * e, this.sag - 2.2 * dt, this.sag + 2.2 * dt); this.sagV = clamp((this.sagV - q * y * dt) * e, -2.2, 2.2); }
     // and never higher than the leg he stands on lets them be
-    if (held > this.sag) this.sag = held;
+    // (a foot come down out of reach pulls him down to it quickly, not at once)
+    if (held > this.sag) this.sag = dt > 0 && dt < 0.1 ? Math.min(held, this.sag + 4.2 * dt) : held;
     P.pz -= this.sag;
     this.held = this.loose(t);
     this.batAt(t, this.bat);
@@ -699,7 +707,11 @@ export class BatterBody {
       // round on the ball of the back foot, the front leg off the ground and down again behind him
       X = hx - 0.03; r.to(r.x1, r.y1, r.h1 + 0.85, 0.7, t, t + 0.36, 0, 0.1); f.to(r.x1 - 0.1, r.y1 + 0.42, f.h1 + 1.1, 0.1, t + 0.02, t + 0.48, 0, 2.4);
     } else if (legs === 'toes') { r.to(r.x1, r.y1, r.h1 + 0.25, 0.8, t, t + 0.2, 0, 0.1); f.to(f.x1 + 0.02, f.y1, f.h1 + 0.2, 0.55, t, t + 0.22, 0, 0.2); }
-    else if (legs === 'through' && full) { r.to(f.x1 + 0.18, f.y1 + 0.24, -0.7, 0, t + 0.1, t + 0.52); hx += 0.2; X += 0.12; }
+    else if (legs === 'through' && full) {
+      // and the hips go over the foot that comes through, however far out the front leg was cleared
+      const wide = clamp(f.y1 + 0.24 - b.hy - 0.3, 0, 0.4); r.to(f.x1 + 0.18, f.y1 + 0.24, -0.7, 0, t + 0.1, t + 0.52); hx += 0.2; X += 0.12;
+      this.hy.go(b.hy + wide, t1); this.ty.go(b.Y + wide, t1);
+    }
     else if (legs === 'cross' && full) { r.to(r.x1 + 0.16, r.y1 + 0.08, r.h1 + 0.75, 0.8, t + 0.02, t + 0.36, 0, 0.3); hx += 0.05; X += 0.03; }
     else if (full) { hx += (legs === 'drag' ? 0.1 : 0.05) * p; X += (legs === 'drag' ? 0.09 : 0.05) * p; if (legs === 'drag') r.to(r.x1 + 0.3 * p, r.y1 - 0.05, -1.2, 1.0, t + 0.02, t + 0.4, 0, 0.25); }
     this.hx.go(hx, t1); this.tx.go(X, t1);

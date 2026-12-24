@@ -219,7 +219,7 @@ function shape(act: BowlingAction, up: Approaching): void {
     const d = stepTime(vv), c = Math.max(d * contact(vv), i ? 0 : 0.17), x = along(on + c * 0.5) + (0.03 + 0.03 * vv) * k, f: Fall = { left: isLeft, a: x, l: drift(x) + (isLeft ? -0.085 : 0.085) * k, on, off: on + c, v: vv, kind: 'follow', h: isLeft ? 0.1 : -0.1, turn: 0 };
     if (i === 0) {
       const bx = aB + 0.14 * k, q = w.land;
-      f.way = { a: x, path: wayOf([[quit, aB, lB, 0], [tR - 0.01, Math.max(bx + 0.12 * k, along(tR - 0.01) - 0.7 * k), lB + 0.03, 0.03 * k + kick * 0.2], [tR + q * 0.3, lerp(bx, aF, 0.66), lerp(lB, lF, 0.5) + 0.1 * k, 0.06 * k + kick * 0.85], [tR + q * 0.62, lerp(aF, x, 0.42), lerp(lF, f.l, 0.3) + side, 0.12 * k + kick * 0.18], [tR + q * 0.86, lerp(aF, x, 0.87), f.l + 0.03, 0.07 * k], [on, x, f.l, 0]]),
+      f.way = { a: x, path: wayOf([[quit, aB, lB, 0], [tR - 0.01, Math.max(bx + 0.12 * k, along(tR - 0.01) - 0.7 * k), lB + 0.03, 0.03 * k + kick * 0.2], [tR + q * 0.25, lerp(bx, aF, 0.6), lerp(lB, lF, 0.5) + 0.1 * k, 0.06 * k + kick * 0.72], [tR + q * 0.62, lerp(aF, x, 0.38), lerp(lF, f.l, 0.3) + side, 0.12 * k + kick * 0.42], [tR + q * 0.86, lerp(aF, x, 0.87), f.l + 0.03, 0.07 * k], [on, x, f.l, 0]]),
         heel: curveOf([[quit, 1.15], [tR, 1.3], [tR + q * 0.3, 1.25 + 0.5 * w.kick], [tR + q * 0.62, 0.9], [on - 0.04, 0.05], [on, 0]]) };
     }
     falls.push(f);

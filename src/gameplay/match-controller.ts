@@ -545,7 +545,7 @@ export class MatchController implements PlayHost {
   private edgy(lateral: number): number {
     if (this.match.format.id !== 'test' || this.delivery?.spin) return lateral;
     const inside = lateral * offSign(this.hand) > 0, k = lerp(1.6, 2.6, clamp01(conventionalStrength(this.cond) * this.conditions.swing));
-    return k * (inside && this.rng() < 0.4 ? -lateral : lateral);
+    return inside && this.rng() < 0.4 ? -lateral * k * 1.2 : lateral * k;
   }
   /** Before he presses, the batter already moves towards the ball: forward or back, on the side he is aiming at. */
   private shapeUp(): void {

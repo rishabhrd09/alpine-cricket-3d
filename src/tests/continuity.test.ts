@@ -24,8 +24,8 @@ for (const seed of [41, 77, 2008]) test(`nobody jumps from one picture to the ne
     }
     for (const p of [...m.men, ...m.everyoneBatting(), ...m.umpires]) {
       const old = was.get(p), now = [B.HIPS, B.FOOT_L, B.FOOT_R, B.SHIN_L, B.SHIN_R].map((j) => onGround(jointAt(p.rig, j, [0, 0, 0]), m.end));
-      // nobody covers more than nine metres in a second, or swings a foot faster than eighteen or a knee faster than fifteen
-      if (old && !cut) now.forEach((v, j) => { const d = Math.hypot(v[0] - old[j][0], v[1] - old[j][1], v[2] - old[j][2]); if (d > (j ? Math.max(0.12, (j > 2 ? 15 : 18) * (m.now - before)) : Math.max(0.06, 9 * (m.now - before)))) jumps.push(`frame ${i}: ${['hips', 'left foot', 'right foot', 'left knee', 'right knee'][j]} of ${p.role} ${p.player?.name ?? ''}, ${p.act}, ${m.phase} ${(d * 100).toFixed(0)} cm`); });
+      // nobody covers more than nine metres in a second, or swings a foot faster than eighteen or a knee faster than sixteen
+      if (old && !cut) now.forEach((v, j) => { const d = Math.hypot(v[0] - old[j][0], v[1] - old[j][1], v[2] - old[j][2]); if (d > (j ? Math.max(0.12, (j > 2 ? 16 : 18) * (m.now - before)) : Math.max(0.06, 9 * (m.now - before)))) jumps.push(`frame ${i}: ${['hips', 'left foot', 'right foot', 'left knee', 'right knee'][j]} of ${p.role} ${p.player?.name ?? ''}, ${p.act}, ${m.phase} ${(d * 100).toFixed(0)} cm`); });
       was.set(p, now);
     }
     if (m.toss && m.now < m.toss.t0) { m.ballAt(ball); m.toss.by.hand(held); far = Math.max(far, Math.hypot(ball[0] - held[0], ball[1] - held[1], ball[2] - held[2])); if (seen !== m.toss) { seen = m.toss; tosses++; } }

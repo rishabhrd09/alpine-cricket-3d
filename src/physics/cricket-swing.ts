@@ -58,8 +58,8 @@ export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> 
   squaredrive: S('Square drive', 'vertical', 'front', 1.45, 1.0, 80, 60, 105, 4.5, 23, { crouch: 0.3 }),
   latecut: S('Late cut', 'cross', 'back', 0.5, 0.42, 142, 112, 168, 3, 8, { back: -1.4, through: 0.9, soft: 0.85, r: 0.86, slope: 48 }),
   cut: S('Square cut', 'cross', 'back', 0.72, 0.62, 88, 48, 118, 5, 25, { back: -2.1, through: 1.9 }),
-  pull: S('Pull', 'cross', 'back', 1.15, 1.02, -84, -122, -38, 6, 26, { back: -2.0, through: 2.5 }),
-  hook: S('Hook', 'cross', 'back', 1.05, 0.95, -122, -158, -92, 7, 24, { back: -1.9, through: 2.5, e0: 2 }),
+  pull: S('Pull', 'cross', 'back', 1.74, 1.64, -84, -122, -38, 6, 26, { back: -2.0, through: 2.5 }),
+  hook: S('Hook', 'cross', 'back', 1.66, 1.58, -122, -158, -92, 7, 24, { back: -1.9, through: 2.5, e0: 2 }),
   glance: S('Leg glance', 'vertical', 'front', 1.35, 0.95, -142, -170, -112, 2.5, 7, { r: 0.86, back: -1.0, through: 0.8, soft: 0.85, crouch: 0.16 }),
   flick: S('Flick off the pads', 'vertical', 'front', 1.5, 1.05, -66, -115, -34, 4, 21, { r: 0.92, back: -1.9, through: 2.0, crouch: 0.2 }),
   sweep: S('Sweep', 'cross', 'front', 1.85, 1.6, -98, -140, -58, 6, 18, { back: -1.8, through: 2.1, zMin: 0.16, zMax: 1.1, crouch: 0.92, slope: 26 }),
@@ -221,7 +221,7 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   const left = early * (1 - assist), xc = clamp(xh - clamp(early * 6, -0.4, 0.32) * assist, 0.3 + adv, xh + 0.45);
   const tHere = path.timeAtX(xc), tMeet = Number.isFinite(tHere) ? tHere : tArr, tHit = tMeet + left;
   const C = path.at(tMeet + clamp(left, -0.03, 0.03) * assist, [0, 0, 0]);
-  C[0] = clamp(C[0], 0.25 + adv, xh + 0.7);
+  C[0] = clamp(C[0], 0.25 + adv, xh + 0.36);
   // a batter reaches a metre outside off, not far down leg
   const yRel = C[1] * os, reachY = clamp(yRel, -0.6, 1.08);
   C[1] = reachY * os + (o.lateralError ?? 0);
@@ -230,6 +230,8 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   // mistimed: early drags it round to leg and up in the air, late leaves the face open and the ball squirts to the off
   const late = Math.max(0, early), hurried = Math.max(0, -early);
   let aim = stroke.aim;
+  // a short ball at the body is helped round the corner: to drag it in front of square he would have to run round to the far side of it
+  if (stroke.kind === 'pull' || stroke.kind === 'hook') { const fine = lerp(-44, -128, smooth(-0.2, 0.62, -yRel)); if (aim > fine) aim = lerp(aim, fine, 0.8); }
   if (spec.plane !== 'under') aim += clamp(early * 420, -38, 38) * (spec.soft < 0.6 ? 0.5 : 1);
   const loft = clamp(stroke.loft, 0, 1.4);
   const elev = lerp(spec.e0, spec.e1, loft) + clamp(hurried * 260, 0, 16) - clamp(late * 120, 0, 6);
