@@ -69,7 +69,9 @@ const SCENES = [
   { page: 0, id: 'review', about: 'Decision review with ball tracking', run: async (pg) => { await review(pg); await wait(pg, 7.9); must((await pg.evaluate(() => alpine.game.m.review?.stage)) === 'track', 'ball tracking is not on screen'); } },
   { page: 0, id: 'wheel', about: 'Wagon wheel and charts', run: async (pg) => {
     await start(pg, 'watch', { tod: 'golden', seed: 12 }, 'setup');
-    await pg.evaluate(async () => { const g = alpine.game; await g.simulate(60); alpine.loop.advance(0.5, 1 / 30); g.openCard('wheel'); });
+    await pg.evaluate(async () => { const g = alpine.game; await g.simulate(60); alpine.loop.advance(0.5, 1 / 30); g.openCard('card'); });
+    must(await pg.evaluate(() => [...document.querySelectorAll('.scorecard table')].filter((t) => t.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && t.rows.length > 1).length === 2), 'batting and bowling are not both on the card');
+    await pg.evaluate(() => { alpine.game.openCard('wheel'); });
   } },
   { page: 1, id: 'film', about: 'The film: the batter waits', run: async (pg) => { await pg.evaluate(async () => { const g = alpine.game; g.drawing = false; await g.playFilm(); g.film.start(g.film.shots.findIndex((s) => s.id === 'eyes')); alpine.loop.advance(1.2, 1 / 30); }); }, after: async (pg) => { await pg.keyboard.press('Escape'); await pg.waitForFunction(() => alpine.game.menus.screen === 'home', null, { timeout: 60000, polling: 200 }); } },
   { page: 1, id: 'cover-drive', about: 'Broadcast camera: cover drive', run: async (pg) => { await start(pg, 'bat', { format: 't5', seed: 7 }, 'setup'); await pg.keyboard.press('Digit1'); return bat(pg, { aim: 40, wanted: /cover drive/i, after: 0.16 }); } },

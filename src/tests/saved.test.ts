@@ -72,6 +72,16 @@ test('a challenge put away keeps its goal, and is judged from where it began', (
   assert.ok(n.verdict, 'it ends with a verdict');
 });
 
+test('a field set by hand stands as it was left, for a left-hander too', () => {
+  for (const id of ['ind', 'nzl']) {
+    const m = new MatchController({ format: 'test', teams: [id, 'rsa'], first: 0, humans: [false, true], seed: 11 }); m.pickBowler(m.suggest().id); m.start();
+    m.placeField(m.spots.map(([x, y], i): [number, number] => (i === 5 ? [x + 3, y] : [x, y])), true); const spots = structuredClone(m.spots);
+    const n = new MatchController(away(m.state() as MatchState).settings); n.resume(away(m.state() as MatchState));
+    assert.equal(n.hand, 'left'); assert.ok(n.custom);
+    n.spots.forEach(([x, y], i) => assert.ok(Math.hypot(x - spots[i][0], y - spots[i][1]) < 0.01, `${id} ${i}`));
+  }
+});
+
 test('nothing is put away in the middle of a ball, and damaged storage is no match', () => {
   const m = start({ format: 't5', seed: 4 });
   run(m, () => m.phase === 'flight'); assert.equal(m.state(), null);
