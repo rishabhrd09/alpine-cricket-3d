@@ -80,10 +80,10 @@ export const SCENARIOS: readonly Scenario[] = [
     now: { runs: 38, wickets: 2, overs: 11, in: at(1, [21, 30], [1, 7]) }, overs: 16, goal: { kind: 'score', runs: 110 }, stars: { by: 'lost', two: 2, three: 1 },
   },
   {
-    id: 'cummins-lyon', label: 'Cummins and Lyon', you: 'bat', theme: ['aus', 'ind'], when: 'Day five, last hour', pitch: 'worn', tod: 'golden',
-    line: 'Two wickets left and 30 to win. The captain is in, the off-spinner is with him, and Hazlewood has his pads on.',
+    id: 'cummins-lyon', label: 'Cummins and Lyon', you: 'bat', theme: ['aus', 'ind'], when: 'Day five, last hour', pitch: 'true', tod: 'golden',
+    line: 'Two wickets left, 24 to win, and Bumrah has just been handed the second new ball. The captain is in, Lyon is with him, and Hazlewood has his pads on.',
     past: [{ by: 'them', runs: 296, wickets: 10, overs: 93.4 }, { by: 'us', runs: 311, wickets: 10, overs: 95.1 }, { by: 'them', runs: 238, wickets: 10, overs: 79.5 }],
-    now: { runs: 194, wickets: 8, overs: 61, in: at(7, [37, 64], [2, 6]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 60, three: 36 },
+    now: { runs: 200, wickets: 8, overs: 80, in: at(7, [37, 68], [2, 6]) }, goal: { kind: 'chase' }, stars: { by: 'used', two: 45, three: 27 },
   },
   {
     id: 'lyon-last-day', label: 'Lyon on the last day', you: 'bowl', theme: ['aus', 'ind'], when: 'Day five, last session', pitch: 'worn', tod: 'golden',
@@ -133,10 +133,10 @@ export const SCENARIOS: readonly Scenario[] = [
     past: [{ by: 'us', runs: 341, wickets: 10, overs: 98.2 }, { by: 'them', runs: 298, wickets: 10, overs: 93.1 }], now: { runs: 187, wickets: 3, overs: 48, in: at(2, [66, 101], [28, 44]) }, overs: 10, goal: { kind: 'score', runs: 80 }, stars: { by: 'used', two: 54, three: 45 },
   },
   {
-    id: 'last-session', label: 'Fifth-day chase', you: 'bat', when: 'Day five, last session', pitch: 'worn', tod: 'golden',
-    line: '120 to win, 20 overs to get them, six wickets in hand, and the pitch is going.',
+    id: 'last-session', label: 'Fifth-day chase', you: 'bat', when: 'Day five, last session', pitch: 'dry', tod: 'golden',
+    line: '120 to win, 24 overs to get them, six wickets in hand, and the pitch is starting to go.',
     past: [{ by: 'them', runs: 318, wickets: 10, overs: 99.2 }, { by: 'us', runs: 274, wickets: 10, overs: 85.4 }, { by: 'them', runs: 231, wickets: 9, overs: 70, declared: true }],
-    now: { runs: 156, wickets: 4, overs: 44, in: at(3, [61, 112], [17, 36]) }, overs: 20, goal: { kind: 'chase' }, stars: { by: 'hand', two: 3, three: 5 },
+    now: { runs: 156, wickets: 4, overs: 44, in: at(3, [61, 112], [17, 36]) }, overs: 24, goal: { kind: 'chase' }, stars: { by: 'hand', two: 3, three: 5 },
   },
   {
     id: 'save-the-test', label: 'Save the Test', you: 'bat', when: 'Day five, last session', pitch: 'worn', tod: 'golden',
