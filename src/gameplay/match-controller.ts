@@ -27,6 +27,8 @@ import type { BallOutcome, BallResult, DismissalKind, FormatId, Hand, Match, Sho
 import { ballInHand, bowlingPose, planAction } from '../characters/bowling-anim.ts';
 import type { BowlingAction } from '../characters/bowling-anim.ts';
 import { BatterBody, batFromHand } from '../characters/batting-anim.ts';
+import { styleOf } from '../characters/batting-style.ts';
+import type { BattingStyle } from '../characters/batting-style.ts';
 import type { Signal } from '../characters/fielding-anim.ts';
 import { makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
 import type { Rig } from '../characters/skeleton.ts';
@@ -153,6 +155,7 @@ export class MatchController implements PlayHost {
   private pending: { swing: Swing; at: number } | null = null;
   /** what the computer batter chose this ball */ decision: BatDecision | null = null;
   private decideAt = Infinity;
+  /** when a player's batter shapes up for the stroke he is pointing at */ private shapeAt = Infinity;
   private advanced = 0;
   private rel = 0;
   private acc = 0;
@@ -299,7 +302,7 @@ export class MatchController implements PlayHost {
     this.lineUp();
     this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
     this.play = null; this.review = null; this.offer = null; this.appeal = null; this.delivery = null; this.result = null;
-    this.pending = null; this.decision = null; this.decideAt = Infinity; this.swung = false; this.advanced = 0; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
+    this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
     this.pitchedAt = null; this.byes = null; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
@@ -328,7 +331,7 @@ export class MatchController implements PlayHost {
     st.place(1.2, 0.4 * -os, 0); ns.place(CREASE[1] + 0.35, lane, Math.PI); ns.do('lean', 0.3); ns.watch(8, 0, 1);
     st.do('idle', 0.01);
     this.body = this.bodies.get(st) as BatterBody; this.atCrease = true; this.facing = st;
-    this.body.guardX = 0; this.body.guardY = 0; this.body.reset(this.hand, this.now);
+    this.body.guardX = 0; this.body.guardY = 0; this.body.style = this.styles(this.striker.player); this.body.reset(this.hand, this.now);
     this.umpires[0].place(L + 1.75, 0.14, Math.PI); this.umpires[0].do('idle', 0.3); this.umpires[0].watch(0, 0, 0.6);
     this.umpires[1].place(0.9, -os * 21.5, os > 0 ? Math.PI / 2 : -Math.PI / 2); this.umpires[1].do('idle', 0.3); this.umpires[1].watch(1, 0, 0.6);
     // the ball
@@ -439,6 +442,8 @@ export class MatchController implements PlayHost {
     this.path.at(t, _a); this.ghost.at(g, _b);
     return [_a[1] - _b[1], _a[2] - _b[2]];
   }
+  private styles(p: Player | null): BattingStyle { const k = p?.look.seed ?? 0; let s = this.styled.get(k); if (!s) this.styled.set(k, (s = styleOf((k % 997) / 997, p?.attack, p?.power))); return s; }
+  private readonly styled = new Map<number, BattingStyle>();
   private commit(sw: Swing, t: number): void { this.pending = null; this.body.play(sw, t); }
 
   // ---- release -------------------------------------------------------------------------------------------------------
@@ -467,6 +472,7 @@ export class MatchController implements PlayHost {
     if (g.crossing(this.keeper.gx + 0.3, _a)) this.keeperTake = { t: g.timeAtX(this.keeper.gx + 0.3), y: _a[1], z: _a[2] };
     this.timeScale = this.humanBats && !this.quick ? HELP[this.settings.assist].scale : 1;
     if (!this.humanBats) this.decideAt = this.now + (d.spin ? 0.26 : 0.13);
+    else if (!this.raw) this.shapeAt = Math.max(this.now + (d.spin ? 0.24 : 0.12), this.path.timeAtX(1.5) - 0.44);
     this.body.batAt(this.now, this.batA);
     this.pitch.recordFootmark(a.run.release[1], 1);
     this.emit({ type: 'release', kind: d.kind, label: d.label, kmh: d.kmh, grade: d.grade, noBall: d.noBall, x: s.x, y: s.y, z: s.z });
@@ -481,6 +487,14 @@ export class MatchController implements PlayHost {
     else if (!sure) { const arm = this.profile.arm === 'right' ? 1 : -1, stock = DELIVERIES[this.profile.repertoire[0]].turn * arm; if (DELIVERIES[d.kind].turn * arm * stock < 0.3) { g.wx = -Math.sign(stock) * Math.max(120, Math.abs(g.wx)); } }
     const e = this.env;
     this.ghost.base.trace(g, { bounceScale: e.bounceScale, gripScale: e.gripScale, seamScale: e.seamScale, outfieldScale: e.outfieldScale, rho: e.rho, wind: e.wind }, -2, 2.4);
+  }
+
+  /** Before he presses, the batter already moves towards the ball: forward or back, on the side he is aiming at. */
+  private shapeUp(): void {
+    this.shapeAt = Infinity;
+    if (this.swung || this.body.mode !== 'ready') return;
+    const s = this.preview('ground', 0.7), sw = s && s.kind !== 'leave' ? planSwing(s, this.hand, this.now + 0.42, this.path, { assist: 1, advance: this.advanced }) : null;
+    if (sw) this.body.prime(sw, this.now);
   }
 
   /** The computer batter makes up its mind. */
@@ -884,6 +898,7 @@ export class MatchController implements PlayHost {
     for (let i = 0; i < n; i++) {
       this.now += STEP; this.bodyAcc += STEP;
       if (this.now >= this.decideAt) this.decide();
+      if (this.now >= this.shapeAt) this.shapeUp();
       if (this.pending && this.now >= this.pending.at) this.commit(this.pending.swing, this.now);
       if (this.atCrease && this.bodyAcc >= 1 / 120) this.moveBody();
       if (this.phase === 'flight' || this.play) this.tick();

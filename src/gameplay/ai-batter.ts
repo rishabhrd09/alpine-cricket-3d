@@ -129,7 +129,7 @@ export const carryOf = (exit: number): number => Math.max(6, 3.0 * (exit - 8.3))
 
 const AIMS = [-165, -140, -120, -100, -84, -66, -50, -34, -18, -6, 6, 18, 34, 50, 66, 84, 100, 120, 142];
 /** How hard each stroke is to play, 1 for a straight bat to a half-volley. */
-const HARD: Partial<Record<Stroke['kind'], number>> = { defence: 0.5, backdefence: 0.55, drive: 0.9, ondrive: 1.1, coverdrive: 1.05, squaredrive: 1.2, latecut: 1.25, cut: 1.05, pull: 1.15, hook: 1.4, glance: 0.85, flick: 0.95, sweep: 1.2, reversesweep: 1.6, scoop: 1.75, loft: 1.25, slogsweep: 1.45, insideout: 1.4 };
+const HARD: Partial<Record<Stroke['kind'], number>> = { defence: 0.5, backdefence: 0.55, drive: 0.9, ondrive: 1.1, coverdrive: 1.05, squaredrive: 1.2, latecut: 1.25, cut: 1.05, pull: 1.15, hook: 1.4, glance: 0.85, flick: 0.95, sweep: 1.2, reversesweep: 1.6, scoop: 1.75, loft: 1.25, slogsweep: 1.45, insideout: 1.4, punch: 0.95, steer: 1.15, uppercut: 1.5, pickup: 1.3, slog: 1.4, paddle: 1.25 };
 
 type SwungKind = Exclude<Stroke['kind'], 'leave' | 'duck'>;
 
