@@ -71,6 +71,13 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
     const x = head.position[o] / 0.0785, h = (y - 1.690) / 0.0935, z = (head.position[o + 2] + 0.060) / 0.1025, r = Math.hypot(x, h, z), q = r > 0.982 ? 1 + (0.982 / r - 1) * t : 1;
     head.position[o] *= q; head.position[o + 1] = 1.690 + (y - 1.690) * q; head.position[o + 2] = -0.060 + (head.position[o + 2] + 0.060) * q;
   }
+  // Below the collar the neck goes straight down in place of spreading into the shoulders, which would come through the shirt as the head turns.
+  for (let i = 0; i < headPart.count; i++) {
+    const o = i * 3, x = head.position[o], y = head.position[o + 1], az = -0.022 + 0.36 * (y - 1.49), z = head.position[o + 2] - az, t = smooth(1.56, 1.525, y);
+    if (t <= 0 || y < 1.44 || Math.hypot(x, z) > 0.14) continue;
+    const r = Math.hypot(x / 0.073, z / (z < 0 ? 0.086 : 0.045)), q = r > 1 ? 1 + (1 / r - 1) * t : 1;
+    head.position[o] = x * q; head.position[o + 2] = az + z * q;
+  }
   const covered = gear === 'none' ? undefined : (x: number, y: number, z: number): boolean => y < (gear === 'helmet' ? 1.735 : rim(z) + 0.02) || (gear === 'helmet' && z > -0.02 ? y < 1.66 : false) || Math.abs(x) > 0.2;
   const near = (x: number, y: number, z: number): boolean => (y > 1.535 || (y > 1.36 && Math.hypot(x / 0.090, (z + 0.022 - 0.36 * (y - 1.49)) / (z < -0.02 ? 0.096 : 0.076)) < 1) || (y > 1.38 && Math.abs(x) < 0.034 && z < -0.05)) && (!covered || covered(x, y, z));
   m.add(headPart, { surf: SURF.SKIN, pal: PAL.SKIN, position: head.position, normal: head.normal, keep: near, rides: 'self' });
@@ -124,8 +131,9 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   for (const s of ['L', 'R'] as const) {
     const mirror = s === 'R';
     const arm = part(`arm${s}`), hem = long ? 0.972 : 1.236, at = new Float32Array(arm.position), ax = mirror ? 0.2067 : -0.2067;
-    for (let i = 0; i < at.length; i += 3) { const y = at[i + 1], q = (1 + muscle * (0.11 * Math.exp(-(((y - 1.118) / 0.045) ** 2)) + 0.03 * smooth(1.20, 1.26, y))) * (1 - 0.10 * smooth(hem - 0.006, hem + 0.02, at[i + 1]) * smooth(hem + 0.16, hem + 0.07, at[i + 1])); at[i] = ax + (at[i] - ax) * q; at[i + 2] = -0.028 + (at[i + 2] + 0.028) * q; }
-    m.add(arm, { surf: SURF.SKIN, pal: PAL.SKIN, position: at, keep: (_x, y) => y < hem + 0.13 });
+    for (let i = 0; i < at.length; i += 3) { const y = at[i + 1], q = (1 + muscle * (0.11 * Math.exp(-(((y - 1.118) / 0.045) ** 2)) + 0.03 * smooth(1.20, 1.26, y))) * (1 - 0.15 * smooth(hem - 0.006, hem + 0.024, at[i + 1])); at[i] = ax + (at[i] - ax) * q; at[i + 2] = -0.028 + (at[i + 2] + 0.028) * q; }
+    // only as much of it as can be seen up the sleeve: any more would come through the cloth when the elbow bends
+    m.add(arm, { surf: SURF.SKIN, pal: PAL.SKIN, position: at, keep: (_x, y) => y < hem + (long ? 0.06 : 0.11) });
     if (!gloved) { m.add(part(`hand${s}`), { surf: SURF.SKIN, pal: PAL.SKIN }); continue; }
     const g = batter ? 'glove' : 'keeperglove';
     m.add(part(`${g}-back`), { surf: SURF.GLOVE, pal: PAL.GLOVES, mirror }); m.add(part(`${g}-strap`), { surf: SURF.STRAP, pal: PAL.TRIM, mirror });

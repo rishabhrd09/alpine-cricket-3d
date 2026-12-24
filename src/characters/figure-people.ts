@@ -4,10 +4,11 @@
 // teeth and hair. Each person also has a full-colour skin with the brows in its alpha channel; those pictures are the
 // heavy part, so they are fetched as files and only unpacked for people who are actually on the field.
 import * as THREE from 'three';
-import { mulberry32 } from '../core/math.ts';
+import { clamp01, mulberry32 } from '../core/math.ts';
 import { readPack } from './figure-assets.ts';
 import type { Part } from './figure-assets.ts';
 import type { FigureSpec } from './figure.ts';
+import { B } from './skeleton.ts';
 
 /** How a face can move; the order is that of the uniform in the shader. */
 export const MOODS = ['blink', 'focus', 'surprise', 'smile', 'joy', 'effort', 'dismay'] as const;
@@ -76,6 +77,30 @@ export function identify(spec: FigureSpec): Identity {
 
 interface Face { texture: THREE.Texture; blob: Blob; users: number; loading: Promise<void> | null }
 
+const smooth = (a: number, b: number, v: number): number => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+/**
+ * A neck turns a little at every height between the collar and the jaw, so that is how its skin is shared out between
+ * chest, neck and skull. It is worked out from the place of each point alone: points that lie together stay together,
+ * also along the seams of the skin's picture, however far the head looks round.
+ */
+export function limberNeck(head: Part, riders: readonly Part[] = []): void {
+  const P = head.position, si = head.skinIndex!, sw = head.skinWeight!, w = new Float32Array(64);
+  for (let i = 0; i < head.count; i++) {
+    const y = P[i * 3 + 1], t = smooth(1.47, 1.50, y);
+    if (t <= 0) continue;
+    // the jaw is bone, and hangs lower in front
+    const skull = smooth(1.530, 1.605, y + 0.045 * smooth(-0.030, -0.085, P[i * 3 + 2])), chest = (1 - skull) * smooth(1.530, 1.475, y);
+    w.fill(0);
+    for (let c = 0; c < 4; c++) w[si[i * 4 + c]] += (1 - t) * sw[i * 4 + c];
+    w[B.HEAD] += t * 255 * skull; w[B.SPINE2] += t * 255 * chest; w[B.NECK] += t * 255 * (1 - skull - chest);
+    let left = 255;
+    const top = [...w.keys()].sort((a, b) => w[b] - w[a]).slice(0, 4), sum = top.reduce((s, b) => s + w[b], 0);
+    for (let c = 3; c >= 0; c--) { const k = c ? Math.round(w[top[c]] / sum * 255) : left; si[i * 4 + c] = k ? top[c] : 0; sw[i * 4 + c] = k; left -= k; }
+  }
+  for (const r of riders) for (let i = 0; i < r.count; i++) { const o = r.link![i] * 4; r.skinIndex!.set(si.subarray(o, o + 4), i * 4); r.skinWeight!.set(sw.subarray(o, o + 4), i * 4); }
+}
+
 export class Cast {
   readonly parts: Map<string, Part>;
   readonly head: Part;
@@ -91,6 +116,7 @@ export class Cast {
       const t = new THREE.Texture(); t.name = `face-${p.id}`; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = anisotropy;
       faces.set(p.id, { texture: t, blob: blobs[i], users: 0, loading: null });
     });
+    limberNeck(parts.get('head')!, [parts.get('scalp')!, parts.get('beard')!]);
     return new Cast(parts, faces, width);
   }
   part(name: string): Part { const p = this.parts.get(name); if (!p) throw new Error(`people part missing: ${name}`); return p; }

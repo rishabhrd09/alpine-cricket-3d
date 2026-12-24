@@ -42,7 +42,7 @@ export interface ActionStyle {
 }
 
 const EVEN: Build = [[0, 0], [0.12, 0.3], [0.35, 0.62], [0.65, 0.9], [0.88, 1], [1, 0.97]];
-const WALKS_IN: Build = [[0, 0], [0.09, 0.2], [0.27, 0.24], [0.42, 0.45], [0.68, 0.86], [0.88, 1], [1, 0.97]];
+const WALKS_IN: Build = [[0, 0], [0.08, 0.27], [0.26, 0.36], [0.42, 0.54], [0.68, 0.88], [0.88, 1], [1, 0.97]];
 const JERKY: Build = [[0, 0], [0.07, 0.26], [0.18, 0.27], [0.26, 0.5], [0.38, 0.55], [0.58, 0.88], [0.82, 1], [1, 0.95]];
 const BURST: Build = [[0, 0], [0.05, 0.13], [0.13, 0.42], [0.32, 0.76], [0.58, 0.96], [0.85, 1], [1, 0.98]];
 const TROT: Build = [[0, 0], [0.12, 0.36], [0.4, 0.66], [0.78, 0.96], [0.92, 1], [1, 0.97]];
@@ -54,8 +54,8 @@ const STROLL: Build = [[0, 0], [0.13, 0.34], [0.45, 0.5], [0.75, 0.84], [0.92, 1
 const QUICK: ActionStyle = {
   run: 18, top: 6.2, build: EVEN, step: 1, patter: 0, knees: 1, bounce: 1, lean: 10, elbows: 1.45, swing: 1, quiet: 0.35, clasp: 0.1, wide: 0.7,
   leap: 0.27, knee: 0.2, load: 0.9, hips: 58, shoulders: 84, away: 13, front: 0.9, inside: 0.12, stiff: 0,
-  stride: 1.32, time: 0.2, plant: 0.1, closed: 0, give: 0.015, whip: 2, drop: 168, slot: 10, tilt: 24, over: 26, rise: 0, reach: 0, crease: 0,
-  round: 96, fold: 62, kick: 0.5, veer: 1, pivot: 14, land: 0.33, keep: 0.6, ease: 1.9, palm: [6, 0, -14], cock: 0.4, flick: 0.75,
+  stride: 1.32, time: 0.2, plant: 0.1, closed: 0, give: 0.015, whip: 2, drop: 168, slot: 10, tilt: 27, over: 28, rise: 0, reach: 0, crease: 0,
+  round: 96, fold: 62, kick: 0.38, veer: 1, pivot: 14, land: 0.33, keep: 0.6, ease: 1.9, palm: [6, 0, -14], cock: 0.4, flick: 0.75,
 };
 const SPINNER: ActionStyle = {
   run: 6.2, top: 2.7, build: STROLL, step: 1, patter: 0, knees: 0.9, bounce: 0.8, lean: 5, elbows: 1.25, swing: 0.8, quiet: 0.6, clasp: 0.2, wide: 0.5,
@@ -165,11 +165,11 @@ export function styleOf(b: BowlerProfile): ActionStyle {
   if (b.style !== 'pace') return b.style === 'wrist' ? LEGGIE : SPINNER;
   // with nothing said, faster means more of everything
   const q = smooth(120, 146, b.pace);
-  return { ...QUICK, run: lerp(13, 21, q), top: lerp(5.2, 6.9, q), stride: lerp(1.15, 1.38, q), fold: lerp(50, 68, q), kick: lerp(0.35, 0.6, q), whip: lerp(1.8, 2.1, q) };
+  return { ...QUICK, run: lerp(13, 21, q), top: lerp(5.2, 6.9, q), stride: lerp(1.15, 1.38, q), fold: lerp(50, 68, q), kick: lerp(0.25, 0.48, q), whip: lerp(1.8, 2.1, q) };
 }
 /** The times and distances that follow from it. */
 export function approachOf(w: ActionStyle): Approach {
   let sum = 0;
   for (let i = 0; i < 200; i++) sum += ease1(w.build, (i + 0.5) / 200);
-  return { length: w.run, speed: w.top, ease: sum / 200, leap: w.leap, delivery: w.time, plant: w.plant, rise: w.rise, reach: w.reach, wide: w.crease };
+  return { length: w.run, speed: w.top, ease: sum / 200, leap: 0.06 + 0.66 * w.leap, delivery: w.time, plant: w.plant, rise: w.rise, reach: w.reach, wide: w.crease };
 }

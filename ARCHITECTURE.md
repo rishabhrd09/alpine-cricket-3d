@@ -95,16 +95,17 @@ Swing strength, turf friction and grass resistance are fitted to such results, n
 
 ## Players
 
-One skeleton of 30 bones drives everybody. The poses are written in code, not recorded:
+One skeleton of 30 bones drives everybody. Walking, running, throwing and picking up come from recordings of people; the cricket is written in code around them:
 
 - `batting-anim.ts`, `bowling-anim.ts` and `fielding-anim.ts` say what an action wants: where the hands, the feet and the trunk should go and when.
 - `batting-style.ts` holds what a batter's way of standing, moving and finishing can be made of, and `signature-batting.ts` the named ways: stance, trigger, back-lift, the strokes he trusts, how he leaves. `ai-batter.ts` reads the same table when it chooses a stroke.
 - `bowling-style.ts` says how bowlers differ: the rhythm of the run, the gather, how far he turns away, the slot of the arm, what is left of him afterwards. `planRunUp` lays the footfalls to fit. A `signature` in a bowler's profile picks one action by name.
-- `motion-body.ts` remembers what the body was doing. Weight, lean, sway and stride are springs and footfalls with a memory, so a runner brakes with short steps and a turn begins at the hips. A foot that is down stays where it is.
+- `recorded.ts` plays the recordings in `recorded-data.ts`: gaits from a stroll to a sprint, mixed by speed and looked up by where in the step a person is, and single movements by time. A faster runner flies longer instead of stretching his legs, so his feet pass over the ground at the speed he moves. They are taken from the CMU motion capture database and packed as a few cosines per joint.
+- `motion-body.ts` puts them on a moving body and remembers what it was doing. Weight, lean, sway and stride are springs and footfalls with a memory, so a runner brakes with short steps and a turn begins at the hips. A foot that is down stays where it is.
 - `skeleton.ts` solves the arms and legs and puts limits on how fast hips, hands and shoulders can go.
 - `people.ts` moves a person over the ground and blends from one action to the next.
 
-`continuity.test.ts` plays four overs and fails if anybody's hips or feet jump between two pictures, changes of ends included.
+`continuity.test.ts` plays four overs and fails if anybody's hips, knees or feet jump between two pictures, changes of ends included. `recorded.test.ts` checks that a foot on the ground goes back as fast as the body goes forward, at every speed.
 
 Sixteen invented people have faces of their own. Heads, skin and hands are mixed from CC0 MakeHuman shapes by a script and packed into `characters/assets/` with hair, folds and stubble made for the game ([what each file holds](src/characters/assets/README.md)). `figure-life.ts` keeps them alive: they blink, breathe harder after a run, follow the ball with their eyes, and show strain, joy or disappointment, in replays too. Cloth moves with the wind and the wearer. There are three levels of detail per person.
 

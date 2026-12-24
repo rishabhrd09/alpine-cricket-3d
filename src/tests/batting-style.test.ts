@@ -19,7 +19,8 @@ test('every stroke has a way to end for every kind of batter, and a habit shows'
     const e = chooseFinish(kind, 0.8, 0.5, f, d);
     if (e) assert.ok(e.keys.length > 0 && e.keys[e.keys.length - 1].at < 0.8, `${kind} ${e.id}`);
   }
-  const share = (ends?: Partial<Record<keyof typeof FINISH, number>>): number => { let n = 0; for (let i = 0; i < 200; i++) if (chooseFinish('coverdrive', 0.9, 0, SIGNATURE_BATTING.kohli.flair, (i + 0.5) / 200, ends)?.id === 'shoulder') n++; return n / 200; };
+  // his cover drive: wrists over the ball, the bat round in front of his left shoulder
+  const share = (ends?: Partial<Record<keyof typeof FINISH, number>>): number => { let n = 0; for (let i = 0; i < 200; i++) if (chooseFinish('coverdrive', 0.9, 0, SIGNATURE_BATTING.kohli.flair, (i + 0.5) / 200, ends)?.id === 'wrap') n++; return n / 200; };
   assert.ok(share(SIGNATURE_BATTING.kohli.ends) > share() + 0.1);
 });
 

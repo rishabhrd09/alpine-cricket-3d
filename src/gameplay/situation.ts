@@ -29,7 +29,7 @@ const PAR: Record<FormatId, number> = { nets: 4.5, superover: 14, t5: 11.5, t10:
 const TEMPO: Record<FormatId, number> = { nets: 0.42, superover: 1, t5: 0.86, t10: 0.8, t20: 0.66, odi: 0.31, test: 0.21, chase: 0.8, freeroam: 0 };
 
 /** In whites there is time: seamers are played on merit, spin has to be scored off or it settles. Tempo for each, and what a run an over more adds to it. */
-const WHITES = { pace: { easy: 0.15, usual: 4, more: 0.055 }, spin: { easy: 0.33, usual: 3, more: 0.07 } };
+const WHITES = { pace: { easy: 0.12, usual: 4, more: 0.055 }, spin: { easy: 0.26, usual: 3, more: 0.07 } };
 
 export function situation(m: Match, brief: Brief | null = null, bowling: BowlingStyle = 'pace'): Situation {
   const i = innings(m), f = m.format, limited = Number.isFinite(f.overs) && f.id !== 'nets', total = f.overs * 6;

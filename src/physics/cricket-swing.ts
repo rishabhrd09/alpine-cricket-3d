@@ -50,8 +50,8 @@ const S = (label: string, plane: Plane, foot: 'front' | 'back', full: number, sh
 });
 
 export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> = {
-  defence: S('Forward defence', 'vertical', 'front', 1.6, 1.3, 0, -35, 40, 1.4, 3.2, { r: 0.86, back: -0.8, through: 0.16, soft: 0.42, e0: -14, e1: -6, crouch: 0.3 }),
-  backdefence: S('Back-foot defence', 'vertical', 'back', 1.05, 0.82, 5, -40, 45, 1.2, 2.8, { r: 0.84, back: -0.7, through: 0.14, soft: 0.42, e0: -14, e1: -6, crouch: 0.02 }),
+  defence: S('Forward defence', 'vertical', 'front', 1.6, 1.3, 0, -35, 40, 1.4, 3.2, { r: 0.86, back: -0.8, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.3 }),
+  backdefence: S('Back-foot defence', 'vertical', 'back', 1.05, 0.82, 5, -40, 45, 1.2, 2.8, { r: 0.84, back: -0.7, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.02 }),
   drive: S('Straight drive', 'vertical', 'front', 1.7, 1.2, 0, -14, 26, 4.5, 26, { crouch: 0.26 }),
   ondrive: S('On drive', 'vertical', 'front', 1.72, 1.15, -24, -50, -8, 4.2, 24, { crouch: 0.26 }),
   coverdrive: S('Cover drive', 'vertical', 'front', 1.68, 1.2, 48, 18, 72, 4.5, 26, { crouch: 0.3 }),
@@ -97,7 +97,8 @@ export interface BallRead {
 
 /** Chooses the textbook stroke for where the player points, the length and the line. */
 export function chooseStroke(i: ShotIntent, b: BallRead): Stroke {
-  const full = !(b.bounceX > 6.4), short = b.bounceX > 8.2, high = b.height > 1.25;
+  // a spinner's ball is short, and played off the back foot, from much nearer the bat
+  const full = !(b.bounceX > (b.spin ? 4.9 : 6.4)), short = b.bounceX > (b.spin ? 5.5 : 8), high = b.height > 1.25;
   let foot: 'front' | 'back' = i.foot === 'auto' ? (short || (!full && b.height > 0.95) ? 'back' : 'front') : i.foot;
   const a = Math.abs(i.aim), off = i.aim >= 0, loft = i.mode === 'loft' ? clamp(0.55 + 0.45 * i.power, 0, 1) : 0;
   let kind: StrokeKind;
@@ -219,7 +220,9 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   // Assistance brings the bat through when the ball is there and leaves only a share of the mistiming in the swing
   // itself; the rest is felt as direction, height and a poorer part of the bat. An early swing meets it further in front.
   const left = early * (1 - assist), xc = clamp(xh - clamp(early * 6, -0.4, 0.32) * assist, 0.3 + adv, xh + 0.45);
-  const tHere = path.timeAtX(xc), tMeet = Number.isFinite(tHere) ? tHere : tArr, tHit = tMeet + left;
+  const tHere = path.timeAtX(xc), tMeet = Number.isFinite(tHere) ? tHere : tArr,
+    // called when the ball is all but past him, no help gets the bat there: it comes down behind the ball, as fast as arms can bring it
+    tHit = early > 0 && grade === 'beaten' ? Math.max(tMeet + left, tContact - 0.06) : tMeet + left;
   const C = path.at(tMeet + clamp(left, -0.03, 0.03) * assist, [0, 0, 0]);
   C[0] = clamp(C[0], 0.25 + adv, xh + 0.36);
   // a batter reaches a metre outside off, not far down leg
@@ -298,21 +301,31 @@ export function swingAngle(sw: Swing, t: number): number {
 
 const _sy: Vec3 = [0, 0, 0], _sz: Vec3 = [0, 0, 0];
 /** How far the hands have gone round when the bat is at `alpha`: together through the ball, the wrists cocked at the top
- *  of the backlift and rolling over in the follow-through. */
+ *  of the backlift, so that they come down low past the back hip and not over the shoulder, and rolling over in the follow-through. */
 function handAngle(alpha: number): number {
   const a = Math.abs(alpha), k = a < 0.35 ? 0 : a < 0.85 ? (a - 0.35) * (a - 0.35) : a - 0.6;
-  return alpha < 0 ? -(a - 0.55 * k) : a - 0.55 * k;
+  return alpha < 0 ? -(a - 0.78 * k) : a - 0.55 * k;
 }
 /** Bat pose at a swing angle: +y along the bat away from the hands, +z (the face) along the direction of travel. */
 export function swingPoseAt(sw: Swing, alpha: number, pose: Pose): Pose {
   const c = Math.cos(alpha), s = Math.sin(alpha), beta = handAngle(alpha), ch = Math.cos(beta), sh = Math.sin(beta), g = sw.r - BAT.sweet;
   // the hands rise and the arc opens after contact: a high front elbow rather than a compass needle
-  const lift = alpha > 0 ? 0.16 * smooth(0.3, 2.2, alpha) : 0;
+  // and on the way down they travel flatter than the blade: the arms are already long as the hands pass the back hip
+  const lift = alpha > 0 ? (sw.spec.crouch > 0.6 ? 0.34 : 0.16) * smooth(0.3, 2.2, alpha) : 0, flat = alpha < 0 ? ch + (1 - ch) * 0.5 * smooth(0.35, 1.1, -alpha) : ch;
   for (let i = 0; i < 3; i++) {
     _sy[i] = sw.rv[i] * c + sw.tv[i] * s; _sz[i] = -sw.rv[i] * s + sw.tv[i] * c;
-    pose.p[i] = sw.pivot[i] + (sw.rv[i] * ch + sw.tv[i] * sh) * g;
+    pose.p[i] = sw.pivot[i] + (sw.rv[i] * flat + sw.tv[i] * sh) * g;
   }
   pose.p[2] += lift;
+  // An upright bat comes down nearly straight whatever the direction: only the last of the arc swings out to the off or in
+  // to leg. Otherwise the blade of a square drive would have to pass through his back leg.
+  // Steered to third man, the blade still comes from behind him and not out of his hip: it is laid open at the last.
+  const a = Math.atan2(sw.tv[1], sw.tv[0]), late = sw.kind === 'steer' && alpha < -0.05 ? a * smooth(0.05, 0.36, -alpha) : 0;
+  if ((alpha < -0.35 || late !== 0) && sw.spec.plane === 'vertical') {
+    const off = a * offSign(sw.hand) > 0, u = -clamp(a, -1.3, 1.3) * (late ? 0 : off ? 0.9 : 0.3) * smooth(0.35, 1.05, -alpha) - late, cu = Math.cos(u), su = Math.sin(u), x = pose.p[0] - sw.pivot[0], y = pose.p[1] - sw.pivot[1];
+    pose.p[0] = sw.pivot[0] + x * cu - y * su; pose.p[1] = sw.pivot[1] + x * su + y * cu;
+    const yx = _sy[0], zx = _sz[0]; _sy[0] = yx * cu - _sy[1] * su; _sy[1] = yx * su + _sy[1] * cu; _sz[0] = zx * cu - _sz[1] * su; _sz[1] = zx * su + _sz[1] * cu;
+  }
   basisToQuat(_sy, _sz, pose.q);
   return pose;
 }

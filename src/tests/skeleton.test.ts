@@ -1,9 +1,12 @@
 // The pose solver: joints stay joined, hands reach what they hold, planted feet stay planted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   B, BONE_COUNT, FARM, OFFSET, PARENT, SHIN, THIGH, UARM, aimArm, balance, blendRig, copyRig, footOn, fistAt, jointAt, makeBodyPose, makeRig, orientHand, reachArm, setFoot, shortfall, solveRig,
 } from '../characters/skeleton.ts';
+import { readPack } from '../characters/figure-assets.ts';
+import { limberNeck } from '../characters/figure-people.ts';
 import type { Vec3 } from '../core/math.ts';
 
 const d = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -88,7 +91,7 @@ test('a foot out of reach says how far the hips must come down, and is reached w
 });
 
 test('a blend carries the body along while the standing foot stays, and a move to another place is not stretched across', () => {
-  const P = makeBodyPose(), a = makeRig(), b = makeRig(), m = makeRig(), foot = { x: 0, y: 0, hd: 0, z: 0, pitch: 0, knee: 0, planted: true };
+  const P = makeBodyPose(), a = makeRig(), b = makeRig(), m = makeRig(), foot = { x: 0, y: 0, hd: 0, z: 0, pitch: 0, knee: 0, planted: true, aimed: false, kx: 1, ky: 0, kz: 0 };
   P.px = P.py = P.yaw = 0; P.pz = 0.93; P.time = 1; setFoot(P.feet[0], 0, 0.1, 0); setFoot(P.feet[1], 0, -0.1, 0);
   solveRig(P, a); copyRig(m, a);
   for (let i = 1; i <= 3; i++) {
@@ -109,4 +112,20 @@ test('the centre of mass sits in the hips of someone upright and moves with a le
   assert.ok(Math.abs(c[0]) < 0.06 && Math.abs(c[1]) < 0.02 && c[2] > 0.85 && c[2] < 1.15, `${c}`);
   const x = c[0]; P.hipLean = 0.5; balance(solveRig(P, r), c);
   assert.ok(c[0] > x + 0.08);
+});
+
+test('points of the head that lie together follow the same bones, so no seam opens as it turns', () => {
+  const pack = readPack(new Uint8Array(readFileSync(new URL('../characters/assets/people.bin', import.meta.url)))), head = pack.get('head')!, si = head.skinIndex!, sw = head.skinWeight!;
+  limberNeck(head, [pack.get('scalp')!, pack.get('beard')!]);
+  const share = (i: number, bone: number): number => { let s = 0; for (let c = 0; c < 4; c++) if (si[i * 4 + c] === bone) s += sw[i * 4 + c]; return s; }, at = new Map<string, number>();
+  let pairs = 0;
+  for (let i = 0; i < head.count; i++) {
+    assert.equal(sw[i * 4] + sw[i * 4 + 1] + sw[i * 4 + 2] + sw[i * 4 + 3], 255);
+    const p = head.position.subarray(i * 3, i * 3 + 3), k = Array.from(p, (v) => Math.round(v * 1e4)).join(), j = at.get(k);
+    if (p[1] > 1.612) assert.equal(share(i, B.HEAD), 255, 'the skull and the ears are rigid');
+    if (j === undefined) { at.set(k, i); continue; }
+    pairs++;
+    for (let c = 0; c < 4; c++) assert.ok(Math.abs(share(i, si[i * 4 + c]) - share(j, si[i * 4 + c])) <= 6, `torn at ${k}`);
+  }
+  assert.ok(pairs > 100);
 });

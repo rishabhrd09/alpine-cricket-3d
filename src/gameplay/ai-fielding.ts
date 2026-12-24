@@ -34,7 +34,7 @@ export function intercept(p: Person, tr: BallTrack, t0: number, reach: number, z
     if (z > zMax) continue;
     if (!stays && ROPE.k(x, y) > 0.992) return null;
     const d = Math.hypot(x - p.x, y - p.y) - reach, avail = tr.t[i] - t0 - react;
-    if (d <= 0 ? tr.t[i] - t0 > 0.1 : runTime(d, p.top, p.acc) <= avail) return { t: tr.t[i], x, y, z, speed: paceAt(tr, i), need: Math.max(0, d), margin: avail - runTime(d, p.top, p.acc), dive: reach > 1 };
+    if (d <= 0 ? tr.t[i] - t0 > 0.1 + 0.5 * p.hold : runTime(d, p.top, p.acc) <= avail) return { t: tr.t[i], x, y, z, speed: paceAt(tr, i), need: Math.max(0, d), margin: avail - runTime(d, p.top, p.acc), dive: reach > 1 };
   }
   // it stops before he gets there: he picks it up where it lies
   if (stays) { const d = Math.hypot(tr.x[n] - p.x, tr.y[n] - p.y) - reach; return { t: t0 + react + runTime(d, p.top, p.acc), x: tr.x[n], y: tr.y[n], z: BALL.radius, speed: 0, need: d, margin: 0, dive: false }; }
@@ -75,8 +75,8 @@ export function catchChance(p: Person, c: Cut, t0: number): number {
   const cordon = p.x < 1 && p.distance(0, 0) < 22;
   q -= (keeper ? 0.12 : cordon ? 0.2 : 0.4) * (1 - smooth(0.2, 0.55, T));
   q -= c.dive ? 0.3 : 0;
-  // taken at full stretch at the end of a run, it goes down one time in three
-  q -= 0.3 * (1 - smooth(0, 0.7, c.margin));
+  // taken at full stretch at the end of a run, it goes down one time in three (nobody in the cordon has run anywhere)
+  q -= (cordon ? 0.08 : 0.3) * (1 - smooth(0, 0.7, c.margin));
   q -= 0.1 * (1 - smooth(0.1, 0.45, c.z)) + 0.1 * smooth(1.9, 2.5, c.z);
   return clamp(q, 0.02, 0.99) * lerp(0.84, 1, skill) + (keeper ? 0.03 : 0);
 }

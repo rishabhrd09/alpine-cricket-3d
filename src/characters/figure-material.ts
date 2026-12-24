@@ -120,6 +120,8 @@ uniform highp sampler2DArray uFolds;
 int figKind;
 vec3 figN, figT;
 float figRough, figMetal, figAo, figF0, figSoft, figSheen, figThin;
+vec3 figFlat;
+float figBent = 0.0;
 
 // pow() of a negative number is undefined, so squares are written out
 float figSq( float x ) { return x * x; }
@@ -525,11 +527,14 @@ const LIGHTS = /* glsl */`
 void RE_Direct_Figure( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
 	if ( figSoft <= 0.0 ) { RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); return; }
 	float nl = dot( geometryNormal, directLight.direction );
+	// Stretched skin keeps the direction it had at rest: light that in truth only skims the surface must not flood it, nor show the comb its shadow makes there.
+	float skim = dot( figFlat, directLight.direction );
+	vec3 light = directLight.color * mix( 1.0, figStep( 0.0, 0.35, skim ), figBent * figStep( 0.15, 0.5, nl - skim ) );
 	vec3 wrap = figKind == 0 ? vec3( 0.31, 0.14, 0.085 ) * figSoft : vec3( 0.05 );
 	vec3 soft = clamp( ( nl + wrap ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) ), 0.0, 1.0 );
-	reflectedLight.directDiffuse += directLight.color * soft * mix( 0.72 + 0.28 * figAo, 1.0, saturate( nl ) ) * BRDF_Lambert( material.diffuseContribution );
+	reflectedLight.directDiffuse += light * soft * mix( 0.72 + 0.28 * figAo, 1.0, saturate( nl ) ) * BRDF_Lambert( material.diffuseContribution );
 	// ears and nostrils against the light
-	if ( figThin > 0.0 ) reflectedLight.directDiffuse += directLight.color * figThin * ( 0.25 + 0.75 * pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 2.0 ) ) * saturate( 0.35 - nl ) * vec3( 0.62, 0.13, 0.055 ) * sqrt( material.diffuseContribution ) * RECIPROCAL_PI;
+	if ( figThin > 0.0 ) reflectedLight.directDiffuse += light * figThin * ( 0.25 + 0.75 * pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 2.0 ) ) * saturate( 0.35 - nl ) * vec3( 0.62, 0.13, 0.055 ) * sqrt( material.diffuseContribution ) * RECIPROCAL_PI;
 	float s = saturate( nl ), nv = saturate( dot( geometryNormal, geometryViewDir ) );
 	if ( s > 0.0 ) {
 		vec3 spec = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
@@ -539,10 +544,10 @@ void RE_Direct_Figure( const in IncidentLight directLight, const in vec3 geometr
 			film.roughness = max( 0.20, material.roughness * 0.52 );
 			spec = spec * 0.80 + BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, film ) * 0.24;
 		}
-		reflectedLight.directSpecular += directLight.color * s * spec;
+		reflectedLight.directSpecular += light * s * spec;
 	}
 	// loose fibres catch light at the edge of the figure
-	if ( figSheen > 0.0 ) reflectedLight.directDiffuse += directLight.color * figSheen * pow( 1.0 - nv, 4.0 ) * saturate( nl + 0.4 ) * ( 0.25 + 0.75 * material.diffuseContribution );
+	if ( figSheen > 0.0 ) reflectedLight.directDiffuse += light * figSheen * pow( 1.0 - nv, 4.0 ) * saturate( nl + 0.4 ) * ( 0.25 + 0.75 * material.diffuseContribution );
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Figure
@@ -650,11 +655,25 @@ function patch(u: FigureUniforms, cards: boolean) {
     s.fragmentShader = inject(s.fragmentShader, '#include <normal_fragment_begin>', /* glsl */`
 	float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
 	vec3 normal = normalize( vToView * figN );
-	if ( ! gl_FrontFacing ) { ${cards ? 'if ( int( vKind.y + 0.5 ) != 8 ) normal = - normal;' : 'normal = - normal; figAo *= 0.45;'} }
+	if ( ! gl_FrontFacing ) { ${cards ? 'if ( int( vKind.y + 0.5 ) != 8 ) normal = - normal;' : 'normal = - normal; figAo = max( figAo * 0.5, 0.3 );'} }
+	// Where the skin is bent hard, in an armpit above all, the shaded direction can leave the true surface and even turn
+	// away from the eye, which lights up like a mirror: there the surface itself has the last word.
+	vec3 eyeWay = normalize( vViewPosition ), flat3 = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) );
+	float facing = dot( flat3, eyeWay ), size3 = length( flat3 );
+	figFlat = normal;
+	if ( size3 > 0.0${cards ? ' && int( vKind.y + 0.5 ) != 8' : ''} ) {
+		flat3 *= ( facing < 0.0 ? - 1.0 : 1.0 ) / size3;
+		figFlat = flat3;
+		figBent = 1.0 - figStep( 0.55, 0.85, dot( normalize( vToView * vRestN ) * faceDirection, flat3 ) );
+		normal = normalize( mix( flat3, normal, figStep( 0.0, 0.55, dot( normal, flat3 ) ) ) );
+		normal = normalize( normal + eyeWay * max( 0.0, 0.06 - dot( normal, eyeWay ) ) );
+	}
 	vec3 nonPerturbedNormal = normal;`, 'replace');
     s.fragmentShader = inject(s.fragmentShader, '#include <normal_fragment_maps>', '', 'replace');
     s.fragmentShader = inject(s.fragmentShader, '#include <lights_physical_fragment>', /* glsl */`
 	material.specularColor = vec3( figF0 );
+	// woven threads scatter: cloth never shines at its edge the way leather does
+	if ( figSheen > 0.0 ) material.specularF90 = 0.35;
 	material.specularColorBlended = mix( material.specularColor, diffuseColor.rgb, figMetal );`);
     s.fragmentShader = inject(s.fragmentShader, '#include <aomap_fragment>', /* glsl */`
 	reflectedLight.indirectDiffuse *= figAo;

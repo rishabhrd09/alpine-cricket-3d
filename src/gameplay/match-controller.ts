@@ -284,10 +284,10 @@ export class MatchController implements PlayHost {
     return chooseField(this.profile, this.sit, this.cond, this.rng, { batter: p ?? undefined, hand: this.hand, look: this.pitch.look, faced: strikerLine(innings(this.match)).balls, bold: this.teams[this.fielding].captain?.bold });
   }
   /** How far back the keeper stands. */
-  private keeperBack(): number { const b = this.profile; return b.style !== 'pace' || b.pace < 118 ? 1.22 : lerp(10.5, 18, smooth(118, 148, b.pace)); }
+  private keeperBack(): number { const b = this.profile; return b.style !== 'pace' || b.pace < 118 ? 1.22 : lerp(9.6, 14.8, smooth(118, 148, b.pace)); }
   setField(id: string): void {
     this.fieldId = id; this.custom = false;
-    const back = this.keeperBack(), k = back / 15.2;
+    const back = this.keeperBack(), k = back / 15.6;
     this.placeField(fieldById(id).spots.map((n) => { const [x, y] = spotOf(n, this.hand); return /slip$|^Gully|^Leg gully/.test(n) && back > 3 ? [x * k, y * Math.sqrt(k)] : [x, y]; }));
   }
   /** Nine positions; brings them inside the law and sends the nearest man to each. */
@@ -546,7 +546,12 @@ export class MatchController implements PlayHost {
     if (this.match.format.id !== 'test') return lateral;
     // (against spin it is the pitch that does it: nothing much on the first morning, everything out of the dust of the last day)
     const inside = lateral * offSign(this.hand) > 0, k = this.delivery?.spin ? lerp(1.1, 2.7, smooth(1.05, 1.75, this.env.gripScale ?? 1)) : lerp(2, 3.1, clamp01(conventionalStrength(this.cond) * this.conditions.swing));
-    return inside && this.rng() < 0.4 ? -lateral * k * 1.2 : lateral * k;
+    // one that comes back at him is mostly met by the inner half of the bat or the pad behind it: a clean gate is the rare one
+    const past = inside && this.rng() >= 0.5, e = !inside ? lateral * k : past ? lateral * k * 0.6 : -lateral * k * 1.2, t = this.path.timeAtX(0);
+    if (Number.isFinite(t)) this.path.at(t, _a); else _a[2] = 9;
+    // and he may play down the wrong line, but hardly ever by a whole bat's width; least of all to one that is hitting the stumps
+    const most = past ? 0.15 : Math.abs(_a[1]) < 0.19 && _a[2] < 0.8 && this.rng() < 0.82 ? 0.088 : lerp(0.087, 0.12, this.rng());
+    return most * Math.tanh(e / most);
   }
   /** Before he presses, the batter already moves towards the ball: forward or back, on the side he is aiming at. */
   private shapeUp(): void {
@@ -1062,7 +1067,7 @@ export class MatchController implements PlayHost {
     // (once, and not before the hugs are over)
     if (this.phaseT > (pl.caught || pl.runOut ? 4.3 : 1.1) && this.deadFor > 1.2 && pl.holder && !this.toss && this.carrier === pl.holder && pl.holder !== this.bowler && !this.quick) {
       const h = pl.holder, d = h.distance(this.bowler.x, this.bowler.y);
-      if (d < 45 && !h.busy) { h.do('flick', 0.2); h.watch(this.bowler.x, this.bowler.y, 1); h.solve(this.now); h.hand(_a); this.toss = { by: h, from: [..._a], to: this.bowler, t0: this.now + 0.16, time: clamp(0.5 + d / 17, 0.6, 2.2) }; this.receive(this.bowler, h, this.toss.time + 0.16); }
+      if (d < 45 && !h.busy) { h.do('flick', 0.2); h.t = -0.3; h.watch(this.bowler.x, this.bowler.y, 1); h.solve(this.now); h.hand(_a); this.toss = { by: h, from: [..._a], to: this.bowler, t0: this.now + 0.46, time: clamp(0.5 + d / 17, 0.6, 2.2) }; this.receive(this.bowler, h, this.toss.time + 0.46); }
     }
   }
 

@@ -4,7 +4,7 @@
 // formula, so whoever plans an interception and whoever then runs it agree on what is possible.
 import { clamp, lerp, smooth, wrapAngle } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
-import { movingPose } from '../characters/fielding-anim.ts';
+import { giveWay, landsAt, movingPose, throwDrive } from '../characters/fielding-anim.ts';
 import type { Action, Mover, Signal } from '../characters/fielding-anim.ts';
 import { motionOf } from '../characters/motion-body.ts';
 import { B, FIST, PALM, blendRig, copyRig, jointAt, makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
@@ -15,7 +15,7 @@ export type Role = 'bowler' | 'keeper' | 'fielder' | 'batter' | 'umpire';
 
 /** How long each action lasts before the person goes back to standing or moving. Infinity holds until told otherwise. */
 const LASTS: Record<Action, number> = {
-  idle: Infinity, ready: Infinity, move: Infinity, run: Infinity, crouch: Infinity, watch: Infinity, lean: Infinity, point: 1.4, gather: 0.6, slide: 1.0, dive: 1.75, diveIn: 1.75, getup: 0.7,
+  idle: Infinity, ready: Infinity, move: Infinity, run: Infinity, crouch: Infinity, watch: Infinity, lean: Infinity, point: 1.4, gather: 0.6, slide: 1.0, dive: 2, diveIn: 1.75, getup: 0.7,
   catch: 0.75, throw: 0.85, flick: 0.7, appeal: 2.0, celebrate: 5, clap: 2.6, despair: 1.8, take: 0.7, stump: 0.7, signal: 2.8, raise: 3.2, ground: 0.7, sip: 2,
 };
 /** Actions that root the person to the spot. */
@@ -123,14 +123,26 @@ export class Person implements Mover {
       if (this.v < 0.25) this.dir = w;
       else { const rate = Math.min(9, 10 / this.v); this.dir += clamp(wrapAngle(w - this.dir), -rate * dt, rate * dt); if (off > 1.9) want = 0; else if (off > 0.4) want = Math.min(want, lerp(this.top, 2.2, smooth(0.4, 0.9, off))); }
     }
-    const drag = this.act === 'dive' || this.act === 'diveIn' ? (this.t < 0.3 ? 1.5 : 9) : this.act === 'slide' ? 5.5 : 8.5;
-    this.v += clamp(want - this.v, -drag * dt, this.acc * dt);
+    const drag = this.act === 'dive' || this.act === 'diveIn' ? (this.t < landsAt(this) ? 0.6 : 9) : this.act === 'slide' ? 5.5 : 8.5;
+    if (this.act === 'throw') {
+      // the stride of a throw goes at the target
+      const to = Math.atan2(this.ly - this.y, this.lx - this.x), off = Math.abs(wrapAngle(to - this.dir));
+      want = throwDrive(this.t) * this.scale; if (this.v < 0.3) this.dir = to; else if (off > 1.6) want = 0; else this.dir += clamp(wrapAngle(to - this.dir), -7 * dt, 7 * dt);
+      this.v += clamp(want - this.v, -13 * dt, 13 * dt);
+      // where that takes him is where he then stands
+      if (d < 1.7) { this.gx = this.x; this.gy = this.y; }
+    } else this.v += clamp(want - this.v, -drag * dt, this.acc * dt);
+    // the ball takes him a step back with it
+    const back = giveWay(this);
+    if (back > 0) { this.dir = this.hd + Math.PI; this.v = back; this.gx = this.x; this.gy = this.y; }
     if (this.v < 0.02 && want === 0) this.v = 0;
     const s = this.v * dt;
     this.x += Math.cos(this.dir) * s; this.y += Math.sin(this.dir) * s; this.travelled += s;
     // facing: where he is going when he is going somewhere, otherwise what he is watching
     if (this.act === 'dive' || this.act === 'diveIn' || this.act === 'slide') { this.spin = 0; return; }
-    const aims = this.act === 'throw' || this.act === 'flick', moving = this.v > 1.0 && !this.strafe && !aims, f = moving ? this.dir : Math.atan2(this.ly - this.y, this.lx - this.x), off = wrapAngle(f - this.hd);
+    const aims = this.act === 'throw' || this.act === 'flick', moving = this.v > 1.0 && !this.strafe && !aims, f = moving ? this.dir : Math.atan2(this.ly - this.y, this.lx - this.x), q = this.act === 'throw' ? this.side * 1.5 : 0, 
+      // (a thrower goes the way round that brings his front shoulder to the target)
+      off = wrapAngle(f - q - this.hd) + q;
     // a body takes a moment to start turning and slows down before it gets there; a thrower whips round and is square to his target as the arm comes over
     const left = aims ? Math.max(0.05, (this.act === 'throw' ? 0.27 : 0.15) - this.t) : 1, rate = aims ? Math.max(5.5, Math.min(15, (1.5 * Math.abs(off)) / left)) : this.v > 3 ? 8 : 5.5, quick = aims ? 150 : 60;
     this.spin += clamp(clamp(Math.sign(off) * Math.sqrt(quick * Math.abs(off)) * Math.min(1, Math.abs(off) * 12), -rate, rate) - this.spin, -quick * dt, quick * dt);

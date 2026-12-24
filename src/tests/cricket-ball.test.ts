@@ -199,6 +199,9 @@ test('edges: the ball leaves along the line from the corner of the bat', () => {
   assert.ok(thick.vy > 5, `a thick edge is sent wide: ${thick.vy}`);
   assert.equal(thin.contact.face, 2);
   assert.ok(thin.vx < -25 && thin.vy > 1 && thin.vy < 16, `a thin edge carries through to the keeper: ${thin.vx}, ${thin.vy}`);
+  // the bat turns in his hands and lets it by: nearly all of its pace, and less turned than a rigid corner would send it
+  const nick = at(0.0875), turned = Math.atan2(nick.vy, -nick.vx) * 180 / Math.PI;
+  assert.ok(turned > 8 && turned < 26 && Math.hypot(nick.vx, nick.vy) > 0.75 * v, `an edge that carries to slip: ${turned.toFixed(0)} degrees at ${Math.hypot(nick.vx, nick.vy).toFixed(0)} m/s`);
   assert.equal(missed.hitBat, false);
 });
 

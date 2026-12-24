@@ -47,10 +47,11 @@ export interface FootPose {
   /** + heel up on the ball of the foot, - toes up on the heel */ pitch: number;
   planted: boolean;
   /** which way the knee bends: 0 over the toes, -1 down to the ground (kneeling), +1 up (feet off the ground) */ knee: number;
+  /** or, if `aimed`, the direction it bends in, pitch frame */ aimed: boolean; kx: number; ky: number; kz: number;
 }
 
 export interface ArmPose {
-  /** 0 hangs at the side; 1 the fist goes to a point; 2 the arm points along a direction, `len` of its reach */ mode: 0 | 1 | 2;
+  /** 0 hangs at the side; 1 the fist goes to a point; 2 the arm points along a direction, `len` of its reach; 3 the same with the direction, and that of the elbow, seen from the chest: ahead, to the left, up */ mode: 0 | 1 | 2 | 3;
   x: number; y: number; z: number; len: number;
   /** where the elbow points */ px: number; py: number; pz: number;
   /** orientation of the hand: directions of the fingers and of the palm; unset, it follows the forearm */ held: boolean;
@@ -77,7 +78,7 @@ export interface BodyPose {
   /** the feet carry on from where they last stood on the ground: a blend leaves them alone instead of stepping them across */ own: boolean;
 }
 
-const foot = (): FootPose => ({ x: 0, y: 0, z: 0, hd: 0, pitch: 0, planted: true, knee: 0 });
+const foot = (): FootPose => ({ x: 0, y: 0, z: 0, hd: 0, pitch: 0, planted: true, knee: 0, aimed: false, kx: 1, ky: 0, kz: 0 });
 const arm = (): ArmPose => ({ mode: 0, x: 0, y: 0, z: 0, len: 1, px: 0, py: 0, pz: -1, held: false, fx: 0, fy: 0, fz: -1, nx: 1, ny: 0, nz: 0, set: 1, fixed: false, grip: 0.15 });
 export function makeBodyPose(): BodyPose {
   return {
@@ -91,6 +92,12 @@ export function aimArm(a: ArmPose, x: number, y: number, z: number, len: number,
   a.mode = 2; a.x = x / l; a.y = y / l; a.z = z / l; a.len = len; a.px = px; a.py = py; a.pz = pz; a.held = false; a.set = 1; a.fixed = false; a.grip = grip;
   return a;
 }
+/** The arm as the chest carries it: direction to the fist and of the elbow seen from there. */
+export function carryArm(a: ArmPose, x: number, y: number, z: number, len: number, px: number, py: number, pz: number, grip = 0.3): ArmPose {
+  aimArm(a, x, y, z, len, px, py, pz, grip);
+  a.mode = 3;
+  return a;
+}
 export function reachArm(a: ArmPose, x: number, y: number, z: number, px: number, py: number, pz: number, grip = 0.3): ArmPose {
   a.mode = 1; a.x = x; a.y = y; a.z = z; a.px = px; a.py = py; a.pz = pz; a.held = false; a.set = 1; a.fixed = false; a.grip = grip;
   return a;
@@ -100,9 +107,11 @@ export function orientHand(a: ArmPose, fx: number, fy: number, fz: number, nx: n
   return a;
 }
 export function setFoot(f: FootPose, x: number, y: number, hd: number, z = 0, pitch = 0, planted = true, knee = 0): FootPose {
-  f.x = x; f.y = y; f.hd = hd; f.z = z; f.pitch = pitch; f.planted = planted; f.knee = knee;
+  f.x = x; f.y = y; f.hd = hd; f.z = z; f.pitch = pitch; f.planted = planted; f.knee = knee; f.aimed = false;
   return f;
 }
+/** Says outright which way a knee points, pitch frame. */
+export function aimKnee(f: FootPose, x: number, y: number, z: number): FootPose { f.aimed = true; f.kx = x; f.ky = y; f.kz = z; return f; }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The solved rig
@@ -174,7 +183,7 @@ function fromBasis(q: Q, o: number, X: Vec3, Y: Vec3, Z: Vec3): void {
   else { const s = 2 * Math.sqrt(1 + Z[2] - X[0] - Y[1]); w = (X[1] - Y[0]) / s; x = (Z[0] + X[2]) / s; y = (Z[1] + Y[2]) / s; z = 0.25 * s; }
   q[o] = x; q[o + 1] = y; q[o + 2] = z; q[o + 3] = w;
 }
-function rotate(q: Q, i: number, x: number, y: number, z: number, out: Vec3): Vec3 {
+export function rotate(q: Q, i: number, x: number, y: number, z: number, out: Vec3): Vec3 {
   const qx = q[i], qy = q[i + 1], qz = q[i + 2], qw = q[i + 3];
   const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
   out[0] = x + qw * tx + qy * tz - qz * ty; out[1] = y + qw * ty + qz * tx - qx * tz; out[2] = z + qw * tz + qx * ty - qy * tx;
@@ -306,7 +315,8 @@ function leg(r: Rig, s: 0 | 1, F: FootPose): void {
   // the knee goes over the toes, and a little out
   const rel = F.hd - r.yaw, out = s ? 0.1 : -0.1;
   const flat = 1 - 0.72 * Math.abs(F.knee);
-  v3[0] = (-Math.sin(rel) + out * Math.cos(rel)) * flat; v3[1] = 0.05 + F.knee; v3[2] = (-Math.cos(rel) - out * Math.sin(rel)) * flat;
+  if (F.aimed) dirToRig(r, F.kx, F.ky, F.kz, v3);
+  else { v3[0] = (-Math.sin(rel) + out * Math.cos(rel)) * flat; v3[1] = 0.05 + F.knee; v3[2] = (-Math.cos(rel) - out * Math.sin(rel)) * flat; }
   reject(v3, v2);
   if (len(v3) < 1e-4) { v3[0] = 0; v3[1] = 0; v3[2] = -1; reject(v3, v2); }
   unit(v3);
@@ -388,8 +398,8 @@ function mixInto(a: Q, b: Q, k: number): void {
 /** Rig-space target of the wrist (or of the fist, for a hand that follows the forearm); returns the second bone's length. */
 function handTarget(r: Rig, s: 0 | 1, A: ArmPose, sh: Vec3): number {
   let L2 = FARM + PALM;
-  if (A.mode === 2) {
-    dirToRig(r, A.x, A.y, A.z, target);
+  if (A.mode >= 2) {
+    if (A.mode === 3) rotate(r.wq, B.SPINE2 * 4, -A.y, A.z, -A.x, target); else dirToRig(r, A.x, A.y, A.z, target);
     const l = (len(target) || 1) / ((UARM + L2) * A.len);
     target[0] = sh[0] + target[0] / l; target[1] = sh[1] + target[1] / l; target[2] = sh[2] + target[2] / l;
   } else {
@@ -486,7 +496,7 @@ function armIkHeld(r: Rig, s: 0 | 1, A: ArmPose): void {
   v2[0] = target[0] - shoulder[0]; v2[1] = target[1] - shoulder[1]; v2[2] = target[2] - shoulder[2];
   const raw = len(v2), D = clamp(raw, Math.max(0.13, Math.abs(UARM - L2) + 0.02), (UARM + L2) * 0.9994);
   unit(v2);
-  dirToRig(r, A.px, A.py, A.pz, pole);
+  if (A.mode === 3) rotate(r.wq, B.SPINE2 * 4, -A.py, A.pz, -A.px, pole); else dirToRig(r, A.px, A.py, A.pz, pole);
   v3[0] = pole[0]; v3[1] = pole[1]; v3[2] = pole[2];
   reject(v3, v2);
   if (len(v3) < 1e-4) { v3[0] = 0; v3[1] = -1; v3[2] = 0.2; reject(v3, v2); }
@@ -652,7 +662,8 @@ export function solveRig(P: BodyPose, r: Rig): Rig {
   }
   if (!still) { d[0] = hip[0] - hx; d[1] = hip[1] - hy; d[2] = hip[2] - hz; }
   head(r, P);
-  legDt = moving ? dt : 0;
+  // (asked again about the same moment, they stay where they were)
+  legDt = moving ? dt : still ? 1e-6 : 0;
   leg(r, 0, P.feet[0]); leg(r, 1, P.feet[1]);
   armIk(r, 0, P.arms[0]); armIk(r, 1, P.arms[1]);
   if (moving) { soften(r, 0, dt, P.arms[0].fixed); soften(r, 1, dt, P.arms[1].fixed); } else if (!(Math.abs(dt) <= 1e-5)) { r.slack.fill(0); r.slackV.fill(0); r.rawV.fill(0); for (let k = 0; k < 32; k++) r.raw[k] = r.lq[B.CLAV_L * 4 + k]; }
@@ -803,6 +814,8 @@ export function blendRig(a: Rig, b: Rig, k: number, out: Rig): Rig {
   // the hips go down and come up no faster than legs can take them, wherever the feet have got to
   const dt = timed ? b.time - out.time : 0;
   if (dt > 1e-5 && dt < 0.12) { out.floor = out.wp[1] - SINKS * dt; hip[1] = Math.min(hip[1], out.wp[1] + RISES * dt); } else out.floor = -1e9;
+  // the knees come round from where they pointed to where the new pose has them
+  for (let s = 0; s < 2; s++) { const o = s * 3, g = a.knees, n = b.knees; if (n[o] * n[o] + n[o + 1] * n[o + 1] + n[o + 2] * n[o + 2] > 0.5) aimKnee(_bf[s], lerp(g[o], n[o], k), lerp(g[o + 1], n[o + 1], k), lerp(g[o + 2], n[o + 2], k)); }
   sink(out, _bf, hip);
   for (let c = 0; c < 3; c++) out.wp[c] = hip[c];
   for (let i = 1; i < BONE_COUNT; i++) fk(out, i);

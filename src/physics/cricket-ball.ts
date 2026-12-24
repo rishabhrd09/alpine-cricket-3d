@@ -422,8 +422,9 @@ export function collideBat(s: BallState, x0: number, y0: number, z0: number, a: 
   const across = Math.max(-BAT.halfWidth, Math.min(BAT.halfWidth, lx - _n[0] * R)), closing = -un, back = face === -1 ? 0.7 : 1;
   const soft = back * eScale, r = BALL.mass / (part === 1 ? batEffectiveMass(along, across) : 0.5);
   const e = soft * (part === 1 ? bladeRestitution(along, across, closing, s.rough) : 0.18);
-  // a bat held in two hands is never simply knocked aside: the ball always stops on it
-  const jn = Math.max(((1 + e) * closing) / (1 + r), 1.02 * closing);
+  // a bat held in two hands is never simply knocked aside, so a ball always stops on its face. A brush of the corner only
+  // twists it, and the ball goes on past, hardly slower and hardly turned: that is the edge that carries to slip
+  const jn = Math.max(((1 + e) * closing) / (1 + r), (part === 1 ? 1.02 * smooth(0.42, 0.76, Math.abs(n2)) : 1.02) * closing);
   let vx = s.vx + jn * nx, vy = s.vy + jn * ny, vz = s.vz + jn * nz;
   // friction on the slip of the leather across the willow, the ball's own spin included: back-spin on a lofted drive, side-spin
   // on a cut, and a top edge that goes up spinning like a coin

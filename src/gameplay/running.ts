@@ -1,5 +1,5 @@
 // Running between the wickets: two batters, two creases, and the sums they do in their heads before calling.
-import { clamp, lerp } from '../core/math.ts';
+import { clamp, lerp, smooth } from '../core/math.ts';
 import { PITCH } from '../physics/cricket-ball.ts';
 import { runTime } from './people.ts';
 import type { Person } from './people.ts';
@@ -88,4 +88,4 @@ export function runMargin(a: Runner, b: Runner, now: number, threat: Threat): nu
 }
 
 /** How much daylight a pair wants before they go: brave late in a chase, careful in the morning of a Test. */
-export const runCaution = (tempo: number, judgement: number): number => lerp(0.38, 0, tempo) + (1 - judgement) * 0.1;
+export const runCaution = (tempo: number, judgement: number): number => lerp(0.5, 0, smooth(0, 0.62, tempo)) + (1 - judgement) * 0.1;

@@ -152,7 +152,7 @@ export class LivePlay {
     let x: number, y: number;
     if (c.dive) { x = c.x - ux * 0.95; y = c.y - uy * 0.95; }
     else if (set) { const off = catching ? 0.42 : 0.4; x = c.x + (v[0] / l) * off; y = c.y + (v[1] / l) * off; }
-    else { const s = catching ? 0 : p.side * 0.13; x = c.x - ux * 0.42 - uy * s; y = c.y - uy * 0.42 + ux * s; }
+    else { const s = catching ? 0 : p.side * 0.2; x = c.x - ux * 0.44 - uy * s; y = c.y - uy * 0.44 + ux * s; }
     if (ROPE.k(x, y) > 0.985) { x = c.x; y = c.y; }
     this.spot = { by: p, cut: c, x, y, set: set && !c.dive, away: l * Math.max(0, (v[0] * ux + v[1] * uy) / (l || 1)) };
     this.steer();
@@ -170,7 +170,9 @@ export class LivePlay {
     // (somebody who goes to ground slides the last of it)
     const down = c.dive || this.goesDown(p, c), slow = down ? 5.5 : 4.4, end = c.dive ? 4 : down ? 4.6 : clamp(s.away + 1.2, 2.8, 5), 
       // once he is nearly there it is the way still ahead of him that counts
-      ahead = d > 0.9 ? d : Math.max(0, dx * Math.cos(p.dir) + dy * Math.sin(p.dir)), pace = clamp(arrive(ahead, left, end, slow), 0.4, p.top * 1.04), k = d > 0.9 ? 2.6 / d : 0;
+      ahead = d > 0.9 ? d : Math.max(0, dx * Math.cos(p.dir) + dy * Math.sin(p.dir)), due = clamp(arrive(ahead, left, end, slow), 0.4, p.top * 1.04), 
+      // (over the last steps evenly: whether to brake yet is a close thing from one moment to the next)
+      pace = p.through && left < 0.5 ? lerp(p.pace, due, 0.35) : due, k = d > 0.9 ? 2.6 / d : 0;
     if (k > 0 || !p.through) p.go(s.x + dx * k, s.y + dy * k, pace, true); else p.pace = pace;
   }
   private goesDown(p: Person, c: Cut): boolean { return p.role !== 'keeper' && c.z <= 0.55 && c.speed > 7 && c.margin < 0.25; }
@@ -188,7 +190,7 @@ export class LivePlay {
       return;
     }
     const keeper = p.role === 'keeper', act = keeper ? 'take' : catching || c.z > 0.55 ? 'catch' : this.goesDown(p, c) && (p.act === 'slide' || p.v > 3.6) ? 'slide' : 'gather', early = act === 'gather' && this.spot?.by === p && this.spot.set && p.distance(this.spot.x, this.spot.y) < 0.35;
-    const lead = act === 'gather' ? (early ? 0.8 : p.v > 1.3 ? 0.56 : 0.22) : act === 'slide' ? 0.3 : 0.24;
+    const lead = act === 'gather' ? (early ? 0.8 : p.v > 1.3 ? 0.56 : 0.22) : act === 'slide' ? 0.3 : act === 'catch' && c.z > 1.4 ? 0.42 : 0.28;
     if (left < lead && p.act !== act) { p.do(act, early ? 0.3 : 0.2); if (act === 'take' || act === 'catch') p.t = -left; else if (act === 'gather') p.t = Math.min(0, 0.22 - left); p.aim(c.x, c.y, c.z); p.strafe = keeper; }
   }
 
@@ -228,12 +230,14 @@ export class LivePlay {
 
   /** What to do with it now he has it. */
   private decideThrow(p: Person): void {
-    const c = this.clock, down = p.act === 'dive' || p.act === 'slide', ready = this.heldAt + (this.running ? steadies(Math.min(p.distance(STUMPS[0], 0), p.distance(STUMPS[1], 0))) : 0) + (down ? (p.act === 'dive' ? 0.95 : 0.6) : p.act === 'gather' ? 0.26 : 0.2);
-    if (c < ready) return;
+    const c = this.clock, act = p.act, down = act === 'dive' || act === 'slide', far = Math.min(p.distance(STUMPS[0], 0), p.distance(STUMPS[1], 0));
+    // the arm comes over `ready` + WIND; the pick-up flows into the wind-up, and one with a long way to throw takes a stride more for it
+    const ready = this.heldAt + (this.running ? steadies(far) : 0) + (down ? (act === 'dive' ? 0.95 : 0.6) : act === 'gather' ? 0.26 : 0.2), first = this.heldAt + (act === 'dive' ? 0.95 : act === 'slide' ? 0.5 : 0.13), begin = Math.max(first, ready - (far < 9 ? 0.2 : 0.34));
+    if (c < begin) return;
     let to: End | -1 = -1, best = -Infinity;
     if (this.running) for (const r of [this.a, this.b]) {
       if (!r.running) continue;
-      const d = p.distance(STUMPS[r.to], 0), fly = d / (throwSpeed(p, d, true) * 0.9) + WIND + 0.14, w = r.timeHome() - fly;
+      const d = p.distance(STUMPS[r.to], 0), fly = d / (throwSpeed(p, d, true) * 0.9) + WIND + 0.14 + Math.max(0, ready - c), w = r.timeHome() - fly;
       if (w > best) { best = w; to = r.to; }
     }
     if (to >= 0) {
@@ -242,7 +246,7 @@ export class LivePlay {
       // close to the stumps with a man short: run it in; otherwise throw
       if (d < 4.5 && best > d / 5.5) { p.go(STUMPS[e], 0.35 * Math.sign(p.y || 1), p.top); p.do('move', 0.15); if (p.distance(STUMPS[e], 0) < 1.3) this.breaking = { by: p, end: e, at: c + 0.05 }; return; }
       const flick = d < 9, hurry = best > -0.7;
-      this.throwing = { by: p, to: e, at: c, flick, hurry, direct: hurry && best > -0.15 && (d < 24 || !this.covers[e]) };
+      this.throwing = { by: p, to: e, at: Math.max(c, ready), flick, hurry, direct: hurry && best > -0.15 && (d < 24 || !this.covers[e]) };
     } else if (!this.running && this.over) return;
     else if (!this.running && !this.dead) {
       // nobody is running: hand it in to the nearer wicket at leisure
@@ -250,7 +254,7 @@ export class LivePlay {
     }
     if (!this.throwing) return;
     const t = this.throwing;
-    p.watch(STUMPS[t.to], 0, 1); p.do(t.flick ? 'flick' : 'throw', 0.12);
+    p.watch(STUMPS[t.to], 0, 1); p.do(t.flick ? 'flick' : 'throw', 0.12); p.t = c - t.at;
   }
 
   private release(): void {
@@ -373,7 +377,7 @@ export class LivePlay {
     const near = Math.max(this.a.short, this.b.short);
     if (near < 4.2 && this.judged !== this.a.legs) {
       this.judged = this.a.legs;
-      const go = this.daylight + this.nerve > cautious - 0.2 && !(sure && this.plan && this.plan.ropeT - c < 2);
+      const go = this.daylight + this.nerve > 0.6 * cautious - 0.16 && !(sure && this.plan && this.plan.ropeT - c < 2);
       this.a.again = this.b.again = go;
       if (go) this.h.emit({ type: 'call', call: 'two' });
     }

@@ -11,7 +11,7 @@ export default defineConfig({
     outDir: 'dist-web',
     emptyOutDir: true,
     target: 'es2022',
-    chunkSizeWarningLimit: 1600,
+    chunkSizeWarningLimit: 1800,
     assetsInlineLimit: 0,
     rollupOptions: {
       input: { main: 'index.html' },
