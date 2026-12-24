@@ -152,6 +152,74 @@ async function loadFaceMaps(low: boolean, a: number): Promise<FaceMaps> {
   return { fine, strands, iris, mask, scalp };
 }
 
+/**
+ * Readies the cloth round a shirt's shoulders for an arm held high or across, as the front one is in every good drive. There the
+ * garment is modelled in small sharp folds, and points side by side go with quite different joints: lifted, they are drawn out
+ * into a fan of slivers. The folds are calmed, and the pull of chest and arm is shared out evenly over the cloth between them.
+ */
+export function easeShoulders(p: Part): void {
+  const si = p.skinIndex, sw = p.skinWeight, P = p.position, N = p.normal, ix = p.lods[0];
+  if (!si || !sw) return;
+  // the same place in the cloth on both sides of a seam is one place
+  const seen = new Map<string, number>(), at = new Int32Array(p.count), one: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = `${Math.round(P[i * 3] * 5000)},${Math.round(P[i * 3 + 1] * 5000)},${Math.round(P[i * 3 + 2] * 5000)}`;
+    let j = seen.get(k);
+    if (j === undefined) { seen.set(k, (j = one.length)); one.push(i); }
+    at[i] = j;
+  }
+  const n = one.length, X = new Float64Array(n * 3), sides = new Map<number, number>(), near: number[][] = Array.from({ length: n }, () => []);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) X[i * 3 + c] = P[one[i] * 3 + c];
+  for (let t = 0; t < ix.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+    const u = at[ix[t + a]], v = at[ix[t + b]], k = Math.min(u, v) * n + Math.max(u, v), had = sides.get(k) ?? 0;
+    if (u === v) continue;
+    if (!had) { near[u].push(v); near[v].push(u); }
+    sides.set(k, had + 1);
+  }
+  const rim = [...sides].flatMap(([k, c]) => (c === 1 ? [Math.floor(k / n), k % n] : [])), gap = (i: number, j: number): number => Math.hypot(X[i * 3] - X[j * 3], X[i * 3 + 1] - X[j * 3 + 1], X[i * 3 + 2] - X[j * 3 + 2]);
+  const ease = (t: number): number => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
+  /** 1 at a place `y` up and `z` back beside the chest, 0 well away from it */
+  const zone = (i: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, a: number, b: number): number => ease((b - Math.hypot((Math.abs(X[i * 3]) - x) / rx, (X[i * 3 + 1] - y) / ry, (X[i * 3 + 2] - z) / rz)) / (b - a));
+  // the armpit, and the hollow in front of the shoulder that closes as an arm comes across the chest
+  const pull = Array.from({ length: n }, (_, i) => Math.max(zone(i, 0.165, 1.30, -0.02, 0.10, 0.16, 0.20, 0.5, 1.4), zone(i, 0.135, 1.44, -0.06, 0.08, 0.10, 0.10, 0.5, 1.4)));
+  const calm = Array.from({ length: n }, (_, i) => Math.max(zone(i, 0.165, 1.30, -0.02, 0.07, 0.09, 0.14, 0.4, 1.3), zone(i, 0.135, 1.44, -0.07, 0.06, 0.08, 0.06, 0.4, 1.3)));
+  for (let i = 0; i < n; i++) if (calm[i] > 0) { let d = 1; for (const j of rim) d = Math.min(d, gap(i, j)); calm[i] *= ease((d - 0.004) / 0.035); }        // a hem stays where it was cut
+  const free = pull.flatMap((k, i) => (k > 0 && near[i].length ? [i] : [])), folds = free.filter((i) => calm[i] > 0);
+
+  const next = new Float64Array(n * 3);
+  for (let r = 0; r < 30; r++) {
+    for (const i of folds) for (let c = 0; c < 3; c++) { let s = 0; for (const j of near[i]) s += X[j * 3 + c]; next[i * 3 + c] = X[i * 3 + c] + (s / near[i].length - X[i * 3 + c]) * 0.6 * calm[i]; }
+    for (const i of folds) for (let c = 0; c < 3; c++) X[i * 3 + c] = next[i * 3 + c];
+  }
+  const face = new Float64Array(n * 3);
+  for (let t = 0; t < ix.length; t += 3) {
+    const [a, b, c] = [at[ix[t]] * 3, at[ix[t + 1]] * 3, at[ix[t + 2]] * 3], ux = X[b] - X[a], uy = X[b + 1] - X[a + 1], uz = X[b + 2] - X[a + 2], vx = X[c] - X[a], vy = X[c + 1] - X[a + 1], vz = X[c + 2] - X[a + 2];
+    for (const o of [a, b, c]) { face[o] += uy * vz - uz * vy; face[o + 1] += uz * vx - ux * vz; face[o + 2] += ux * vy - uy * vx; }
+  }
+
+  // joints that have a say here, and how much of one each place has
+  const joints = [...new Set(free.flatMap((i) => [i, ...near[i]]).flatMap((i) => [0, 1, 2, 3].map((c) => si[one[i] * 4 + c])))], m = joints.length;
+  let W = new Float64Array(n * m), V = new Float64Array(n * m);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const b = joints.indexOf(si[one[i] * 4 + c]); if (b >= 0) W[i * m + b] += sw[one[i] * 4 + c] / 255; }
+  const part = near.map((l, i) => l.map((j) => (pull[i] > 0 ? 1 / Math.max(0.002, gap(i, j)) : 0))), total = part.map((l) => l.reduce((a, b) => a + b, 0));
+  V.set(W);
+  for (let r = 0; r < 60; r++) {
+    for (const i of free) for (let b = 0; b < m; b++) { let s = 0; for (let j = 0; j < near[i].length; j++) s += W[near[i][j] * m + b] * part[i][j]; V[i * m + b] = W[i * m + b] + (s / total[i] - W[i * m + b]) * 0.7 * pull[i]; }
+    [W, V] = [V, W];
+  }
+  for (let i = 0; i < p.count; i++) {
+    const g = at[i];
+    if (!(pull[g] > 0) || !near[g].length) continue;
+    // Four joints fit. Taking off what the fifth has lets one fade out before another takes its place; cut short, it would leave a jagged line.
+    const best = joints.map((_, b) => b).sort((a, b) => W[g * m + b] - W[g * m + a]), fifth = m > 4 ? W[g * m + best[4]] : 0, w = best.slice(0, 4).map((b) => W[g * m + b] - fifth), sum = w.reduce((a, b) => a + b, 0);
+    let left = 255;
+    for (let c = 3; c >= 0; c--) { const v = c ? Math.round((w[c] / sum) * 255) : left; si[i * 4 + c] = joints[best[c]]; sw[i * 4 + c] = v; left -= v; }
+    if (!(calm[g] > 0)) continue;
+    const k = ease(calm[g] * 2), l = Math.hypot(face[g * 3], face[g * 3 + 1], face[g * 3 + 2]) || 1, q = [0, 1, 2].map((c) => N[i * 3 + c] * (1 - k) + (face[g * 3 + c] / l) * k), e = Math.hypot(q[0], q[1], q[2]) || 1;
+    for (let c = 0; c < 3; c++) { P[i * 3 + c] = X[g * 3 + c]; N[i * 3 + c] = q[c] / e; }
+  }
+}
+
 /** Everything figures share. */
 export class FigureAssets {
   readonly parts: Map<string, Part>;
@@ -173,5 +241,6 @@ export async function loadFigureAssets(q: QualityPreset): Promise<FigureAssets> 
   const a = q.anisotropy, low = q.name === 'low';
   const fold = q.name === 'ultra' ? 896 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 384, face = q.name === 'ultra' ? 1024 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 320;
   const [parts, cast, maps, folds] = await Promise.all([pack, Cast.load(face, a), loadFaceMaps(low, a), loadFolds(fold, a)]);
+  for (const n of ['shirtS', 'shirtU', 'shirtL', 'jumper']) { const c = parts.get(n); if (c) easeShoulders(c); }
   return new FigureAssets(parts, cast, maps, folds, low ? 256 : 512);
 }

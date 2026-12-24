@@ -106,6 +106,9 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
     const back = smooth(-0.02, 0.06, z), tail = top === 'shirtU' || spec.jumper ? smooth(1.14, 0.87, y) * 0.9 : 0.5 * Math.exp(-(((y - 1.12) / 0.07) ** 2)) * smooth(1.02, 1.06, y);
     return knit * Math.max(tail, (0.10 + 0.32 * back) * Math.exp(-(((y - 1.20) / 0.10) ** 2)) * smooth(1.02, 1.08, y));
   });
+  // the two sides of a sleeve's seam are one piece of cloth: whatever moves loose cloth must fade out towards it, or it opens
+  const held = seamAway(part(top));
+  for (let i = body.v0; i < body.v1; i++) m.life[i * 2 + 1] = Math.round(m.life[i * 2 + 1] * smooth(0.0, 0.05, held[i - body.v0]));
   if (spec.jumper) m.add(part('shirtV'), { surf: SURF.CLOTH, pal: PAL.SHIRT, mask: 0, to: 1 });
   m.add(part('collar'), { surf: SURF.COLLAR, pal: whites || umpire ? PAL.SHIRT : PAL.TRIM, to: 1 });
   const leg = m.add(part(legs), { surf: SURF.TROUSER, pal: PAL.TROUSERS, mask: FOLDS.indexOf(legs) });
@@ -166,6 +169,21 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   if (!umpire) spikes(m, part('soles').position);
   build(m, spec);
   return { geometry: m.build(), uniforms: u, print, moves, who };
+}
+
+const SEAMS = new WeakMap<Part, Float32Array>();
+/** How far each vertex of a shirt is from the seam where a sleeve joins it (m). Worked out once for each garment. */
+function seamAway(p: Part): Float32Array {
+  const known = SEAMS.get(p);
+  if (known) return known;
+  const away = new Float32Array(p.count).fill(1), sides = new Map<string, number>(), seam: number[] = [], P = p.position;
+  const key = (i: number): string => `${Math.round(P[i * 3] * 5000)},${Math.round(P[i * 3 + 1] * 5000)},${Math.round(P[i * 3 + 2] * 5000)}`;
+  // the same place found in both parts of the pattern: sleeves have the lower part of it
+  for (let i = 0; i < p.count; i++) { const k = key(i); sides.set(k, (sides.get(k) ?? 0) | (p.uv![i * 2 + 1] < 0.435 ? 1 : 2)); }
+  for (let i = 0; i < p.count; i++) if (P[i * 3 + 1] > 1.2 && sides.get(key(i)) === 3) seam.push(i);
+  for (let i = 0; i < p.count; i++) for (const j of seam) away[i] = Math.min(away[i], Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2]));
+  SEAMS.set(p, away);
+  return away;
 }
 
 /** Short hair as a stack of thin shells over the skin; each layer lets fewer strands through than the one below. */

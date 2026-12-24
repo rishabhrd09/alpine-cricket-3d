@@ -122,6 +122,8 @@ vec3 figN, figT;
 float figRough, figMetal, figAo, figF0, figSoft, figSheen, figThin;
 vec3 figFlat;
 float figBent = 0.0;
+// how far a place is within the soft cloth round a shoulder
+float figPit = 0.0;
 
 // pow() of a negative number is undefined, so squares are written out
 float figSq( float x ) { return x * x; }
@@ -310,6 +312,11 @@ void figCloth( inout vec3 col, bool trousers ) {
 	float size = trousers ? 1.42 : 1.28;
 	vec4 f = texture( uFolds, vec3( vCloth, vMask ) );
 	mat3 tbn = figFrame( n, vCloth );
+	// folds painted for a hanging arm have no place in an armpit that opens, or a shoulder that closes on the chest
+	vec3 at = vec3( abs( vRest.x ), vRest.yz );
+	float pit = trousers ? 0.0 : 1.0 - figStep( 0.4, 1.15, min( length( ( at - vec3( 0.165, 1.30, - 0.02 ) ) / vec3( 0.10, 0.16, 0.20 ) ), length( ( at - vec3( 0.135, 1.44, - 0.07 ) ) / vec3( 0.07, 0.09, 0.08 ) ) ) );
+	figPit = pit;
+	f.xy = mix( f.xy, vec2( 0.5 ), pit ); f.z = mix( f.z, 0.92, pit );
 	vec2 xy = f.xy * 2.0 - 1.0;
 	vec2 m = vCloth * size;                                                            // metres of cloth
 	float seam = f.w * 0.04, foot = max( length( dFdx( m ) ), length( dFdy( m ) ) );
@@ -672,8 +679,10 @@ function patch(u: FigureUniforms, cards: boolean) {
 		flat3 *= ( facing < 0.0 ? - 1.0 : 1.0 ) / size3;
 		figFlat = flat3;
 		figBent = 1.0 - figStep( 0.55, 0.85, dot( normalize( vToView * vRestN ) * faceDirection, flat3 ) );
-		normal = normalize( mix( flat3, normal, figStep( 0.0, 0.55, dot( normal, flat3 ) ) ) );
-		normal = normalize( normal + eyeWay * max( 0.0, 0.06 - dot( normal, eyeWay ) ) );
+		// round the shoulders the cloth stretches into a web, where that would show every triangle: it only turns to the eye, evenly
+		figBent *= 1.0 - figPit;
+		normal = normalize( mix( flat3, normal, max( figPit, figStep( 0.0, 0.55, dot( normal, flat3 ) ) ) ) );
+		normal = normalize( normal + eyeWay * max( 0.0, mix( 0.06, 0.40, figPit ) - dot( normal, eyeWay ) ) );
 	}
 	vec3 nonPerturbedNormal = normal;`, 'replace');
     s.fragmentShader = inject(s.fragmentShader, '#include <normal_fragment_maps>', '', 'replace');
