@@ -1,0 +1,87 @@
+// The five Test elevens, the fields they set and the plans they bowl to: rosters that hold together, and men who stand where men can stand.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readProfile } from '../core/profile.ts';
+import { FIELDS, checkField, fieldById, fieldsFor, spotOf, underHelmet } from '../gameplay/fields.ts';
+import { DISCLAIMER, NATIONS } from '../gameplay/nations.ts';
+import { BOWLING_PLANS, PLANS_AGAINST } from '../gameplay/tactics.ts';
+import { TEAMS, keeperOf, teamById, teamOf } from '../gameplay/teams.ts';
+
+const ELEVENS: Record<string, string> = {
+  ind: 'jaiswal rohit gill kohli rahul pant jadeja ashwin shami siraj bumrah', aus: 'khawaja head labuschagne smith green marsh carey cummins starc lyon hazlewood',
+  eng: 'crawley duckett pope root brook stokes jsmith woakes atkinson archer bashir', rsa: 'markram rickelton mulder bavuma stubbs bedingham verreynne jansen maharaj rabada ngidi',
+  nzl: 'latham conway williamson ravindra mitchell blundell phillips santner henry jamieson orourke',
+};
+const LEFT = 'jaiswal pant jadeja khawaja head carey starc hazlewood duckett stokes rickelton latham conway ravindra santner'.split(' ');
+const LEFT_ARM = 'jadeja starc jansen maharaj ravindra santner'.split(' ');
+const KEEPERS = 'pant carey jsmith verreynne blundell'.split(' ');
+
+test('five nations of eleven, one keeper each, five who can bowl, hands and arms as they are', () => {
+  assert.deepEqual(NATIONS.map((t) => t.id), ['ind', 'aus', 'eng', 'rsa', 'nzl']);
+  for (const t of NATIONS) {
+    assert.equal(t.players.map((p) => p.signature).join(' '), ELEVENS[t.id], t.name);
+    assert.deepEqual(t.players.map((p) => p.id), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'the id is the place in the order');
+    assert.equal(t.players.filter((p) => p.keeper).length, 1);
+    assert.ok(t.players.filter((p) => p.bowl).length >= 5, `${t.name} has five bowlers`);
+    assert.ok(t.players.some((p) => p.bowl?.style === 'pace') && t.players.some((p) => p.bowl && p.bowl.style !== 'pace'), `${t.name} has both kinds`);
+    assert.equal(new Set(t.players.map((p) => p.short)).size, 11, 'no two the same on the score bar');
+    assert.equal(new Set(t.players.map((p) => p.number)).size, 11);
+    assert.ok(t.captain && t.captain.bold > 0 && t.captain.bold < 1 && t.players[t.captain.id]);
+    for (const c of Object.values(t.colours)) assert.match(c, /^#[0-9a-f]{6}$/);
+    for (const p of t.players) {
+      const s = p.signature as string;
+      assert.equal(p.hand, LEFT.includes(s) ? 'left' : 'right', p.name); assert.equal(p.keeper, KEEPERS.includes(s), p.name);
+      if (p.bowl) { assert.equal(p.bowl.arm, LEFT_ARM.includes(s) ? 'left' : 'right', `${p.name} bowls`); assert.equal(p.bowl.signature, s); assert.ok(p.bowl.style === 'pace' ? p.bowl.pace > 122 && p.bowl.pace < 150 : p.bowl.pace > 74 && p.bowl.pace < 96, `${p.name} at ${p.bowl.pace}`); }
+      for (const v of [p.bat, p.power, p.attack, p.field, p.pace, p.arm, p.look.build, p.look.beard]) assert.ok(v >= 0 && v <= 1, p.name);
+      assert.ok(p.look.skin >= 0 && p.look.skin <= 5 && p.look.height > 0.9 && p.look.height < 1.16);
+      assert.ok(p.note && p.note.length < 100 && !/[\u2014*+]| (he|she|his|her) /i.test(p.note), `${p.name}: ${p.note}`);
+      assert.ok(p.short.length > 1 && !/[*+]/.test(p.name + p.short));
+    }
+  }
+  const all = NATIONS.flatMap((t) => t.players.map((p) => p.signature));
+  assert.equal(new Set(all).size, 55, 'a signature belongs to one player');
+  assert.match(DISCLAIMER, /Unofficial simulation.*not connected with or endorsed by any player or cricket board/);
+});
+
+test('the invented sides are untouched, and both kinds are found by id and by player', () => {
+  assert.equal(TEAMS.length, 4); assert.ok(TEAMS.every((t) => !t.nation && t.players.every((p) => !p.signature)));
+  for (const t of [...TEAMS, ...NATIONS]) { assert.equal(teamById(t.id), t); assert.equal(teamOf(keeperOf(t)), t); }
+});
+
+test('Test fields: nine men, all legal, close men apart from each other and out of the way of the ball', () => {
+  const red = FIELDS.filter((f) => f.ball === 'red');
+  assert.ok(red.length >= 10);
+  for (const f of red) for (const hand of ['right', 'left'] as const) {
+    const spots = f.spots.map((n) => spotOf(n, hand)), k = hand === 'left' ? -1 : 1;
+    assert.equal(new Set(f.spots).size, 9, f.label);
+    assert.equal(checkField(spots, hand, 9, false).message, '', `${f.label}: ${checkField(spots, hand, 9, false).message}`);
+    spots.forEach(([x, y], i) => {
+      // off the pitch and clear of the line from the bowler's hand to the stumps
+      assert.ok(x < -1 || x > 21 || Math.abs(y) > 1.6, `${f.spots[i]} stands on the pitch in ${f.label}`);
+      spots.forEach(([a, b], j) => { if (j < i) assert.ok(Math.hypot(a - x, b - y) > 1.5, `${f.spots[i]} and ${f.spots[j]} in ${f.label}`); });
+      if (/Short leg|Silly point/.test(f.spots[i])) assert.ok(underHelmet(x, y), `${f.spots[i]} wears a helmet`);
+      if (/slip|Mid-o|over|Point/.test(f.spots[i])) assert.ok(!underHelmet(x, y), `${f.spots[i]} does not`);
+      if (/slip/i.test(f.spots[i]) && !/^Leg/.test(f.spots[i])) assert.ok(y * k < 0 && x < 0, 'slips are behind the bat on the off side');
+    });
+  }
+  const names = (id: string): readonly string[] => fieldById(id).spots;
+  assert.ok(['First slip', 'Second slip', 'Third slip', 'Fourth slip', 'Gully'].every((n) => names('test-four-slips').includes(n)));
+  assert.ok(names('test-off-spin').includes('Short leg') && names('test-off-spin').includes('Silly point'));
+  for (const kind of ['pace', 'spin'] as const) { const red = fieldsFor(kind, 'red'), white = fieldsFor(kind, 'white'); assert.ok(red[0].ball === 'red' && red.every((f) => f.ball !== 'white')); assert.ok(white.length && white.every((f) => f.ball !== 'red')); }
+});
+
+test('every plan belongs to somebody, and asks for a field that exists', () => {
+  const by = new Map(NATIONS.flatMap((t) => t.players.map((p) => [p.signature as string, p])));
+  for (const [id, t] of Object.entries(BOWLING_PLANS)) {
+    const b = by.get(id)?.bowl; assert.ok(b, `${id} bowls`);
+    if (t.field) assert.ok(FIELDS.some((f) => f.id === t.field && f.ball === 'red' && f.for === (b.style === 'pace' ? 'pace' : 'spin')), `${id}: ${t.field}`);
+    for (const k of Object.keys(t.kinds ?? {})) assert.ok((b.repertoire as string[]).includes(k), `${id} has no ${k}`);
+  }
+  for (const [id, t] of Object.entries(PLANS_AGAINST)) { assert.ok(by.has(id), id); if (t.field) assert.ok(FIELDS.some((f) => f.id === t.field)); }
+});
+
+test('stars and sides survive a saved profile, and rubbish in it does not', () => {
+  const p = readProfile(JSON.stringify({ challenge: { us: 'aus', them: 'ind', stars: { 'last-wicket': 2, x: 99, y: 'three', z: -4 } } })).challenge;
+  assert.deepEqual(p, { us: 'aus', them: 'ind', stars: { 'last-wicket': 2, x: 3, y: 0, z: 0 } });
+  for (const bad of [null, '{', '{"challenge":7}', '{"challenge":{"us":5,"stars":[]}}']) { const c = readProfile(bad).challenge; assert.equal(c.us, 'ind'); assert.equal(c.them, 'aus'); assert.deepEqual(c.stars, {}); }
+});
