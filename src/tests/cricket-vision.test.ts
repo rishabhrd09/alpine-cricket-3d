@@ -457,6 +457,11 @@ test('nameStroke: pace, height and footwork refine the name', () => {
   assert.equal(name('sweep', -96, 0.8, 0.9, knee), 'slogsweep');
   assert.equal(name('pull', -80, 0.8, 0, knee), 'sweep');
   assert.equal(name('defence', 0, 0.2, 0, back), 'backdefence');
+  assert.equal(name('drive', 4, 0.6, 0, back), 'punch');
+  assert.equal(name('coverdrive', 40, 0.6, 0, back), 'punch');
+  assert.equal(name('cut', 86, 0.8, 0.9, back), 'uppercut');
+  assert.equal(name('flick', -60, 0.8, 0.9, still), 'pickup');
+  assert.equal(name('sweep', -96, 0.1, 0, knee), 'paddle');
 });
 
 // Quality and assistance
