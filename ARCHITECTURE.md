@@ -158,7 +158,7 @@ scene in linear light ─► occlusion ─► wet reflections ─► frames aver
   ─► rain, snow, birds ─► focus ─► shutter blur ─► glow, light shafts, mist ─► print: tone, colour, grain ─► sharpen
 ```
 
-`post.setShot({ focus, aperture, shutter, cinema })` sets the lens. In play everything stays sharp; replays, close-ups, the menu and the film use a real focus distance and f-number.
+`post.setShot({ focus, aperture, shutter, cinema })` sets the lens. In play everything stays sharp; replays, close-ups, the menu and the film use a real focus distance and f-number. The ball is never smeared by the shutter, because it goes further between two frames than it is wide: its streak at full speed is drawn on its own, and grass it has just uncovered starts afresh in the averaging, so no pale discs follow it. The pixel beside a fast bat goes with the bat, or a sharp outline would stand round its blur.
 
 **The film** (`gameplay/film.ts`) is a list of shots over one ball bowled by the match engine. Each shot has a camera path, a lens, a speed of time, a time of day and a part of the score. `audio-score.ts` plays that score with a small synthesised piano and strings. `scripts/film.mjs` steps the same film picture by picture and writes a video with sound.
 

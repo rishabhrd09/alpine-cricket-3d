@@ -60,8 +60,11 @@ void main() {
   gl_Position = uShifted * p;
 }`;
 
+/** What the map holds of the ball: it moves, and no shutter sees it move. */
+const BALL_GLSL = '#define BALL 0.002\n';
+
 const MOVER_FRAG = /* glsl */`
-in vec4 vNow;
+${BALL_GLSL}in vec4 vNow;
 in vec4 vWas;
 uniform sampler2D tDepth;
 uniform vec2 uSize;
@@ -78,12 +81,12 @@ void main() {
   // a thing the camera is following is sharp however fast the ground goes by
   vec2 c = m - ( 1.0 - uPan ) * cameraMotion( uv, d );
   float k = min( 1.0, length( c ) / max( length( m ), 1e-6 ) );
-  o = vec4( m, z, max( 0.004, k * uOwn ) );
+  o = vec4( m, z, uOwn > 0.0 ? max( 0.004, k * uOwn ) : BALL );
 }`;
 
 interface Mover { source: THREE.Mesh; proxy: THREE.Mesh; u: Record<string, THREE.IUniform>; bones: THREE.DataTexture | null; seen: number; fresh: boolean }
 
-/** Screen motion (xy), distance (z), and in w how much of the motion the shutter sees: negative for still things. */
+/** Screen motion (xy), distance (z), and in w how much of the motion the shutter sees: negative for still things, BALL for the ball. */
 export class MotionMap {
   readonly target = makeTarget('motion', { nearest: true });
   private readonly still: Pass;
@@ -94,7 +97,7 @@ export class MotionMap {
   private readonly skinned: THREE.RawShaderMaterial;
   private readonly camera = new THREE.Camera();
   private stamp = 0;
-  private lens = 1; private pan = 1;
+  private lens = 1;
   private readonly eye = new THREE.Vector3();
   /** smallest height on screen worth drawing again, as a share of the picture */
   private readonly least: number;
@@ -119,7 +122,7 @@ export class MotionMap {
 
   /** `root` holds the things that move by themselves; `pan` is how much of the camera's own motion the shutter sees. */
   render(r: THREE.WebGLRenderer, root: THREE.Object3D | null, camera: THREE.PerspectiveCamera, pan: number, cut: boolean): void {
-    this.shared.uPan.value = this.pan = pan;
+    this.shared.uPan.value = pan;
     this.still.draw(r, this.target);
     this.stamp++;
     if (!root) return;
@@ -150,8 +153,9 @@ export class MotionMap {
     m.fresh = m.seen !== this.stamp - 1;
     m.seen = this.stamp;
     m.proxy.geometry = mesh.geometry;
-    // the ball stays a ball while somebody has to hit it; only a film camera may turn it into a streak
-    m.u.uOwn.value = mesh.geometry.boundingSphere!.radius * Math.hypot(e[0], e[1], e[2]) < 0.16 ? (this.pan - 0.3) / 0.7 : 1;
+    // the ball stays a ball: it goes further between two frames than it is wide, and smeared over that it is a bubble of
+    // glass. Its streak at full speed is a thing of its own (ball-look.ts)
+    m.u.uOwn.value = mesh.geometry.boundingSphere!.radius * Math.hypot(e[0], e[1], e[2]) < 0.16 ? 0 : 1;
     (m.u.uPlace.value as THREE.Matrix4).copy(mesh.matrixWorld);
   };
 
@@ -180,8 +184,9 @@ export class MotionMap {
   dispose(): void { for (const m of [...this.movers.values()]) this.forget(m); this.still.dispose(); this.solid.dispose(); this.skinned.dispose(); this.target.dispose(); }
 }
 
+// (the history keeps in its alpha where the ball was: 0 there, 1 everywhere else)
 const RESOLVE_FRAG = /* glsl */`
-in vec2 v;
+${BALL_GLSL}in vec2 v;
 uniform sampler2D tNow, tOld, tDepth, tMotion;
 uniform vec4 uSize;                                   // width, height and their inverses
 uniform float uHave, uShare, uFrozen;
@@ -193,13 +198,14 @@ vec3 ofY( vec3 c ) { float t = c.x - c.z; return vec3( t + c.y, c.x + c.z, t - c
 vec3 squash( vec3 c ) { return c / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
 vec3 unsquash( vec3 c ) { return c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1.0 / 400.0 ); }
 vec3 now( vec2 uv ) { return squash( clamp( textureLod( tNow, uv, 0.0 ).rgb, 0.0, 380.0 ) ); }
-vec3 old( vec2 uv ) {
+vec3 old( vec2 uv, out float free ) {
   // five taps of a Catmull-Rom filter: bilinear history would go soft within a second
   vec2 p = uv * uSize.xy, c = floor( p - 0.5 ) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
   vec2 w0 = f2 - 0.5 * ( f3 + f ), w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w3 = 0.5 * ( f3 - f2 ), w2 = 1.0 - w0 - w1 - w3, w12 = w1 + w2;
   vec2 a = ( c - 1.0 ) * uSize.zw, b = ( c + w2 / w12 ) * uSize.zw, d = ( c + 2.0 ) * uSize.zw;
-  vec4 s = vec4( textureLod( tOld, vec2( b.x, a.y ), 0.0 ).rgb, 1.0 ) * w12.x * w0.y + vec4( textureLod( tOld, vec2( a.x, b.y ), 0.0 ).rgb, 1.0 ) * w0.x * w12.y
-    + vec4( textureLod( tOld, b, 0.0 ).rgb, 1.0 ) * w12.x * w12.y + vec4( textureLod( tOld, vec2( d.x, b.y ), 0.0 ).rgb, 1.0 ) * w3.x * w12.y + vec4( textureLod( tOld, vec2( b.x, d.y ), 0.0 ).rgb, 1.0 ) * w12.x * w3.y;
+  vec4 t0 = textureLod( tOld, vec2( b.x, a.y ), 0.0 ), t1 = textureLod( tOld, vec2( a.x, b.y ), 0.0 ), t2 = textureLod( tOld, b, 0.0 ), t3 = textureLod( tOld, vec2( d.x, b.y ), 0.0 ), t4 = textureLod( tOld, vec2( b.x, d.y ), 0.0 );
+  free = min( min( min( t0.a, t1.a ), min( t2.a, t3.a ) ), t4.a );
+  vec4 s = vec4( t0.rgb, 1.0 ) * w12.x * w0.y + vec4( t1.rgb, 1.0 ) * w0.x * w12.y + vec4( t2.rgb, 1.0 ) * w12.x * w12.y + vec4( t3.rgb, 1.0 ) * w3.x * w12.y + vec4( t4.rgb, 1.0 ) * w12.x * w3.y;
   return max( s.rgb / s.a, 0.0 );
 }
 void main() {
@@ -215,19 +221,23 @@ void main() {
   }
   vec3 c = sum / w;
   m1 /= 9.0;
-  vec4 mover = textureLod( tMotion, at, 0.0 ) * ( 1.0 - uFrozen );
+  vec4 mover = textureLod( tMotion, at, 0.0 );
+  float other = mover.w > 0.0 && mover.w < BALL * 1.5 ? 0.0 : 1.0, free;
+  mover *= 1.0 - uFrozen;
   vec2 move = mover.w > 0.0 ? mover.xy : cameraMotion( at, near ), from = v - move;
   float px1 = length( move * uSize.xy );
-  if ( uHave < 0.5 || any( lessThan( from, vec2( 0.0 ) ) ) || any( greaterThan( from, vec2( 1.0 ) ) ) ) { o = vec4( unsquash( ofY( c ) ), 1.0 ); return; }
+  if ( uHave < 0.5 || any( lessThan( from, vec2( 0.0 ) ) ) || any( greaterThan( from, vec2( 1.0 ) ) ) ) { o = vec4( unsquash( ofY( c ) ), other ); return; }
   vec3 dev = sqrt( max( m2 / 9.0 - m1 * m1, 0.0 ) ) * mix( 1.35, 0.95, clamp( px1 * 0.2, 0.0, 1.0 ) );
-  vec3 h = toY( squash( min( old( from ), 380.0 ) ) ), a = max( lo, m1 - dev ), b = min( hi, m1 + dev );
+  vec3 h = toY( squash( min( old( from, free ), 380.0 ) ) ), a = max( lo, m1 - dev ), b = min( hi, m1 + dev );
   // pull the past back towards what is possible here, along the line to the middle
   vec3 mid = ( a + b ) * 0.5, ext = ( b - a ) * 0.5 + 1e-4, r = abs( h - mid ) / ext;
   float over = max( r.x, max( r.y, r.z ) );
   if ( over > 1.0 ) h = mid + ( h - mid ) / over;
   float share = mix( uShare, 0.2, clamp( px1 / 24.0, 0.0, 1.0 ) );
   share = mix( share, 0.35, clamp( ( over - 1.0 ) * 0.22, 0.0, 1.0 ) * ( mover.w > 0.0 ? 1.0 : 0.45 ) );
-  o = vec4( unsquash( max( ofY( mix( h, c, share ) ), 0.0 ) ), 1.0 );
+  // grass that the ball hid a moment ago has no past worth keeping: it would show a pale disc for a dozen frames
+  share = mix( share, 1.0, other * clamp( 2.0 - 2.0 * free, 0.0, 1.0 ) );
+  o = vec4( unsquash( max( ofY( mix( h, c, share ) ), 0.0 ) ), other );
 }`;
 
 /** Temporal anti-aliasing. Two histories take turns. */
@@ -311,11 +321,16 @@ void main() {
   far *= min( 1.0, uMost / len ); len = min( len, uMost );
   // The map is half size: at an outline take the motion of the texel that belongs to this side of it, or the ground
   // behind a leg would be smeared into the leg.
-  float here = eyeZ( textureLod( tDepth, v, 0.0 ).r ), best = 1e9; vec4 m = vec4( 0.0 );
+  float here = eyeZ( textureLod( tDepth, v, 0.0 ).r ), best = 1e9, most = 0.0; vec4 m = vec4( 0.0 ), rim = m;
   for ( int j = 0; j < 2; j ++ ) for ( int i = 0; i < 2; i ++ ) {
     vec4 s = textureLod( tMotion, v + ( vec2( i, j ) * 2.0 - 1.0 ) * uSize.zw, 0.0 ); float e = abs( s.z - here ) - ( s.w > 0.0 ? 0.002 : 0.0 );
     if ( e < best ) { best = e; m = s; }
+    float go = s.w > 0.0 && s.z < here - 0.08 ? length( s.xy * s.w * uOpen * uSize.xy ) : 0.0;
+    if ( go > most ) { most = go; rim = s; }
   }
+  // the pixel beside a fast thing has some of its colour in it from the averaging: it goes with the thing, or a thin
+  // sharp outline of the bat would be left standing round its own blur
+  if ( most > length( m.xy * m.w * uOpen * uSize.xy ) + 1.0 ) { m = rim; here = rim.z; }
   m.z = here;
   float own = min( uMost, length( m.xy * m.w * uOpen * uSize.xy ) ), tame = 0.5 * ( 1.0 - uRough ), w = 1.0 / ( 0.6 + own ) / ( 1.0 + luma( c ) * tame );
   // taps lean to either side of the path in turn, so that the steps of a jagged rim do not become the teeth of a comb
