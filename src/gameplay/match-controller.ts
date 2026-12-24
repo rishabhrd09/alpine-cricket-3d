@@ -8,7 +8,7 @@ import { clamp, clamp01, gauss, lerp, mulberry32, smooth } from '../core/math.ts
 import type { Rng, Vec3 } from '../core/math.ts';
 import { BALL, KMH, PITCH, STEP, capsuleToi, collideBat, collideCapsule, collideStumps, copyBall, copyPose, createBall, deflectOffStump, lerpPose, makePose, speedOf, stepBall } from '../physics/cricket-ball.ts';
 import type { BallState, Pose, SurfaceEnv } from '../physics/cricket-ball.ts';
-import { agedBall, hardness, newBall, wearBall } from '../physics/ball-condition.ts';
+import { agedBall, conventionalStrength, hardness, newBall, wearBall } from '../physics/ball-condition.ts';
 import type { BallCondition } from '../physics/ball-condition.ts';
 import { CONDITIONS } from '../physics/conditions.ts';
 import { under } from '../physics/weather-play.ts';
@@ -22,7 +22,7 @@ import type { BowlerProfile, Delivery, DeliveryKind, DeliveryPlan, Fatigue, Rhyt
 import { chooseStroke, gradeTiming, planSwing } from '../physics/cricket-swing.ts';
 import type { BallPath, ShotIntent, Stroke, Swing, TimingGrade } from '../physics/cricket-swing.ts';
 import { Wicket } from '../physics/wicket.ts';
-import { classifyShot, createMatch, declare, dismissalText, fieldAngle, innings, nextInnings, offSign, oversText, recordBall, setBowler, startOver } from '../physics/cricket-rules.ts';
+import { canFollowOn, classifyShot, createMatch, declare, dismissalText, fieldAngle, innings, nextInnings, offSign, oversText, recordBall, setBowler, startOver, strikerLine } from '../physics/cricket-rules.ts';
 import type { BallOutcome, BallResult, DismissalKind, FormatId, Hand, Match, ShotName } from '../physics/cricket-rules.ts';
 import { ballInHand, bowlingPose, planAction } from '../characters/bowling-anim.ts';
 import type { BowlingAction } from '../characters/bowling-anim.ts';
@@ -36,13 +36,15 @@ import { decideBat, readBall } from './ai-batter.ts';
 import type { BatDecision } from './ai-batter.ts';
 import { aiRhythm, chooseBowler, chooseField, chooseSide, planBall } from './ai-bowler.ts';
 import type { MatchEvent } from './events.ts';
-import { ROPE, checkField, fieldById, legalise, spotOf } from './fields.ts';
+import { ROPE, checkField, fieldById, legalise, spotOf, underHelmet } from './fields.ts';
 import type { FieldCheck } from './fields.ts';
 import { LivePlay, lob } from './live-play.ts';
 import type { PlayHost } from './live-play.ts';
 import { Person } from './people.ts';
 import { CREASE } from './running.ts';
-import { situation } from './situation.ts';
+import { Challenge, scenarioById } from './scenarios.ts';
+import type { Verdict } from './scenarios.ts';
+import { situation, worthDeclaring } from './situation.ts';
 import type { Situation } from './situation.ts';
 import { keeperOf, teamById } from './teams.ts';
 import type { Player, Team } from './teams.ts';
@@ -63,6 +65,7 @@ export interface MatchSettings {
   pitch: PitchType; tod: TimeOfDay; /** weather over the light of the hour */ sky: Sky;
   /** age of the ball at the start, overs */ ballOvers: number;
   overs?: number; wickets?: number; target?: number;
+  /** a moment of the Test challenge to start from (scenarios.ts): the player is always the home side */ scenario?: string; /** a Test of one innings each, of so many overs */ sitting?: number;
   /** a wicket in the nets costs nothing */ seed: number;
 }
 export const DEFAULT_SETTINGS: MatchSettings = { format: 't5', teams: ['kea', 'falcons'], first: 0, humans: [true, false], assist: 'arcade', autoRun: true, difficulty: 0.5, pitch: 'true', tod: 'golden', sky: 'fair', ballOvers: 0, seed: 7 };
@@ -137,6 +140,8 @@ export class MatchController implements PlayHost {
   /** waiting for a person to choose the next bowler */ choosing = false;
   readonly fatigue = new Map<number, Fatigue>();
   /** path of the ball since release: x y z, 120 a second; and where it was struck */ readonly trail: number[] = []; struck = -1;
+  /** the Test challenge this match is, and how it came out */ readonly challenge: Challenge | null = null; verdict: Verdict | null = null;
+  /** the fielding captain's answer when the other side could be made to bat again; null leaves it to the computer */ followOn: boolean | null = null;
   /** dismissals in the nets */ outs = 0;
   bouncers = 0;
   readonly env: SurfaceEnv;
@@ -183,7 +188,9 @@ export class MatchController implements PlayHost {
     const s = this.settings = { ...DEFAULT_SETTINGS, ...settings };
     this.rng = mulberry32(s.seed);
     this.teams = [teamById(s.teams[0]), teamById(s.teams[1])];
-    this.match = createMatch(s.format, { teams: [this.teams[0].name, this.teams[1].name], first: s.first, overs: s.overs, wickets: s.wickets, target: s.target });
+    const moment = s.format === 'test' ? scenarioById(s.scenario) : null, sitting = s.format === 'test' ? (moment ? moment.limit : s.sitting) : undefined;
+    this.match = createMatch(s.format, { teams: [this.teams[0].name, this.teams[1].name], first: s.first, overs: s.overs ?? sitting, wickets: s.wickets, target: s.target, innings: sitting ? 1 : undefined });
+    if (moment) this.challenge = new Challenge(this.match, moment, this.teams, s.seed);
     this.conditions = under(CONDITIONS[s.tod], s.sky ?? 'fair');
     this.pitch = new PitchSurface(s.pitch, this.conditions, s.seed);
     this.cond = s.ballOvers > 0 ? agedBall(this.match.format.ball, s.ballOvers) : newBall(this.match.format.ball);
@@ -213,7 +220,7 @@ export class MatchController implements PlayHost {
   get hand(): Hand { return this.striker.player?.hand ?? 'right'; }
   get profile(): BowlerProfile { return this.bowler.player?.bowl as BowlerProfile; }
   get clock(): number { return this.now - this.rel; }
-  get sit(): Situation { return situation(this.match); }
+  get sit(): Situation { return situation(this.match, this.challenge?.brief(this.match), this.profile?.style); }
   get live(): boolean { return this.phase === 'flight' || this.phase === 'play'; }
   get everyone(): Person[] { return [...this.men, ...this.bats.filter((_, i) => i === innings(this.match).striker || i === innings(this.match).nonStriker), ...this.umpires]; }
   emit(e: MatchEvent): void { this.events.push(e); }
@@ -230,7 +237,7 @@ export class MatchController implements PlayHost {
     this.men = f.players.map((p) => new Person(p.keeper ? 'keeper' : 'fielder', p, this.fielding));
     this.keeper = this.men[keeperOf(f).id];
     this.bats.length = 0; this.bodies.clear(); this.fatigue.clear();
-    if (this.match.current > 0) this.cond = newBall(this.match.format.ball);
+    if (this.phase === 'innings') this.cond = newBall(this.match.format.ball);
     for (const p of f.players) if (p.bowl) this.fatigue.set(p.id, fresh());
     this.lineUp();
     this.men.forEach((m, i) => { const [x, y] = this.spotOnGround(60 - i * 2, 28 - i); m.place(x, y, Math.PI); });
@@ -257,13 +264,15 @@ export class MatchController implements PlayHost {
 
   /** Field, side of the wicket and stock ball for a new bowler or a new batter. */
   private newOver(first: boolean): void {
-    if (first) { this.side = this.humanBowls ? this.side : chooseSide(this.profile, this.hand, this.rng); this.bouncers = 0; this.previous = null; }
-    if (!this.custom || first) this.setField(this.humanBowls && fieldById(this.fieldId).for === (this.profile.style === 'pace' ? 'pace' : 'spin') && !first ? this.fieldId : chooseField(this.profile, this.sit, this.cond, this.rng));
+    if (first) { this.side = this.humanBowls ? this.side : chooseSide(this.profile, this.hand, this.rng, this.striker.player ?? undefined); this.bouncers = 0; this.previous = null; }
+    if (!this.custom || first) this.setField(this.humanBowls && fieldById(this.fieldId).for === (this.profile.style === 'pace' ? 'pace' : 'spin') && !first ? this.fieldId : this.captainsField());
     if (first) { const k = this.profile.repertoire[0]; this.plan = { kind: k, side: this.side, x: DELIVERIES[k].length, y: offSign(this.hand) * 0.2, seam: 0, effort: 1, wide: 0 }; }
   }
 
   // ---- the field -----------------------------------------------------------------------------------------------------
 
+  /** What the computer captain would set for this bowler and batter now. */
+  private captainsField(): string { const p = this.striker.player; return chooseField(this.profile, this.sit, this.cond, this.rng, { batter: p ?? undefined, hand: this.hand, look: this.pitch.look, faced: strikerLine(innings(this.match)).balls, bold: this.teams[this.fielding].captain?.bold }); }
   /** How far back the keeper stands. */
   private keeperBack(): number { const b = this.profile; return b.style !== 'pace' || b.pace < 118 ? 1.22 : lerp(10.5, 18, smooth(118, 148, b.pace)); }
   setField(id: string): void {
@@ -283,6 +292,7 @@ export class MatchController implements PlayHost {
       for (const m of free) { const c = o.close ? m.distance(o.p[0], o.p[1]) : -(m.player?.field ?? 0) * 40 + m.distance(o.p[0], o.p[1]) * 0.2; if (c < v) { v = c; best = m; } }
       free.splice(free.indexOf(best), 1); this.posts.set(best, o.p);
     }
+    for (const m of this.men) { const p = this.posts.get(m); m.lid = p !== undefined && this.match.format.ball === 'red' && underHelmet(p[0], p[1]); }
     return this.fieldCheck();
   }
   readonly posts = new Map<Person, [number, number]>();
@@ -304,14 +314,14 @@ export class MatchController implements PlayHost {
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
     if (!inn.over.length && inn.balls === 0) this.setField(this.fieldId);
-    else if (this.mirrored !== lastHand) { if (this.custom) this.placeField(this.spots.map(([x, y]) => [x, -y]), true); else this.setField(this.fieldId); if (!this.humanBowls) this.side = chooseSide(this.profile, this.hand, this.rng); this.plan.y *= -1; }
+    else if (this.mirrored !== lastHand) { if (this.custom) this.placeField(this.spots.map(([x, y]) => [x, -y]), true); else this.setField(this.fieldId); if (!this.humanBowls) this.side = chooseSide(this.profile, this.hand, this.rng, this.striker.player ?? undefined); this.plan.y *= -1; }
     this.mirrored = lastHand;
     const s = this.sit;
-    if (!this.custom && !this.humanBowls && (this.spots.length === 0 || inn.over.length === 0 || !this.fieldCheck().ok || this.rng() < 0.08)) this.setField(chooseField(this.profile, s, this.cond, this.rng));
+    if (!this.custom && !this.humanBowls && (this.spots.length === 0 || inn.over.length === 0 || !this.fieldCheck().ok || this.rng() < 0.08)) this.setField(this.captainsField());
     // bowler and plan
     if (!this.humanBowls) {
       const f = this.fatigue.get(this.bowler.player?.id ?? 0) ?? fresh();
-      this.plan = planBall({ profile: this.profile, hand: this.hand, sit: s, ball: this.cond, look: this.pitch.look, conditions: this.conditions, fieldId: this.fieldId, energy: f.energy, bouncers: this.bouncers, previous: this.previous, rng: this.rng }, this.side);
+      this.plan = planBall({ profile: this.profile, hand: this.hand, sit: s, ball: this.cond, look: this.pitch.look, conditions: this.conditions, fieldId: this.fieldId, energy: f.energy, bouncers: this.bouncers, previous: this.previous, rng: this.rng, batter: st.player ?? undefined }, this.side);
       this.rhythm = aiRhythm(this.profile, f.energy, this.rng);
     } else { this.plan.side = this.side; this.rhythm = { gather: NaN, release: NaN }; }
     this.setAction();
@@ -483,6 +493,12 @@ export class MatchController implements PlayHost {
     this.ghost.base.trace(g, { bounceScale: e.bounceScale, gripScale: e.gripScale, seamScale: e.seamScale, outfieldScale: e.outfieldScale, rho: e.rho, wind: e.wind }, -2, 2.4);
   }
 
+  /** A red ball never quite stops moving: the push that is only mistimed in a short game finds the edge in whites, the outside one more often than not, and most of all while the ball is new. */
+  private edgy(lateral: number): number {
+    if (this.match.format.id !== 'test' || this.delivery?.spin) return lateral;
+    const inside = lateral * offSign(this.hand) > 0, k = lerp(1.6, 2.6, clamp01(conventionalStrength(this.cond) * this.conditions.swing));
+    return k * (inside && this.rng() < 0.4 ? -lateral : lateral);
+  }
   /** The computer batter makes up its mind. */
   private decide(): void {
     this.decideAt = Infinity;
@@ -492,7 +508,7 @@ export class MatchController implements PlayHost {
     if (c.kind === 'leave') { const r = readBall(this.path, this.hand, d.spin); this.body.leave(this.now, r.line, r.height); return; }
     if (c.kind === 'duck') { this.body.duck(this.now); return; }
     if (c.advance > 0) { this.advanced = c.advance; this.body.advance(this.now, c.advance); }
-    const o = { assist: c.assist, advance: c.advance, lateralError: c.lateral, heightError: c.height, edgeBias: c.edge }, s = c.stroke as Stroke, probe = planSwing(s, this.hand, this.now + 0.4, this.path, { ...o, assist: 1 });
+    const o = { assist: c.assist, advance: c.advance, lateralError: this.edgy(c.lateral), heightError: c.height, edgeBias: c.edge }, s = c.stroke as Stroke, probe = planSwing(s, this.hand, this.now + 0.4, this.path, { ...o, assist: 1 });
     if (!probe) return;
     const sw = planSwing(s, this.hand, probe.tArr + c.timing, this.path, o);
     if (sw) { this.swung = true; this.pending = { swing: sw, at: Math.max(this.now, sw.tContact - 0.46) }; }
@@ -763,13 +779,21 @@ export class MatchController implements PlayHost {
     else if (runs) time = 1.6;
     if (r.milestone) { this.emit({ type: 'milestone', batter: rec.striker, runs: r.milestone }); time = Math.max(time, 4.2); if (!this.atBat(st)) st.do('raise', 0.3); else { this.atCrease = false; st.adopt(this.body.rig, 0.35); st.do('raise', 0.4); } }
     if (r.bowlingFeat) this.emit({ type: 'feat', bowler: rec.bowler, feat: r.bowlingFeat });
+    if (this.challenge && !this.verdict) this.conclude(this.challenge.judge(this.match));
     if (r.overDone) this.emit({ type: 'over', number: Math.floor(inn.balls / 6), runs: inn.runs, wickets: inn.wickets });
     if (r.inningsDone) this.emit({ type: 'innings', ended: true });
-    if (r.matchDone) this.emit({ type: 'result', text: this.match.result });
+    if (this.match.done) this.emit({ type: 'result', text: this.verdict?.text ?? this.match.result });
     this.phase = 'dead'; this.phaseT = 0; this.deadFor = this.quick ? 0 : time; this.timeScale = 1;
     if (this.atCrease && !w) this.body.hold(this.now);
     // the ball makes its way back to the bowler
     this.returnBall();
+  }
+
+  /** The challenge is decided: whatever the scoreboard says, nothing more is bowled. */
+  private conclude(v: Verdict | null): void {
+    this.verdict = v;
+    if (!v || this.match.done) return;
+    this.match.done = true; this.match.result = v.text; this.match.winner = v.outcome === 'won' ? 0 : v.outcome === 'lost' ? 1 : null;
   }
 
   private returnBall(): void {
@@ -802,16 +826,28 @@ export class MatchController implements PlayHost {
     this.leaving = null;
     if (this.match.done) { this.phase = 'result'; this.phaseT = 0; return; }
     if (r.inningsDone) { this.phase = 'innings'; this.phaseT = 0; return; }
+    if (r.overDone && !this.humanBats && worthDeclaring(this.match)) { this.enough(); return; }
+    if (r.overDone && this.cond.overs >= this.match.format.newBall - 1e-6) { this.cond = newBall(this.match.format.ball); this.emit({ type: 'newball' }); }
     if (r.overDone) { this.phase = 'over'; this.phaseT = 0; this.turnEnds(); startOver(innings(this.match)); if (this.humanBowls) { this.choosing = true; this.giveBall(this.suggest()); } else { this.giveBall(this.suggest()); } this.lineUp(); this.newOver(true); return; }
     this.prepare(true);
   }
   /** Moves on from an over or innings break when nothing is waiting for a person. */
   continue(): void {
     if (this.phase === 'over') { this.choosing = false; this.prepare(true); }
-    else if (this.phase === 'innings') { nextInnings(this.match); this.end = 0; this.emit({ type: 'innings', ended: false }); this.openInnings(); this.prepare(true); }
+    else if (this.phase === 'innings') { nextInnings(this.match, this.makeThemBatAgain()); this.followOn = null; this.end = 0; this.emit({ type: 'innings', ended: false }); this.openInnings(); this.prepare(true); }
   }
+  /** The follow-on: a person is asked at the break, the computer wants it unless its bowlers have been out there for too long. */
+  private makeThemBatAgain(): boolean { return canFollowOn(this.match) && (this.followOn ?? (this.settings.humans[this.match.innings[0].side] && !this.autopilot ? false : this.match.innings[1].balls < 660)); }
+  /** Only a whole Test leaves the captain that choice; a challenge has its own end. */
+  get canDeclare(): boolean { const f = this.match.format; return this.phase === 'setup' && f.id === 'test' && !Number.isFinite(f.overs) && (!this.challenge || this.challenge.scenario.goal.kind === 'match'); }
   /** The batting captain has enough. */
-  declare(): boolean { if (this.phase !== 'setup' || this.match.format.id !== 'test') return false; declare(this.match); this.emit({ type: 'innings', ended: true }); this.phase = this.match.done ? 'result' : 'innings'; this.phaseT = 0; return true; }
+  declare(): boolean { if (!this.canDeclare) return false; this.enough(); return true; }
+  private enough(): void {
+    declare(this.match);
+    if (this.challenge) this.conclude(this.challenge.judge(this.match));
+    this.emit({ type: 'innings', ended: true }); this.phase = this.match.done ? 'result' : 'innings'; this.phaseT = 0;
+    if (this.match.done) this.emit({ type: 'result', text: this.match.result });
+  }
 
   /** Bowling from the other end: the frame turns, the people stay where they are. */
   private turnEnds(): void {

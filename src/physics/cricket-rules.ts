@@ -246,9 +246,11 @@ export interface MatchOptions {
   /** side that bats first */ first?: 0 | 1;
   /** a chase starts with this target already set */ target?: number;
   overs?: number; wickets?: number;
+  /** a Test over one innings each */ innings?: 1 | 2;
 }
 
-function openInnings(side: 0 | 1, target: number | null): Innings {
+/** An innings with nothing on the card yet. */
+export function freshInnings(side: 0 | 1, target: number | null): Innings {
   return {
     side, runs: 0, wickets: 0, balls: 0, extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0 },
     batters: [newBatter(0), newBatter(1)], striker: 0, nonStriker: 1, bowlers: [], bowler: -1, lastBowler: -1,
@@ -259,12 +261,14 @@ const newBatter = (id: number): BatterLine => ({ id, runs: 0, balls: 0, fours: 0
 
 export function createMatch(id: FormatId = 'nets', o: MatchOptions = {}): Match {
   const base = FORMATS[id], first = o.first ?? 0;
-  const format: Format = { ...base, overs: o.overs ?? base.overs, wickets: o.wickets ?? base.wickets };
+  const format: Format = { ...base, overs: o.overs ?? base.overs, wickets: o.wickets ?? base.wickets, innings: o.innings ?? base.innings };
+  // twenty overs a side in whites: nobody bowls more than a fifth of them
+  if (id === 'test' && o.overs) { format.label = `${o.overs} overs in whites`; format.bowlerMax = Math.ceil(o.overs / 5); format.matchOvers = INF; }
   const second = (1 - first) as 0 | 1;
   const single = id === 'nets' || id === 'chase' || id === 'freeroam';
   const order: (0 | 1)[] = single ? [first] : format.innings === 2 ? [first, second, first, second] : [first, second];
   return {
-    format, teams: o.teams ?? ['Home', 'Visitors'], order, innings: [openInnings(order[0], id === 'chase' ? (o.target ?? 52) : null)],
+    format, teams: o.teams ?? ['Home', 'Visitors'], order, innings: [freshInnings(order[0], id === 'chase' ? (o.target ?? 52) : null)],
     current: 0, reviews: [format.reviews, format.reviews], oversBowled: 0, done: false, winner: null, result: '',
   };
 }
@@ -477,7 +481,7 @@ export function nextInnings(m: Match, followOn = false): Innings {
   m.current++;
   const side = m.order[m.current], last = m.current === m.order.length - 1;
   const target = last ? 1 - lead(m, side) : null;
-  m.innings.push(openInnings(side, target));
+  m.innings.push(freshInnings(side, target));
   m.reviews = [m.format.reviews, m.format.reviews];
   return innings(m);
 }
