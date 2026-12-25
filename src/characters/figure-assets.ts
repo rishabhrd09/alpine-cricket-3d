@@ -242,7 +242,12 @@ export class FigureAssets {
 }
 
 /** Trousers at the knee: what bends there bends together, or single corners of the cloth stand out like thorns. */
-export function easeKnees(p: Part): void {
+export function easeKnees(p: Part): void { const e = rise; easeCloth(p, (_x, y) => e(0.33, 0.42, y) * e(0.74, 0.64, y), 6, 2); }
+/** And between the legs: on a long stride each side goes with its own thigh, so the cloth in the middle shares the pull instead of being torn into slivers. */
+export function easeHips(p: Part): void { easeCloth(p, (x, y, z) => rise(1.5, 0.6, Math.hypot(x / 0.10, (y - 0.80) / 0.11, z / 0.15)), 90, 10); }
+const rise = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Shares out the pull of the bones, and calms the folds, over the part of the cloth where `where` is above zero. */
+function easeCloth(p: Part, where: (x: number, y: number, z: number) => number, passes: number, calm: number): void {
   const si = p.skinIndex, sw = p.skinWeight, P = p.position, ix = p.lods[0], BONES = 48;
   if (!si || !sw) return;
   const seen = new Map<string, number>(), at = new Int32Array(p.count), near: Set<number>[] = [], first: number[] = [];
@@ -251,16 +256,16 @@ export function easeKnees(p: Part): void {
     let j = seen.get(k); if (j === undefined) { seen.set(k, (j = first.length)); first.push(i); near.push(new Set()); } at[i] = j;
   }
   for (let t = 0; t < ix.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const u = at[ix[t + a]], v = at[ix[t + b]]; if (u !== v) { near[u].add(v); near[v].add(u); } }
-  const n = first.length, ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const n = first.length;
   let W = new Float32Array(n * BONES), X = new Float32Array(n * 3);
   for (let j = 0; j < n; j++) { const i = first[j]; for (let c = 0; c < 4; c++) W[j * BONES + si[i * 4 + c]] += sw[i * 4 + c] / 255; for (let c = 0; c < 3; c++) X[j * 3 + c] = P[i * 3 + c]; }
-  const zone = (j: number): number => { const y = P[first[j] * 3 + 1]; return ease(0.33, 0.42, y) * ease(0.74, 0.64, y); };
-  for (let pass = 0; pass < 6; pass++) {
+  const share = first.map((i) => where(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])), zone = (j: number): number => share[j];
+  for (let pass = 0; pass < passes; pass++) {
     const V = new Float32Array(W), Y = new Float32Array(X);
     for (let j = 0; j < n; j++) {
       const f = 0.6 * zone(j), m = near[j].size; if (f <= 0 || !m) continue;
       for (let b = 0; b < BONES; b++) { let s = 0; for (const k of near[j]) s += W[k * BONES + b]; V[j * BONES + b] += f * (s / m - W[j * BONES + b]); }
-      if (pass < 2) for (let c = 0; c < 3; c++) { let s = 0; for (const k of near[j]) s += X[k * 3 + c]; Y[j * 3 + c] += 0.6 * f * (s / m - X[j * 3 + c]); }
+      if (pass < calm) for (let c = 0; c < 3; c++) { let s = 0; for (const k of near[j]) s += X[k * 3 + c]; Y[j * 3 + c] += 0.6 * f * (s / m - X[j * 3 + c]); }
     }
     W = V; X = Y;
   }
@@ -303,7 +308,7 @@ export async function loadFigureAssets(q: QualityPreset): Promise<FigureAssets> 
   const fold = q.name === 'ultra' ? 896 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 384, face = q.name === 'ultra' ? 1024 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 320;
   const [parts, cast, maps, folds] = await Promise.all([pack, Cast.load(face, a), loadFaceMaps(low, a), loadFolds(fold, a)]);
   for (const n of ['shirtS', 'shirtU', 'shirtL', 'jumper']) { const c = parts.get(n); if (c) easeShoulders(c); }
-  for (const n of ['trousers', 'trousersB']) { const c = parts.get(n); if (c) easeKnees(c); }
+  for (const n of ['trousers', 'trousersB']) { const c = parts.get(n); if (c) { easeKnees(c); easeHips(c); } }
   for (const n of ['pad-face', 'keeperpad-face']) { const c = parts.get(n); if (c) mend(c); }
   return new FigureAssets(parts, cast, maps, folds, low ? 256 : 512);
 }

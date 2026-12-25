@@ -408,9 +408,9 @@ void figCloth( inout vec3 col, bool trousers ) {
 	float size = trousers ? 1.42 : 1.28;
 	vec4 f = texture( uFolds, vec3( vCloth, vMask ) );
 	mat3 tbn = figFrame( n, vCloth );
-	// folds painted for a hanging arm have no place in an armpit that opens, or a shoulder that closes on the chest
+	// folds painted for a hanging arm have no place in an armpit that opens, or a shoulder that closes on the chest, or between legs in full stride
 	vec3 at = vec3( abs( vRest.x ), vRest.yz );
-	float pit = trousers ? 0.0 : 1.0 - figStep( 0.4, 1.15, min( length( ( at - vec3( 0.165, 1.30, - 0.02 ) ) / vec3( 0.10, 0.16, 0.20 ) ), length( ( at - vec3( 0.135, 1.44, - 0.07 ) ) / vec3( 0.07, 0.09, 0.08 ) ) ) );
+	float pit = trousers ? 1.0 - figStep( 0.5, 1.2, length( ( at - vec3( 0.0, 0.80, 0.0 ) ) / vec3( 0.10, 0.11, 0.15 ) ) ) : 1.0 - figStep( 0.4, 1.15, min( length( ( at - vec3( 0.165, 1.30, - 0.02 ) ) / vec3( 0.10, 0.16, 0.20 ) ), length( ( at - vec3( 0.135, 1.44, - 0.07 ) ) / vec3( 0.07, 0.09, 0.08 ) ) ) );
 	figPit = pit;
 	// the cloth was draped over a still body: what it shows on the trunk is drawn stronger
 	f.xy = mix( f.xy, vec2( 0.5 ), pit ); f.z = mix( f.z, 0.92, pit );
