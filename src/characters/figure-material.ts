@@ -661,7 +661,7 @@ void RE_Direct_Figure( const in IncidentLight directLight, const in vec3 geometr
 			spec = spec * 0.80 + BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, film ) * 0.24;
 		}
 		// a fold seen from its edge, with a low sun along it, would turn to chalk: threads drink that light
-		else if ( figSheen > 0.0 ) spec = min( spec * mix( 0.12, 1.0, figStep( 0.12, 0.65, nv ) ) * mix( 0.35, 1.0, figStep( 0.05, 0.45, s ) ), vec3( 0.045 ) );
+		else if ( figSheen > 0.0 ) spec = min( spec * mix( 0.12, 1.0, figStep( 0.12, 0.65, nv ) ) * mix( 0.35, 1.0, figStep( 0.05, 0.45, s ) ), vec3( 0.012 ) );
 		reflectedLight.directSpecular += light * s * spec;
 	}
 	// loose fibres catch light at the edge of the figure
@@ -800,8 +800,8 @@ function patch(u: FigureUniforms, cards: boolean) {
     s.fragmentShader = inject(s.fragmentShader, '#include <normal_fragment_maps>', '', 'replace');
     s.fragmentShader = inject(s.fragmentShader, '#include <lights_physical_fragment>', /* glsl */`
 	material.specularColor = vec3( figF0 );
-	// woven threads scatter: cloth never shines at its edge the way leather does
-	if ( figSheen > 0.0 ) material.specularF90 = 0.35;
+	// woven threads scatter: cloth never shines at its edge the way leather does, nor mirrors the sky there
+	if ( figSheen > 0.0 ) material.specularF90 = 0.05;
 	material.specularColorBlended = mix( material.specularColor, diffuseColor.rgb, figMetal );`);
     s.fragmentShader = inject(s.fragmentShader, '#include <aomap_fragment>', /* glsl */`
 	reflectedLight.indirectDiffuse *= figAo;
