@@ -122,7 +122,7 @@ export class Life {
     // down in a twentieth of a second, up again rather slower
     const lid = this.blink < 0.055 ? this.blink / 0.055 : Math.max(0, 1 - Math.max(0, this.blink - 0.085) / 0.15);
     // the upper lid goes with the eye when it looks down
-    show[BLINK] = Math.max(lid * lid * (3 - 2 * lid), clamp(-this.gaze[1] * 0.9, 0, 0.34));
+    show[BLINK] = Math.max(lid * lid * (3 - 2 * lid), clamp(-this.gaze[1] * 0.45, 0, 0.15));
     u.uMood.value.set(show);
   }
 

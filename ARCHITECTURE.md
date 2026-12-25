@@ -107,7 +107,7 @@ One skeleton of 30 bones drives everybody. Walking, running, throwing and pickin
 
 `continuity.test.ts` plays four overs and fails if anybody's hips, knees or feet jump between two pictures, changes of ends included. `recorded.test.ts` checks that a foot on the ground goes back as fast as the body goes forward, at every speed.
 
-Sixteen invented people have faces of their own. Heads, skin and hands are mixed from CC0 MakeHuman shapes by a script and packed into `characters/assets/` with hair, folds and stubble made for the game ([what each file holds](src/characters/assets/README.md)). `figure-life.ts` keeps them alive: they blink, breathe harder after a run, follow the ball with their eyes, and show strain, joy or disappointment, in replays too. Cloth moves with the wind and the wearer. There are three levels of detail per person.
+Twenty-two invented people have faces of their own, sixteen of them players, and two can be mixed into a third. Their heads are made by a script from the ICT Face Model (MIT), skin and hands from CC0 MakeHuman pictures and shapes, packed into `characters/assets/` with hair, folds and stubble made for the game ([what each file holds](src/characters/assets/README.md)). `figure-life.ts` keeps them alive: they blink, breathe harder after a run, follow the ball with their eyes, and show strain, joy or disappointment, in replays too. Cloth moves with the wind and the wearer. There are three levels of detail per person.
 
 ## Telling the match
 

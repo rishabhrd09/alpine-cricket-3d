@@ -102,18 +102,19 @@ test('stars and sides survive a saved profile, and rubbish in it does not', () =
   for (const bad of [null, '{', '{"challenge":7}', '{"challenge":{"us":5,"stars":[]}}']) { const c = readProfile(bad).challenge; assert.equal(c.us, 'ind'); assert.equal(c.them, 'aus'); assert.deepEqual(c.stars, {}); }
 });
 
-test('every Indian player has a face of his own that suits him, and a warm medium skin, neither dark nor pale', () => {
-  const faces = new Set<string>(), south = [...NATIONS, ...TEAMS].flatMap((t) => t.players).filter((p) => p.look.person);
-  for (const p of NATIONS[0].players) assert.ok(p.look.person, `${p.name} takes whatever face the seed gives`);
-  for (const p of south) {
+test('every named player has a face chosen for him, no two in a side the same, and Indian skins are fair to medium and warm', () => {
+  const faces = new Set<string>(), chosen = [...NATIONS, ...TEAMS].flatMap((t) => t.players).filter((p) => p.look.person);
+  for (const t of NATIONS) { for (const p of t.players) assert.ok(p.look.person, `${p.name} takes whatever face the seed gives`); assert.equal(new Set(t.players.map((p) => p.look.person)).size, 11, `two of ${t.name} look the same`); }
+  for (const p of NATIONS[0].players) assert.ok(p.look.skin >= 1.2 && p.look.skin <= 2.1, `${p.name}: skin ${p.look.skin}`);
+  for (const p of chosen) {
     const who = identify({ seed: p.look.seed, person: p.look.person, skin: p.look.skin, hair: p.look.hair, hairColor: p.look.hairColor } as Parameters<typeof identify>[0]);
-    assert.ok(who.main.named && who.main.id === p.look.person!.slice(0, 3), `${p.name} got ${who.main.id}`);
-    if (p.look.person!.includes('+')) assert.ok(who.other?.named && who.share > 0.2 && who.share < 0.5, `${p.name}: ${p.look.person}`);
-    assert.ok(p.look.skin >= 1.7 && p.look.skin <= 2.7, `${p.name}: skin ${p.look.skin}`);
+    assert.equal(who.main.id, p.look.person!.slice(0, 3), p.name);
+    if (p.look.person!.includes('+')) assert.ok(who.other?.id === p.look.person!.slice(4, 7) && who.share > 0.2 && who.share < 0.5, `${p.name}: ${p.look.person}`);
+    // the picture is tinted towards the skin asked for, which only looks right over a short way
+    assert.ok(Math.abs(p.look.skin - who.main.tone) < 0.75, `${p.name}: skin ${p.look.skin} on a face of ${who.main.tone}`);
     faces.add(p.look.person!);
   }
-  assert.equal(new Set(NATIONS[0].players.map((p) => p.look.person)).size, 11, 'two of them look the same');
-  // nobody else is given one of these faces by chance
+  // nobody is given one of these faces by chance
   for (let seed = 0; seed < 400; seed++) for (const skin of [0, 1, 2, 3, 4, 5]) assert.ok(!identify({ seed, skin } as Parameters<typeof identify>[0]).main.named);
-  assert.equal(CAST.filter((c) => c.named).length, 5); assert.ok(faces.size > 15);
+  assert.equal(CAST.filter((c) => c.named).length, 8); assert.equal(CAST.filter((c) => !c.female && !c.umpire).length, 16); assert.ok(faces.size > 60);
 });

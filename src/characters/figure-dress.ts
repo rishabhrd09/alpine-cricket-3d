@@ -18,14 +18,14 @@ import { B } from './skeleton.ts';
 
 /** What each cut is made of: strips of strands on top, and short fur whose length runs from the clipped edge to the crown. */
 const CUTS: Record<Cut, { cards: string[]; fur: readonly [number, number]; layers: number; /** how far the clipper fade goes, 0..1 */ fade: number; scalp: number }> = {
-  textured: { cards: ['hair-textured'], fur: [0.0012, 0.0050], layers: 6, fade: 0.50, scalp: 1 },
-  crop: { cards: ['hair-crop'], fur: [0.0008, 0.0050], layers: 6, fade: 0.90, scalp: 1 },
+  textured: { cards: ['hair-textured'], fur: [0.0012, 0.0050], layers: 6, fade: 0.36, scalp: 1 },
+  crop: { cards: ['hair-crop'], fur: [0.0010, 0.0050], layers: 6, fade: 0.56, scalp: 1 },
   parted: { cards: ['hair-parted'], fur: [0.0018, 0.0045], layers: 5, fade: 0.25, scalp: 1 },
-  quiff: { cards: ['hair-quiff'], fur: [0.0012, 0.0060], layers: 6, fade: 0.50, scalp: 1 },
+  quiff: { cards: ['hair-quiff'], fur: [0.0012, 0.0060], layers: 6, fade: 0.36, scalp: 1 },
   curly: { cards: ['hair-curly'], fur: [0.0020, 0.0060], layers: 5, fade: 0.35, scalp: 1 },
   waves: { cards: ['hair-waves'], fur: [0.0020, 0.0040], layers: 4, fade: 0, scalp: 1 },
   buzz: { cards: [], fur: [0.0010, 0.0038], layers: 6, fade: 0.55, scalp: 0.96 },
-  coils: { cards: [], fur: [0.0012, 0.0125], layers: 10, fade: 0.85, scalp: 1 },
+  coils: { cards: [], fur: [0.0012, 0.0125], layers: 10, fade: 0.70, scalp: 1 },
   bald: { cards: [], fur: [0, 0], layers: 0, fade: 0.2, scalp: 0.22 },
   tail: { cards: ['hair-swept', 'hair-tail'], fur: [0.0010, 0.0020], layers: 2, fade: 0, scalp: 0.9 },
 };
@@ -53,13 +53,13 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   set(PAL.SHIRT, k.shirt, wash(k.shirt)); set(PAL.TRIM, k.trim); set(PAL.TROUSERS, k.trousers, wash(k.trousers)); set(PAL.CAP, k.cap); set(PAL.HELMET, k.helmet); set(PAL.PADS, k.pads, wash(k.pads)); set(PAL.GLOVES, k.gloves, wash(k.gloves));
   const hairCss = spec.hairColor ?? who.main.hair;
   set(PAL.HAIR, hairCss); set(PAL.BROW, hairCss, 0.85); set(PAL.WHITE, '#dad8d0'); set(PAL.BLACK, '#121314'); set(PAL.METAL, '#8d9197'); set(PAL.SHOE, umpire ? '#151517' : '#dcdcd8'); set(PAL.SOLE, umpire ? '#101010' : whites ? '#b9bdc0' : k.trim); set(PAL.ACCENT, k.trim);
-  const beard = man ? clamp01(spec.beard ?? 0) : 0, gear = spec.headgear, outdoors = who.main.tone < 2.2 && !who.main.named && !umpire && rnd() < 0.3;
+  const beard = man ? clamp01(spec.beard ?? 0) : 0, gear = spec.headgear, outdoors = who.main.tone < 2.2 && !who.main.named && !umpire && rnd() < 0.12;
   u.uFig.value.set(0, 0, rnd(), whites ? 1 : 0);
   // most of what is asked for is stubble of one length or another; only the top of the scale is a beard
   // a trimmed one is as thick as a full one, only shorter
-  const grownBeard = smooth(0.60, 0.655, beard) * (0.80 + 0.20 * beard), trim = 0.24 + 0.50 * smooth(0.78, 1, beard);
+  const grownBeard = smooth(0.56, 0.82, beard) * (0.80 + 0.20 * beard), trim = 0.24 + 0.50 * smooth(0.78, 1, beard);
   u.uFace.value.set(who.main.eye, grownBeard, man ? 0.10 + 0.16 * rnd() + 0.60 * smooth(0.08, 0.60, beard) : 0, man && who.main.moustache ? 0.9 : 0);
-  u.uLook.value.set(gear === 'none' ? cut.fade : cut.fade * 0.55, umpire ? 0.05 : 0.18 + 0.4 * rnd() * rnd() + (spec.role === 'bowler' ? 0.12 : 0), outdoors ? 0.75 + 0.25 * rnd() : 0, who.cut === 'coils' ? 1 : who.cut === 'curly' ? 0.45 : who.cut === 'buzz' && who.main.tone > 3.5 ? 0.6 : 0);
+  u.uLook.value.set(gear === 'none' ? cut.fade : cut.fade * 0.55, umpire ? 0.04 : 0.05 + 0.20 * rnd() * rnd() + (spec.role === 'bowler' ? 0.12 : 0), outdoors ? 0.75 + 0.25 * rnd() : 0, who.cut === 'coils' ? 1 : who.cut === 'curly' ? 0.45 : who.cut === 'buzz' && who.main.tone > 3.5 ? 0.6 : 0);
   u.uEyeL.value.copy(head.eyes[0]); u.uEyeR.value.copy(head.eyes[1]);
   // the side's printed pattern follows its colours, so a team matches
   let team = 0; for (const ch of k.shirt + k.trim) team = (team * 31 + ch.charCodeAt(0)) >>> 0;
@@ -88,13 +88,13 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   for (const e of head.eyes) m.add(ball, { surf: SURF.EYE, pal: PAL.WHITE, position: placeEye(ball, e) });
   // the upper row is fixed to the skull, so a lifted lip bares it; the lower row and the tongue go with the jaw
   for (const t of ['teeth-upper', 'teeth-lower', 'tongue']) m.add(cast.part(t), { surf: SURF.TEETH, pal: t === 'tongue' ? PAL.SKIN : PAL.WHITE, position: follow(cast.part(t), head), rides: t === 'teeth-upper' ? undefined : cast.part(t).link!, mask: t === 'tongue' ? 1 : 0, to: 0 });
-  m.add(cast.part('lashes'), { surf: SURF.CARD, pal: PAL.BROW, card: true, position: follow(cast.part('lashes'), head), rides: cast.part('lashes').link!, mask: 128, to: 0 });
+  m.add(cast.part('lashes'), { surf: SURF.CARD, pal: PAL.BLACK, card: true, position: follow(cast.part('lashes'), head), rides: cast.part('lashes').link!, mask: 128, to: 0 });
   // hair that a cap leaves in sight at the sides and back; under a helmet only what is long
   const shows = (margin: number) => gear === 'none' ? undefined : (x: number, y: number, z: number): boolean => y < rim(z) + margin && (gear !== 'helmet' || z > 0.045) && Math.hypot(x / 0.09, (z + 0.06) / 0.115) < (y > 1.66 ? 1.03 : 9);
   if (gear !== 'helmet' || tail) for (const n of cut.cards) { const p = cast.part(n); m.add(p, { surf: SURF.CARD, pal: PAL.HAIR, card: true, position: follow(p, head), rides: p.link!, to: 1, keep: shows(0.007) }); }
   if (gear !== 'helmet') fur(m, assets, head, 'scalp', cut.layers, (_a, up) => cut.fur[0] + (cut.fur[1] - cut.fur[0]) * up ** 1.4, 0, shows(0.028));   // its triangles are large, so those that cross the rim have to stay
   const grown = u.uFace.value.y;
-  if (grown > 0.02 || u.uFace.value.w > 0) fur(m, assets, head, 'beard', grown > 0.5 ? 5 : 3, (jaw, lip) => Math.max(jaw * grown * 0.0058 * trim, lip * Math.max(grown * 0.0042 * trim, u.uFace.value.w * 0.0040)), 0.0022 * grown + 0.0012, undefined);
+  if (grown > 0.5 || u.uFace.value.w > 0) fur(m, assets, head, 'beard', grown > 0.5 ? 5 : 3, (jaw, lip) => Math.max(jaw * grown * 0.0058 * trim, lip * Math.max(grown * 0.0042 * trim, u.uFace.value.w * 0.0040)), 0.0022 * grown + 0.0012, undefined);
 
   // clothes
   const batter = spec.role === 'batter', keeper = spec.role === 'keeper', gloved = batter || keeper, long = spec.sleeves === 'long' || spec.jumper === true;
@@ -169,7 +169,10 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   } else if (gear === 'hat') {
     m.add(part('hat-felt'), { surf: SURF.STRAW, pal: PAL.WHITE }); m.add(part('hat-band'), { surf: SURF.STRAP, pal: PAL.TRIM }); m.add(part('hat-under'), { surf: SURF.STRAW, pal: PAL.WHITE });
   } else if (gear === 'helmet') {
-    m.add(part('helmet-shell'), { surf: SURF.SHELL, pal: PAL.HELMET }); m.add(part('helmet-lining'), { surf: SURF.FOAM, pal: PAL.BLACK }); m.add(part('stem-guard'), { surf: SURF.SHELL, pal: PAL.HELMET }); m.add(part('grille'), { surf: SURF.METAL, pal: PAL.METAL, to: 1 });
+    m.add(part('helmet-shell'), { surf: SURF.SHELL, pal: PAL.HELMET }); m.add(part('helmet-lining'), { surf: SURF.FOAM, pal: PAL.BLACK });
+    // the peak is painted underneath as well
+    m.add(part('helmet-lining'), { surf: SURF.SHELL, pal: PAL.HELMET, keep: (_x, _y, z) => z < -0.146 });
+    m.add(part('stem-guard'), { surf: SURF.SHELL, pal: PAL.HELMET }); m.add(part('grille'), { surf: SURF.METAL, pal: PAL.METAL, to: 1 });
   }
   if (spec.shades && gear !== 'helmet') {
     // glasses sit in front of the brow of whoever wears them
@@ -192,7 +195,9 @@ function trimmed(p: Part): Float32Array {
   for (let i = 0; i < at.length; i += 3) {
     const x = at[i], y = at[i + 1], z = at[i + 2] - cz, r = Math.hypot(x, z) || 1e-6, a = Math.atan2(Math.abs(x), -z) / (Math.PI / 6) + 0.5, k = Math.min(6, Math.floor(a)), u = Math.min(1, a - k);
     const fr = lerp(FOLD[k][0], FOLD[k + 1][0], u), fy = lerp(FOLD[k][1], FOLD[k + 1][1], u), d = Math.hypot(r - fr, y - fy), q = 0.38 * smooth(0.004, 0.026, d) * smooth(-0.004, 0.004, r - fr), nr = lerp(r, fr, q);
-    at[i] = (x / r) * nr; at[i + 1] = lerp(y, fy, q); at[i + 2] = cz + (z / r) * nr;
+    // the band's lower edge goes well down inside the shirt, so no daylight shows between the two when the shoulders drop
+    const sewn = (i / 3) % 10 === 0 ? 1 : 0;
+    at[i] = (x / r) * nr * (1 - 0.03 * sewn); at[i + 1] = lerp(y, fy, q) - 0.026 * sewn; at[i + 2] = cz + (z / r) * nr * (1 - 0.03 * sewn);
   }
   TRIMMED.set(p, at);
   return at;

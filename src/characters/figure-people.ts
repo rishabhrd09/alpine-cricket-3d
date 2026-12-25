@@ -1,4 +1,4 @@
-// The cast: twenty-one invented people whose heads share one mesh, so any two of them can also be mixed into a third.
+// The cast: twenty-two invented people, sixteen of them players, whose heads share one mesh, so any two of them can also be mixed into a third.
 //
 // people.bin holds the shared head, everybody's shape, how each face moves (blink, smile, effort ...), eyes, lashes,
 // teeth and hair. Each person also has a full-colour skin with the brows in its alpha channel; those pictures are the
@@ -23,39 +23,44 @@ export interface Person {
   hair: string;
   /** tile of the eye picture: brown, light brown, green, blue, blue green, grey, deep blue, light blue */ eye: number;
   moustache?: boolean;
-  /** shape too particular to be given another's hair colour or features */ distinct?: boolean;
   /** only for those whose look asks for this face */ named?: boolean;
 }
 export const CAST: readonly Person[] = [
-  { id: 'm01', tone: 0.3, cuts: ['quiff', 'textured', 'parted'], hair: '#5b3d22', eye: 3 },
-  { id: 'm02', tone: 0.8, cuts: ['textured', 'crop', 'quiff'], hair: '#2b1b11', eye: 2 },
-  { id: 'm03', tone: 0.1, cuts: ['parted', 'textured', 'waves'], hair: '#8a4a22', eye: 4 },
-  { id: 'm04', tone: 1.3, cuts: ['parted', 'textured', 'crop'], hair: '#0d0b0a', eye: 0, distinct: true },
-  { id: 'm05', tone: 1.9, cuts: ['quiff', 'curly', 'textured'], hair: '#15100c', eye: 1 },
-  { id: 'm06', tone: 2.6, cuts: ['textured', 'quiff', 'parted'], hair: '#0e0b09', eye: 0 },
-  { id: 'm07', tone: 3.2, cuts: ['crop', 'quiff', 'textured'], hair: '#0c0a09', eye: 0 },
-  { id: 'm08', tone: 3.8, cuts: ['coils', 'curly', 'buzz'], hair: '#0b0908', eye: 0 },
-  { id: 'm09', tone: 4.7, cuts: ['buzz', 'coils', 'coils'], hair: '#090807', eye: 0 },
-  { id: 'm10', tone: 4.2, cuts: ['coils', 'crop', 'buzz'], hair: '#0b0908', eye: 0 },
-  // from the subcontinent: given by name, never by the colour of a skin
-  { id: 'm11', tone: 2.0, named: true, cuts: ['quiff'], hair: '#14100e', eye: 0 },
-  { id: 'm12', tone: 2.0, named: true, cuts: ['textured', 'parted'], hair: '#14100e', eye: 0 },
-  { id: 'm13', tone: 2.2, named: true, cuts: ['quiff', 'parted'], hair: '#110d0c', eye: 0 },
-  { id: 'm14', tone: 2.1, named: true, cuts: ['textured', 'quiff'], hair: '#14100e', eye: 0 },
-  { id: 'm15', tone: 2.3, named: true, cuts: ['parted', 'quiff'], hair: '#110d0c', eye: 0 },
+  // from India: these, like the next two, are given by name, never by the colour of a skin
+  { id: 'a01', tone: 1.2, named: true, cuts: ['quiff', 'textured'], hair: '#14100e', eye: 0 },
+  { id: 'a02', tone: 1.45, named: true, cuts: ['textured', 'crop'], hair: '#14100e', eye: 0 },
+  { id: 'a04', tone: 1.55, named: true, cuts: ['quiff', 'textured'], hair: '#14100e', eye: 0 },
+  { id: 'a06', tone: 1.8, named: true, cuts: ['crop', 'textured'], hair: '#14100e', eye: 1 },
+  { id: 'a07', tone: 1.35, named: true, cuts: ['parted', 'textured'], hair: '#14100e', eye: 0 },
+  { id: 'a09', tone: 1.45, named: true, cuts: ['quiff', 'parted'], hair: '#14100e', eye: 0 },
+  // Australia, England, New Zealand, South Africa
+  { id: 'b01', tone: 0.95, cuts: ['textured', 'crop', 'parted'], hair: '#4a3018', eye: 3 },
+  { id: 'b03', tone: 0.65, cuts: ['textured', 'quiff', 'crop'], hair: '#22160e', eye: 2 },
+  { id: 'b05', tone: 0.8, cuts: ['curly', 'textured', 'crop'], hair: '#6e4a26', eye: 4 },
+  { id: 'b07', tone: 0.4, cuts: ['crop', 'textured', 'quiff'], hair: '#3a2716', eye: 5 },
+  { id: 'b08', tone: 0.35, cuts: ['parted', 'quiff', 'textured'], hair: '#8d6a3c', eye: 7 },
+  // the West Indies and South Africa
+  { id: 'c02', tone: 3.5, cuts: ['crop', 'coils'], hair: '#0b0908', eye: 0 },
+  { id: 'c03', tone: 4.5, cuts: ['coils', 'crop'], hair: '#090807', eye: 0 },
+  { id: 'c04', tone: 3.0, cuts: ['curly', 'textured'], hair: '#0d0a08', eye: 1 },
+  // the wider subcontinent and the Pacific
+  { id: 'd03', tone: 1.9, named: true, cuts: ['crop', 'textured'], hair: '#0f0c0a', eye: 0 },
+  { id: 'd04', tone: 2.1, named: true, cuts: ['parted', 'textured'], hair: '#110d0b', eye: 0 },
+  // women, and umpires
   { id: 'w01', tone: 0.5, female: true, cuts: ['tail'], hair: '#6b4423', eye: 2 },
-  { id: 'w02', tone: 2.7, female: true, cuts: ['tail'], hair: '#0f0b09', eye: 0 },
-  { id: 'w03', tone: 4.3, female: true, cuts: ['tail'], hair: '#0a0807', eye: 0 },
+  { id: 'w02', tone: 1.8, female: true, cuts: ['tail'], hair: '#0f0b09', eye: 0 },
+  { id: 'w03', tone: 4.0, female: true, cuts: ['tail'], hair: '#0a0807', eye: 0 },
   { id: 'u01', tone: 0.7, umpire: true, cuts: ['parted', 'crop'], hair: '#a9a6a0', eye: 3 },
-  { id: 'u02', tone: 2.9, umpire: true, cuts: ['parted', 'crop'], hair: '#6f6a64', eye: 0, moustache: true },
-  { id: 'u03', tone: 4.3, umpire: true, cuts: ['buzz', 'coils'], hair: '#8c8882', eye: 0 },
+  { id: 'u02', tone: 2.1, umpire: true, cuts: ['parted', 'crop'], hair: '#6f6a64', eye: 0, moustache: true },
+  { id: 'u03', tone: 4.0, umpire: true, cuts: ['coils', 'crop'], hair: '#8c8882', eye: 0 },
 ];
 const FACES: Record<string, URL> = {
-  m01: new URL('./assets/face-m01.webp', import.meta.url), m02: new URL('./assets/face-m02.webp', import.meta.url), m03: new URL('./assets/face-m03.webp', import.meta.url), m04: new URL('./assets/face-m04.webp', import.meta.url),
-  m05: new URL('./assets/face-m05.webp', import.meta.url), m06: new URL('./assets/face-m06.webp', import.meta.url), m07: new URL('./assets/face-m07.webp', import.meta.url), m08: new URL('./assets/face-m08.webp', import.meta.url),
-  m09: new URL('./assets/face-m09.webp', import.meta.url), m10: new URL('./assets/face-m10.webp', import.meta.url), w01: new URL('./assets/face-w01.webp', import.meta.url), w02: new URL('./assets/face-w02.webp', import.meta.url),
-  m11: new URL('./assets/face-m11.webp', import.meta.url), m12: new URL('./assets/face-m12.webp', import.meta.url), m13: new URL('./assets/face-m13.webp', import.meta.url), m14: new URL('./assets/face-m14.webp', import.meta.url), m15: new URL('./assets/face-m15.webp', import.meta.url),
-  w03: new URL('./assets/face-w03.webp', import.meta.url), u01: new URL('./assets/face-u01.webp', import.meta.url), u02: new URL('./assets/face-u02.webp', import.meta.url), u03: new URL('./assets/face-u03.webp', import.meta.url),
+  a01: new URL('./assets/face-a01.webp', import.meta.url), a02: new URL('./assets/face-a02.webp', import.meta.url), a04: new URL('./assets/face-a04.webp', import.meta.url), a06: new URL('./assets/face-a06.webp', import.meta.url),
+  a07: new URL('./assets/face-a07.webp', import.meta.url), a09: new URL('./assets/face-a09.webp', import.meta.url), b01: new URL('./assets/face-b01.webp', import.meta.url), b03: new URL('./assets/face-b03.webp', import.meta.url),
+  b05: new URL('./assets/face-b05.webp', import.meta.url), b07: new URL('./assets/face-b07.webp', import.meta.url), b08: new URL('./assets/face-b08.webp', import.meta.url), c02: new URL('./assets/face-c02.webp', import.meta.url),
+  c03: new URL('./assets/face-c03.webp', import.meta.url), c04: new URL('./assets/face-c04.webp', import.meta.url), d03: new URL('./assets/face-d03.webp', import.meta.url), d04: new URL('./assets/face-d04.webp', import.meta.url),
+  w01: new URL('./assets/face-w01.webp', import.meta.url), w02: new URL('./assets/face-w02.webp', import.meta.url), w03: new URL('./assets/face-w03.webp', import.meta.url), u01: new URL('./assets/face-u01.webp', import.meta.url),
+  u02: new URL('./assets/face-u02.webp', import.meta.url), u03: new URL('./assets/face-u03.webp', import.meta.url),
 };
 
 /** Skin tones from pale to deep brown, sRGB; the pictures were graded to the same scale. */
@@ -67,17 +72,16 @@ export function skinTone(k: number): THREE.Color {
 
 /** Who a figure is: one of the cast, or one of them with a share of another. The same spec always gives the same face. */
 export interface Identity { main: Person; other: Person | null; share: number; cut: Cut }
-const dark = (css: string | undefined): boolean => { if (!css) return true; const c = new THREE.Color(css); return c.r * 0.21 + c.g * 0.72 + c.b * 0.07 < 0.035; };
 
 export function identify(spec: FigureSpec): Identity {
   const rnd = mulberry32(spec.seed * 6007 + 71);
   for (let i = 0; i < 3; i++) rnd();
-  // 'm12' is that face, 'm12+m14*0.3' the same with three tenths of another
+  // 'a02' is that face, 'a02+a07*0.3' the same with three tenths of another
   const [first, second = ''] = (spec.person ?? '').split('+'), [mate, part = '0.3'] = second.split('*'), by = (id: string): Person | undefined => CAST.find((p) => p.id === id), forced = by(first);
-  let pool = CAST.filter((p) => !p.named && (p.female ?? false) === (spec.female ?? false) && (p.umpire ?? false) === (spec.role === 'umpire' && !spec.female) && (!p.distinct || dark(spec.hairColor)));
+  let pool = CAST.filter((p) => !p.named && (p.female ?? false) === (spec.female ?? false) && (p.umpire ?? false) === (spec.role === 'umpire' && !spec.female));
   const far = (p: Person): number => Math.abs(p.tone - spec.skin), near = pool.filter((p) => far(p) <= 1.3).sort((a, b) => far(a) - far(b));
   pool = near.length > 1 ? near : pool.sort((a, b) => far(a) - far(b)).slice(0, spec.role === 'umpire' ? 1 : 2);
-  const main = forced ?? pool[Math.floor(rnd() * pool.length)], rest = pool.filter((p) => p !== main && !p.distinct), mixed = !forced && !main.distinct && rest.length > 0 && rnd() < 0.7;
+  const main = forced ?? pool[Math.floor(rnd() * pool.length)], rest = pool.filter((p) => p !== main), mixed = !forced && rest.length > 0 && rnd() < 0.7;
   const other = forced ? by(mate) ?? null : mixed ? rest[Math.floor(rnd() * rest.length)] : null, share = !other ? 0 : forced ? Number(part) : 0.12 + rnd() * 0.32;
   const named: Record<string, Cut> = { crop: 'crop', buzz: 'buzz', bald: 'bald', side: 'parted', curly: 'curly', long: spec.female ? 'tail' : 'waves', ponytail: 'tail', textured: 'textured', parted: 'parted', quiff: 'quiff', waves: 'waves', coils: 'coils' };
   const cut = spec.hair !== undefined && spec.hair in named ? named[spec.hair] : main.cuts[Math.floor(rnd() * main.cuts.length)];
