@@ -161,7 +161,8 @@ export class Film {
       r.render(this.late, camera);
       color = this.light.texture;
     }
-    if (this.spot > 0.0012) { const out = this.over(color); this.focus.render(r, color, out, this.at, this.spot); color = out.texture; }
+    // with the focus far away it is the near things that blur: what stands two metres off decides whether the pass is needed
+    if (this.spot * Math.max(1, this.at / 2 - 1) > 0.0012) { const out = this.over(color); this.focus.render(r, color, out, this.at, this.spot); color = out.texture; }
     if (this.open > 0.02 && !cut) {
       const out = this.over(color);
       this.shutter.render(r, color, out, this.open, (this.frame % 64) / 64);
