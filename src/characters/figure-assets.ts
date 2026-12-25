@@ -241,11 +241,69 @@ export class FigureAssets {
   dispose(): void { this.cast.dispose(); this.folds.dispose(); for (const t of Object.values(this.maps) as THREE.Texture[]) t.dispose(); }
 }
 
+/** Trousers at the knee: what bends there bends together, or single corners of the cloth stand out like thorns. */
+export function easeKnees(p: Part): void {
+  const si = p.skinIndex, sw = p.skinWeight, P = p.position, ix = p.lods[0], BONES = 48;
+  if (!si || !sw) return;
+  const seen = new Map<string, number>(), at = new Int32Array(p.count), near: Set<number>[] = [], first: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = [0, 1, 2].map((c) => Math.round(P[i * 3 + c] * 5000)).join();
+    let j = seen.get(k); if (j === undefined) { seen.set(k, (j = first.length)); first.push(i); near.push(new Set()); } at[i] = j;
+  }
+  for (let t = 0; t < ix.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const u = at[ix[t + a]], v = at[ix[t + b]]; if (u !== v) { near[u].add(v); near[v].add(u); } }
+  const n = first.length, ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let W = new Float32Array(n * BONES), X = new Float32Array(n * 3);
+  for (let j = 0; j < n; j++) { const i = first[j]; for (let c = 0; c < 4; c++) W[j * BONES + si[i * 4 + c]] += sw[i * 4 + c] / 255; for (let c = 0; c < 3; c++) X[j * 3 + c] = P[i * 3 + c]; }
+  const zone = (j: number): number => { const y = P[first[j] * 3 + 1]; return ease(0.33, 0.42, y) * ease(0.74, 0.64, y); };
+  for (let pass = 0; pass < 6; pass++) {
+    const V = new Float32Array(W), Y = new Float32Array(X);
+    for (let j = 0; j < n; j++) {
+      const f = 0.6 * zone(j), m = near[j].size; if (f <= 0 || !m) continue;
+      for (let b = 0; b < BONES; b++) { let s = 0; for (const k of near[j]) s += W[k * BONES + b]; V[j * BONES + b] += f * (s / m - W[j * BONES + b]); }
+      if (pass < 2) for (let c = 0; c < 3; c++) { let s = 0; for (const k of near[j]) s += X[k * 3 + c]; Y[j * 3 + c] += 0.6 * f * (s / m - X[j * 3 + c]); }
+    }
+    W = V; X = Y;
+  }
+  for (let i = 0; i < p.count; i++) {
+    const j = at[i]; if (zone(j) <= 0) continue;
+    const top = Array.from({ length: BONES }, (_, b) => b).filter((b) => W[j * BONES + b] > 0.004).sort((a, b) => W[j * BONES + b] - W[j * BONES + a]).slice(0, 4), sum = top.reduce((s, b) => s + W[j * BONES + b], 0) || 1; let left = 255;
+    for (let c = 0; c < 4; c++) { const w = c >= top.length ? 0 : c === top.length - 1 ? left : Math.min(left, Math.round((W[j * BONES + top[c]] / sum) * 255)); si[i * 4 + c] = top[c] ?? 0; sw[i * 4 + c] = w; left -= w; }
+    for (let c = 0; c < 3; c++) P[i * 3 + c] = X[j * 3 + c];
+  }
+}
+
+/** Closes the small holes in a shell; the open edge all the way round it, which is the longest, stays. */
+export function mend(p: Part, most = 40): void {
+  const P = p.position, seen = new Map<string, number>(), at = new Int32Array(p.count);
+  for (let i = 0; i < p.count; i++) { const k = [0, 1, 2].map((c) => Math.round(P[i * 3 + c] * 5000)).join(); let j = seen.get(k); if (j === undefined) seen.set(k, (j = seen.size)); at[i] = j; }
+  p.lods = p.lods.map((ix) => {
+    const edges = new Set<string>(), all: number[][] = [], next = new Map<number, number[]>(), loops: number[][] = [], used = new Set<number>();
+    for (let t = 0; t < ix.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const u = at[ix[t + a]], v = at[ix[t + b]]; if (u !== v) { edges.add(`${u}>${v}`); all.push([u, v, ix[t + b]]); } }
+    for (const [u, v, i] of all) if (!edges.has(`${v}>${u}`)) next.set(u, [v, i]);
+    for (const s of next.keys()) {
+      const l: number[] = []; let c = s;
+      while (next.has(c) && !used.has(c)) { used.add(c); const [v, i] = next.get(c)!; l.push(i); c = v; }
+      if (c === s && l.length > 2) loops.push(l);
+    }
+    const longest = Math.max(0, ...loops.map((l) => l.length)), extra: number[] = [];
+    for (const l of loops) {
+      if (l.length === longest || l.length > most) continue;
+      // cut the smallest corner off again and again
+      const q = [...l], far = (a: number, b: number): number => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+      while (q.length > 2) { let k = 0, best = Infinity; for (let i = 0; i < q.length; i++) { const d = far(q[(i + q.length - 1) % q.length], q[(i + 1) % q.length]); if (d < best) { best = d; k = i; } } extra.push(q[(k + 1) % q.length], q[k], q[(k + q.length - 1) % q.length]); q.splice(k, 1); }
+    }
+    if (!extra.length) return ix;
+    const out = new Uint16Array(ix.length + extra.length); out.set(ix); out.set(extra, ix.length); return out;
+  });
+}
+
 export async function loadFigureAssets(q: QualityPreset): Promise<FigureAssets> {
   const pack = fetch(new URL('./assets/figures.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(`figures: ${r.status}`); return readPack(new Uint8Array(await r.arrayBuffer())); });
   const a = q.anisotropy, low = q.name === 'low';
   const fold = q.name === 'ultra' ? 896 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 384, face = q.name === 'ultra' ? 1024 : q.name === 'high' ? 768 : q.name === 'medium' ? 512 : 320;
   const [parts, cast, maps, folds] = await Promise.all([pack, Cast.load(face, a), loadFaceMaps(low, a), loadFolds(fold, a)]);
   for (const n of ['shirtS', 'shirtU', 'shirtL', 'jumper']) { const c = parts.get(n); if (c) easeShoulders(c); }
+  for (const n of ['trousers', 'trousersB']) { const c = parts.get(n); if (c) easeKnees(c); }
+  for (const n of ['pad-face', 'keeperpad-face']) { const c = parts.get(n); if (c) mend(c); }
   return new FigureAssets(parts, cast, maps, folds, low ? 256 : 512);
 }

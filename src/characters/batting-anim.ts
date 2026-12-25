@@ -307,21 +307,23 @@ export class BatterBody {
     const turn = sw.spec.plane === 'vertical' ? clamp((sw.spec.aim - sw.aim) * DEG * 0.35, -0.3, 0.3) : 0, yaw = sp.yaw + turn * 0.8, twist = sp.twist + turn * 0.2, a = yaw + twist, c = Math.cos(a), s = Math.sin(a);
     let X = hx - sp.f * k * c + sp.l * k * s, Y = hy - sp.f * k * s - sp.l * k * c, w = sp.w;
     const own = this.style.manner, Z = clamp((sp.z + (own?.tall ?? 0)) * k, hz + sp.d0 * k, hz + sp.d1 * k);
-    let fx: number, fy: number, bx: number, by: number, fh = -0.95, bh = -1.6, bp = 0, fp = 0, fk = 0, bk = 0;
+    let fx: number, fy: number, bx: number, by: number, fh = -0.95, bh = -1.6, bp = 0, fp = 0, fk = 0, bk = 0, toes = 0;
     if (feet === 'stride') {
       const def = sw.kind === 'defence';
-      fx = clamp(cx - (def ? 0.12 : 0.17) + (own?.reach ?? 0), 1.34 + adv, 2.1 + adv); fy = clamp(cy + (def ? 0.14 : 0.24), -0.72, 0.46); bx = clamp(rx, fx - 0.98 * k, fx - 0.62 * k); by = def ? ry : clamp(fy + 0.07, ry, ry + 0.12); bp = def ? 0.66 : 0.62; bh = def ? -1.0 : -0.62;
+      fx = clamp(cx - (def ? 0.12 : 0.22) + (own?.reach ?? 0), 1.34 + adv, 2.1 + adv); fy = clamp(cy + (def ? 0.14 : sw.kind === 'squaredrive' ? 0.14 : 0.24), -0.72, 0.46); bx = clamp(rx, fx - 0.98 * k, fx - 0.62 * k); by = def ? ry : clamp(fy + 0.07, ry, ry + 0.12); bp = def ? 0.66 : 0.62; bh = def ? -1.0 : -0.62;
       fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45);
       // inside out he steps away to leg first, both feet, to give his arms the room
       if (sw.kind === 'insideout') { fy = clamp(cy + 0.52, -0.1, 0.66); by = Math.max(ry, fy - 0.02); fx = Math.min(fx, bx + 0.8 * k); }
-    } else if (feet === 'lunge') { fx = clamp(cx - 0.02 + (own?.reach ?? 0), 1.5 + adv, 2.2 + adv); fy = clamp(cy + 0.25, -0.72, 0.46); bx = Math.max(rx, fx - 1.0 * k); by = clamp(fy + 0.1, ry, ry + 0.14); bp = 1.12; bh = -0.8; bk = -0.85; fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45); }
+    } else if (feet === 'lunge') { fx = clamp(cx - 0.17 + (own?.reach ?? 0), 1.5 + adv, 2.2 + adv); fy = clamp(cy + 0.25, -0.72, 0.46); bx = Math.max(rx, fx - 1.0 * k); by = clamp(fy + 0.1, ry, ry + 0.14); bp = 1.12; bh = -0.8; bk = -0.85; fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45); }
     else if (feet === 'press') { fx = clamp(cx - 0.26, 1.15 + adv, 1.9 + adv); fy = clamp(cy + (sw.kind === 'steer' ? 0.2 : 0.07), -0.3, 0.46); bx = clamp(rx, fx - 0.8 * k, fx - 0.42 * k); by = clamp(ry, fy - (sw.kind === 'steer' ? -0.08 : 0.12), fy + 0.2); bp = 0.35; bh = -1.3; fh = -0.8;
       // forward, but the chest has to stay behind the ball: the foot goes down under it, not beside the contact
       if (sw.kind === 'frontpull') { fx = clamp(X + 0.26, 1.2 + adv, 1.8 + adv); fy = clamp(Y + 0.1, -0.4, 0.5); bx = clamp(rx, fx - 0.8 * k, fx - 0.56 * k); by = clamp(ry, fy - 0.24, fy + 0.1); fh = -0.5; bh = -0.95; }
     }
-    else if (feet === 'back') { bx = clamp(cx - 0.46, 0.34, 0.82); by = clamp(cy + 0.24, -0.45, 0.42); fx = bx + 0.33 * k; fy = by + 0.05; bh = -1.45; bp = 0.12; fh = -1.1; fp = 0.35; w = 0.5; }
+    else if (feet === 'back') { bx = clamp(cx - 0.46, 0.34, 0.82); by = clamp(cy + 0.24, -0.45, 0.42); fx = bx + 0.33 * k; fy = by + 0.05; bh = -1.45; fh = -1.1; w = 0.5;
+      // a ball that bounces to the waist is ridden: up on his toes with it, hands and all
+      toes = clamp01((hz / k - 1.18) / 0.16); bp = 0.12 + 0.36 * toes; fp = 0.35 + 0.2 * toes; }
     else if (feet === 'cut') { bx = clamp(X - 0.12, 0.34, 0.9); by = clamp(Y + 0.06, -0.42, 0.5); fx = bx + 0.5 * k; fy = by + 0.12; bh = -1.85; fh = -1.25; fp = 0.55; }
-    else if (feet === 'open') { bx = clamp(X - 0.1, 0.4, 1.0); by = Y - 0.1; fx = bx + 0.4 * k; fy = Y + 0.14; bh = -0.85; fh = -0.3; bp = 0.14; fp = 0.45; }
+    else if (feet === 'open') { bx = clamp(X - 0.1, 0.4, 1.0); by = Y - 0.1; fx = bx + 0.4 * k; fy = Y + 0.14; bh = -0.85; fh = -0.3; bp = 0.14; fp = sw.kind === 'jab' ? 0.06 : 0.45; }
     else if (feet === 'clear') { bx = clamp(X - 0.24, 0.8 + adv, 1.35 + adv); by = clamp(Y - 0.02, -0.45, 0.45); fx = bx + 0.5 * k; fy = by + 0.05; bh = -1.15; fh = -0.35; bp = 0.5; }
     else if (feet === 'kneel') { fx = clamp(cx - 0.54, 1.1 + adv, 2.0 + adv); fy = clamp(cy + 0.32, -0.2, 0.62); bx = Math.max(0.44 + adv, fx - 0.9 * k); by = fy + 0.14; bp = 1.15; bk = -1; fh = -0.45; bh = -0.7; }
     // under the ball: down behind its line, hips back, so that he can fold forward over the front thigh
@@ -335,7 +337,7 @@ export class BatterBody {
     if (e > loose) { px = lx + (ex * loose) / e; py = ly + (ey * loose) / e; }
     const dx = X - px, dy = Y - py, r = Math.hypot(dx, dy), lim = (feet === 'kneel' || feet === 'crouch' ? 0.4 : feet === 'lunge' ? 0.37 : S1.has(feet) ? 0.34 : 0.33) * k;
     if (r > lim) { const go = (r - lim) * 0.45; px += (dx / r) * go; py += (dy / r) * go; X = px + (dx * lim) / r; Y = py + (dy * lim) / r; }
-    b.X = X; b.Y = Y; b.Z = Z; b.x = px; b.y = py; b.yaw = yaw; b.twist = twist; b.hinge = sp.hinge; b.low = feet === 'kneel' ? 0.5 * k : feet === 'lunge' ? 0.53 * k : feet === 'crouch' ? 0.55 * k : 0.68 * k;
+    b.X = X; b.Y = Y; b.Z = Z; b.x = px; b.y = py; b.yaw = yaw; b.twist = twist; b.hinge = sp.hinge; b.high = (0.958 + 0.045 * toes) * k; b.low = feet === 'kneel' ? 0.5 * k : feet === 'lunge' ? 0.53 * k : feet === 'crouch' ? 0.55 * k : 0.68 * k;
     f[0] = fx; f[1] = fy; f[2] = bx; f[3] = by; f[4] = fh; f[5] = bh;
     const S = this.steps, p = sw.power;
     S.fp = fp; S.bp = bp; S.fk = S.bk = S.fo = S.bo = 0;
@@ -356,7 +358,7 @@ export class BatterBody {
   /** the trunk at contact, and how fast it goes through that shape */ private readonly to: Stand = makeStand(); private readonly rate: Stand = makeStand();
   /** feet at contact: front x y, back x y, headings */ private readonly room: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
   /** the plan while it is being made: middle of the shoulders and hips, and the lean between them */
-  private readonly body = { X: 0, Y: 0, Z: 0, x: 0, y: 0, z: 0, yaw: 0, twist: 0, lean: 0, side: 0, hinge: 0.7, low: 0.68 };
+  private readonly body = { X: 0, Y: 0, Z: 0, x: 0, y: 0, z: 0, yaw: 0, twist: 0, lean: 0, side: 0, hinge: 0.7, low: 0.68, high: 0.958 };
 
   /** Lean, bend and height of the hips that carry the shoulders of the plan to where they are wanted. */
   private fold(): void {
@@ -368,7 +370,7 @@ export class BatterBody {
       b.lean = Math.atan2(f * q, up); b.side = Math.atan2(l * q, Math.hypot(f * q, up));
       this.compose(P, b.x, b.y, 0.9 * k, b.yaw, b.twist, b.lean, b.side, b.hinge);
       this.shoulders(P, _p);
-      X += b.X - _p[0]; Y += b.Y - _p[1] * m; b.z = clamp(b.Z - (_p[2] - 0.9 * k), b.low, 0.958 * k);
+      X += b.X - _p[0]; Y += b.Y - _p[1] * m; b.z = clamp(b.Z - (_p[2] - 0.9 * k), b.low, b.high);
     }
   }
   /** Middle of the shoulders of a pose, pitch frame; the joints are left in _a and _b. */
@@ -452,7 +454,7 @@ export class BatterBody {
       this.tryAt(sw, sw.kind === 'cut' ? Math.min(0, MEET[n % 6]) : MEET[n % 6]);
       const [x, y, z] = pulled(R, P.yaw, _p);
       // the shoulders lean out further than the hips move
-      b.x += x * 0.75; b.X += x; b.y += y * m * 0.6; b.Y += y * m; b.Z = clamp(b.Z + z, this.low ? 0.78 : 1.08 * k, 1.47 * k);
+      b.x += x * 0.75; b.X += x; b.y += y * m * 0.6; b.Y += y * m; b.Z = clamp(b.Z + z, this.low ? 0.78 : 1.08 * k, b.high + 0.512 * k);
       this.elbowRoom(R, m, k);
     }
   }
@@ -876,7 +878,7 @@ export class BatterBody {
     let fx = f.x1, fy = f.y1, rx = r.x1, ry = r.y1, over = full ? lerp(sp.w, end?.over ?? sp.w + 0.05, q) : sp.w;
     // Across the line he has sat down on the back leg to hit it, and comes up out of it as the hips spin on the ball of that
     // foot. The front leg has nothing to stand on for: it is picked up with the knee and carried round to leg by the hips.
-    if (sp.feet === 'open' && legs !== 'swivel' && legs !== 'toes' && legs !== 'flamingo' && legs !== 'open') {
+    if (sw.kind !== 'jab' && sp.feet === 'open' && legs !== 'swivel' && legs !== 'toes' && legs !== 'flamingo' && legs !== 'open') {
       S.z = Math.max(S.z, 0.9 * k); r.to(rx + 0.03, ry, r.h1 + 0.7, 0.3, t, t + 0.36, 0, 0.1); over = 0.4;
       const X = fx - 0.05, Y = fy + 0.2 * q, h = f.h1 + 0.55; f.fly([lerp(fx, X, 0.4), lerp(fy, Y, 0.45), 0.14 + 0.1 * q, h - 0.2, 0.55, 0.1, t + 0.15], [X, Y, 0, h, 0.12, 0, t + 0.42]); fx = X; fy = Y;
     } else if (legs === 'swivel' || legs === 'flamingo') {
@@ -899,7 +901,7 @@ export class BatterBody {
       const drop = clamp(b.z - 0.62 * k, 0, 0.16) * q; S.z = b.z - drop; S.lean = lerp(b.lean, end?.lean ?? 0.3, 0.6 * q); r.to(rx - 0.03, ry + 0.02, r.h1 + 0.1, 1.05, t + 0.01, t + 0.3, -0.7, 0); over = 0.6;
     } else if (legs === 'knee' && low && sp.feet === 'lunge') {
       // already down there with the ball: the back knee goes on to the turf under him and he stays on it, chest up, the front shin upright
-      S.z = Math.max(0.5 * k, b.z - 0.28 * k * q); S.x = b.x - 0.12 * k; S.lean = lerp(b.lean, end?.lean ?? 0.3, 0.7 * q); r.to(rx - 0.06 * k, ry, r.h1 + 0.1, 1.2, t + 0.01, t + 0.26, -0.8, 0);
+      S.z = Math.max(0.5 * k, b.z - 0.28 * k * q); S.x = b.x - 0.02 * k; S.lean = lerp(b.lean, end?.lean ?? 0.3, 0.5 * q); r.to(rx - 0.06 * k, ry, r.h1 + 0.1, 1.2, t + 0.01, t + 0.26, -0.8, 0);
     } else if (legs === 'toes') { r.to(rx, ry, r.h1 + 0.25, 0.7, t, t + 0.2, 0, 0.1); f.to(fx + 0.02, fy, f.h1 + 0.2, 0.45, t, t + 0.22, 0, 0.2); }
     else if (legs === 'through' && full) { rx = fx + 0.2; ry = fy + 0.26; r.to(rx, ry, -0.7, 0, t + 0.1, t + 0.52); over = 0.35; }
     else if (legs === 'cross' && full) { rx += 0.06; ry += 0.02; S.z += 0.05 * k; r.to(rx, ry, r.h1 + 0.5, 0.55, t + 0.02, t + 0.36, 0, 0.3); }

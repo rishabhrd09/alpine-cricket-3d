@@ -271,7 +271,7 @@ export class Game {
   pause(): void {
     if (this.mode !== 'match' || this.paused) return;
     this.paused = true; this.counting = 0; this.audio.ui('back');
-    const m = this.m, c = m.challenge, doing = this.webcam?.batting && m.humanBats ? 'webcam' : this.input.last === 'pad' ? 'pad' : m.humanBowls ? 'bowl' : 'bat';
+    const m = this.m, c = m.challenge, doing = this.webcam?.batting && m.humanBats ? 'webcam' : this.input.last === 'pad' ? 'pad' : m.humanBowls || (!m.humanBats && this.part === 'bowl') ? 'bowl' : 'bat';
     this.menus.open('pause', { guide: { doing, balls: m.humanBowls ? m.profile.repertoire : undefined, bowler: m.humanBowls ? m.bowler.player?.short : undefined }, inMatch: true, canDeclare: this.m.canDeclare && this.m.humanBats, again: !!c, simulate: !c || c.scenario.goal.kind === 'match' });
   }
   /** seconds left of the count before a ball in the air, or a bowler on his way in, goes on */ private counting = 0;

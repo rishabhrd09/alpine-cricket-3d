@@ -458,7 +458,7 @@ void figCloth( inout vec3 col, bool trousers ) {
 	} else if ( trousers ) {
 		// piping down the outer leg
 		float outer = step( 0.109, abs( vRest.x ) ), e = max( foot, 0.0007 );
-		float pipe = outer * ( whites ? 0.0 : 1.0 ) * ( 1.0 - figStep( 0.014 - e, 0.014 + e, seam ) );
+		float pipe = outer * ( whites ? 0.0 : 1.0 ) * step( vRest.y, 0.968 ) * ( 1.0 - figStep( 0.014 - e, 0.014 + e, seam ) );
 		base = mix( base, uPal[ 2 ].rgb, pipe );
 		if ( ! whites && vRest.x < 0.0 && vRest.z < - 0.04 ) { vec2 a = figInk( vec2( - vRest.x - 0.128, vRest.y - 0.80 ), vec2( 0.062 ), PRINT_THIGH ); base = mix( base, uPal[ 2 ].rgb, a.x ); ink = a.x; }
 	}

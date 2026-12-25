@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
+import { B, jointAt } from '../characters/skeleton.ts';
 import { EVERYBODY_ELSE, NOTES } from '../gameplay/masterclass-notes.ts';
 import type { StrokeNote } from '../gameplay/masterclass-notes.ts';
 import { LOOKS, Masterclass, PUPILS, SPEEDS, labelOf, standpoint } from '../gameplay/masterclass.ts';
@@ -54,6 +55,31 @@ for (const who of ['gokhale', 'hollis', 'maynard', 'wijeratne', 'thakkar', 'tann
 
 test('where the line is about the finish, that is the finish we see', async () => {
   for (const who of Object.keys(NOTES)) for (const n of NOTES[who]) { if (!n.end) continue; const k = await open(who, n.stroke); assert.equal(k.finish, n.end, `${who}, ${labelOf(n)}`); assert.equal(k.hit?.face, 1); }
+});
+
+// what a coach would look at: elbows, head, knees and feet, measured on the figure we see
+test('elbows, head and feet are where good batters have them', async () => {
+  const cm = (k: Masterclass, t: number): Record<'front' | 'back' | 'head' | 'knee' | 'lift', number> => {
+    k.seek(t); k.frame(0);
+    const g = k.batter!.rig, left = offSign(k.pupil.player.hand) < 0, J = (l: number, r: number, bone = 0): number[] => jointAt(g, (left ? l : r) + bone, [0, 0, 0], 0, 0, 0).map((v) => v * 100);
+    const s = J(B.UARM_L, B.UARM_R), e = J(B.UARM_L, B.UARM_R, 1), s2 = J(B.UARM_R, B.UARM_L), e2 = J(B.UARM_R, B.UARM_L, 1), knee = J(B.THIGH_L, B.THIGH_R, 1), foot = J(B.THIGH_L, B.THIGH_R, 2);
+    return { front: e[2] - s[2], back: e2[2] - s2[2], head: J(B.HEAD, B.HEAD)[0] - foot[0], knee: knee[0] - foot[0], lift: foot[2] };
+  };
+  const down = [-0.12, -0.08, -0.04], after = [0.06, 0.12, 0.2, 0.32];
+  for (const [who, stroke] of [['gokhale', 'drive'], ['khurana', 'coverdrive'], ['mehra', 'drive'], ['shenoy', 'coverdrive'], ['kirwan', 'drive'], ['maynard', 'drive'], ['nambiar', 'coverdrive'], ['harrow', 'coverdrive']]) {
+    const k = await open(who, stroke), at = cm(k, 0), what = `${who}, ${stroke}`;
+    // over a bent front knee, not behind it; and the elbow follows the hands up instead of going before them
+    assert.ok(at.head > -4 && at.head < 34 && at.knee > -2, `${what}: head ${at.head.toFixed(0)} and knee ${at.knee.toFixed(0)} cm past the front ankle`);
+    for (const t of after) { const e = cm(k, t).front; assert.ok(e < 12, `${what}: front elbow ${e.toFixed(0)} cm above the shoulder ${t} s after the ball`); }
+    for (const t of down) { const e = cm(k, t).back; assert.ok(e < -8, `${what}: back elbow ${e.toFixed(0)} cm from the height of the shoulder on the way down`); }
+  }
+  // across the line the back elbow comes down to the ribs before the hands go through
+  for (const who of ['kirwan', 'deshmukh', 'maynard', 'weir']) { const k = await open(who, 'pull'); for (const t of down) { const e = cm(k, t).back; assert.ok(e < -8, `${who}, pull: back elbow ${e.toFixed(0)} cm at ${t} s`); } }
+  // the short-armed pull is hit standing on both feet, the other one off the back foot with the front leg in the air
+  const most = (k: Masterclass): number => Math.max(...after.map((t) => cm(k, t).lift)) - cm(k, 0).lift;
+  assert.ok(most(await open('mehra', 'jab')) < 4 && most(await open('deshmukh', 'pull')) > 20);
+  // down on the back knee, and still over the front one
+  const w = await open('wijeratne', 'coverdrive'); assert.equal(w.finish, 'crane'); assert.ok(cm(w, 0.35).head > -24 && cm(w, 0).head > -8);
 });
 
 test('the strokes that belong to a few are played by those few, and go where they should', async () => {

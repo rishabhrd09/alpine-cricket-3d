@@ -69,22 +69,22 @@ export interface Shape {
   /** speeds through the ball at full power: hips towards it, m/s; chest coming round and coming up, rad/s */ on: number; open: number; rise: number;
   load: keyof typeof LOADS; elbows: { readonly ef: Local; readonly eb: Local };
 }
-/** Elbows while the bat comes down: the front one leads it, still below the shoulder, the back one drives in to the ribs. */
-export const DOWN: { readonly ef: Local; readonly eb: Local } = { ef: [0.7, 0.5, -0.3], eb: [-0.9, 0.1, 0.1] };
+/** Elbows while the bat comes down: the front one leads it, still below the shoulder, the back one drops in to the ribs under the hands. */
+export const DOWN: { readonly ef: Local; readonly eb: Local } = { ef: [0.75, 0.42, -0.4], eb: [-0.7, -0.3, -0.55] };
 // a high front elbow over a straight bat, the back one tucked in; long arms across the line
-const HIGH = { ef: [0.55, 0.72, 0.35], eb: [-0.1, -0.5, -0.85] } as const, BLOCK = { ef: [0.5, 0.62, 0.6], eb: [-0.1, -0.5, -0.85] } as const, FORWARD = { ef: [0.66, 0.72, 0.1], eb: [-0.35, -0.6, -0.7] } as const, LONG = { ef: [0.15, 0.75, -0.6], eb: [-0.1, -0.7, -0.7] } as const, OFFSIDE = { ef: [0.45, 0.7, -0.25], eb: [-0.1, -0.7, -0.7] } as const;
+const HIGH = { ef: [0.6, 0.7, 0.08], eb: [-0.1, -0.5, -0.85] } as const, BLOCK = { ef: [0.55, 0.62, 0.35], eb: [-0.1, -0.5, -0.85] } as const, FORWARD = { ef: [0.66, 0.72, 0.1], eb: [-0.35, -0.6, -0.7] } as const, LONG = { ef: [0.15, 0.75, -0.6], eb: [-0.1, -0.7, -0.7] } as const, OFFSIDE = { ef: [0.45, 0.7, -0.25], eb: [-0.1, -0.7, -0.7] } as const;
 const shape = (yaw: number, twist: number, lean: number, side: number, f: number, l: number, z: number, d0: number, d1: number, feet: Footwork, w: number, load: keyof typeof LOADS, elbows: Shape['elbows'], o: Partial<Shape> = {}): Shape => ({ yaw, twist, lean, side, hinge: 0.66, f, l, z, d0, d1, feet, w, on: 0.55, open: 4, rise: 0.9, load, elbows, ...o });
 export const BODY: Readonly<Record<string, Shape>> = {
   // chest over the front knee, hips a good half open, hands ahead of the eyes
-  drive: shape(-0.52, -0.1, 0.7, 0.02, 0.28, 0.03, 1.17, 0.18, 0.42, 'stride', 0.7, 'straight', HIGH, { hinge: 0.58 }),
-  ondrive: shape(-0.42, -0.08, 0.68, 0, 0.29, 0.04, 1.18, 0.18, 0.42, 'stride', 0.7, 'straight', HIGH),
-  coverdrive: shape(-0.76, -0.14, 0.72, 0.04, 0.27, 0.02, 1.16, 0.18, 0.42, 'stride', 0.72, 'wide', HIGH),
-  squaredrive: shape(-1.05, -0.18, 0.66, 0.06, 0.36, 0, 1.17, 0.18, 0.42, 'stride', 0.7, 'wide', HIGH, { open: 2.6 }),
+  drive: shape(-0.52, -0.1, 0.7, 0.02, 0.28, 0.03, 1.17, 0.22, 0.42, 'stride', 0.8, 'straight', HIGH, { hinge: 0.58 }),
+  ondrive: shape(-0.42, -0.08, 0.68, 0, 0.29, 0.04, 1.18, 0.22, 0.42, 'stride', 0.8, 'straight', HIGH),
+  coverdrive: shape(-0.76, -0.14, 0.72, 0.04, 0.27, 0.02, 1.16, 0.22, 0.42, 'stride', 0.8, 'wide', HIGH),
+  squaredrive: shape(-1.05, -0.18, 0.6, 0.04, 0.33, 0, 1.2, 0.24, 0.46, 'stride', 0.8, 'wide', HIGH, { open: 2.6 }),
   defence: shape(-0.92, -0.14, 0.74, 0.06, 0.27, 0.02, 1.06, 0.1, 0.36, 'stride', 0.7, 'short', FORWARD, { on: 0.2, open: 0.3, rise: 0 }),
   backdefence: shape(-1.12, -0.12, 0.3, 0.04, 0.29, 0.02, 1.36, 0.14, 0.4, 'back', 0.5, 'back', BLOCK, { on: 0.1, open: 0.3, rise: 0 }),
   punch: shape(-0.95, -0.12, 0.24, 0.04, 0.34, 0.01, 1.4, 0.18, 0.42, 'back', 0.5, 'back', HIGH, { on: 0.35, open: 2.4, rise: 0.5 }),
   cut: shape(-1.46, -0.12, 0.6, 0.05, 0.6, 0, 1.2, -0.1, 0.5, 'cut', 0.16, 'cut', OFFSIDE, { on: 0.2, open: 5.2, rise: 1 }),
-  latecut: shape(-1.7, -0.18, 0.56, 0, 0.42, -0.02, 1.17, -0.06, 0.5, 'cut', 0.24, 'cut', OFFSIDE, { on: 0, open: 0.4, rise: 0 }),
+  latecut: shape(-1.7, -0.18, 0.56, 0, 0.47, -0.02, 1.17, 0, 0.5, 'cut', 0.24, 'cut', OFFSIDE, { on: 0, open: 0.4, rise: 0 }),
   uppercut: shape(-1.42, -0.18, 0.02, -0.12, 0.46, 0, 1.33, -0.2, 0.4, 'cut', 0.16, 'cut', OFFSIDE, { on: 0, open: 1.2, rise: 0.8 }),
   pull: shape(-0.14, 0.1, 0.2, -0.04, 0.56, 0, 1.33, -0.12, 0.5, 'open', 0.2, 'pull', LONG, { on: 0.1, open: 6.2, rise: 0.8, hinge: 0.56 }),
   hook: shape(-0.1, 0.14, -0.04, -0.12, 0.54, 0, 1.46, -0.1, 0.4, 'open', 0.36, 'pull', LONG, { on: 0, open: 5.5, rise: 0.6, hinge: 0.5 }),
@@ -252,7 +252,8 @@ export interface Finish {
   keys: readonly FinishKey[];
 }
 const key = (at: number, grip: Local, axis: Local, face: Local, off = 0): FinishKey => ({ at, grip, axis, face, off });
-const UP: readonly [Local, Local] = [[0.6, 0.6, 0.3], [0.35, -0.6, -0.65]], ROUND: readonly [Local, Local] = [[0.15, 0.85, 0.1], [0.75, 0.1, -0.35]], OUT: readonly [Local, Local] = [[0.25, 0.75, -0.55], [0.1, -0.6, -0.75]];
+// (the front elbow goes up after the hands, not before them: bent under the bat at the height of the shoulder, never over it)
+const UP: readonly [Local, Local] = [[0.7, 0.5, -0.32], [0.35, -0.6, -0.65]], ROUND: readonly [Local, Local] = [[0.15, 0.85, -0.2], [0.75, 0.1, -0.35]], OUT: readonly [Local, Local] = [[0.25, 0.75, -0.55], [0.1, -0.6, -0.75]];
 const finish = (id: string, through: number, reach: number, [turn, lean, side, rise, over]: readonly [number, number, number, number, number], legs: Legs, hold: number, [ef, eb]: readonly [Local, Local], ...keys: FinishKey[]): Finish => ({ id, through, reach, turn, lean, side, rise, over, legs, hold, ef, eb, keys });
 
 export const FINISH = {
@@ -292,15 +293,15 @@ export const FINISH = {
   // lifted over the front shoulder after a scooped ball
   lift: finish('lift', 1.7, 0.03, [0.12, 0.3, -0.04, 0.05, 0.42], 'stay', 0.32, ROUND, key(0.26, [0.33, 0.08, 0.06], [0.02, 0.3, 0.95], [-0.95, -0.1, 0.1])),
   // the maker's name shown to the bowler: hands stopped at the eyes, front elbow at the sky, blade still hanging down the line of the ball
-  maker: finish('maker', 1.5, 0.16, [0.08, 0.3, 0.01, 0.012, 0.8], 'stay', 0.5, [[0.5, 0.55, 0.95], [0.25, -0.62, -0.6]], key(0.22, [0.45, 0.06, 0.03], [0.82, 0.12, -0.5], [0.42, 0.0, 0.9])),
+  maker: finish('maker', 1.5, 0.16, [0.08, 0.3, 0.01, 0.012, 0.8], 'stay', 0.5, [[0.6, 0.55, 0.2], [0.25, -0.62, -0.6]], key(0.22, [0.45, 0.06, 0.03], [0.82, 0.12, -0.5], [0.42, 0.0, 0.9])),
   // pushed back past the bowler and left there, the full face up, the toe not above the eyes
-  present: finish('present', 2.25, 0.24, [0.1, 0.3, 0, 0.02, 0.84], 'stay', 0.6, [[0.6, 0.5, 0.45], [0.35, -0.6, -0.65]], key(0.25, [0.5, 0.03, -0.03], [0.7, 0.02, 0.72], [-0.72, 0, 0.7])),
+  present: finish('present', 2.25, 0.24, [0.1, 0.3, 0, 0.02, 0.84], 'stay', 0.6, [[0.72, 0.46, -0.1], [0.35, -0.6, -0.65]], key(0.25, [0.5, 0.03, -0.03], [0.7, 0.02, 0.72], [-0.72, 0, 0.7])),
   // the whole length of the swing, elbow first: up past the face, over the front shoulder, blade down his back
-  flow: finish('flow', 4.1, 0.24, [0.42, 0.2, 0, 0.035, 0.86], 'drag', 0.5, [[0.55, 0.62, 0.55], [0.6, -0.3, -0.45]], key(0.25, [0.42, 0.1, 0.17], [0.28, 0.16, 0.95], [-0.94, -0.2, 0.3]), key(0.48, [0.22, 0.17, 0.26], [-0.78, 0.38, 0.42], [-0.4, 0.1, -0.9])),
+  flow: finish('flow', 4.1, 0.24, [0.42, 0.2, 0, 0.035, 0.86], 'drag', 0.5, [[0.66, 0.55, -0.12], [0.6, -0.3, -0.45]], key(0.25, [0.42, 0.1, 0.17], [0.28, 0.16, 0.95], [-0.94, -0.2, 0.3]), key(0.48, [0.22, 0.17, 0.26], [-0.78, 0.38, 0.42], [-0.4, 0.1, -0.9])),
   // down on the back knee, hands high beyond the front shoulder, blade upright over cover
-  crane: finish('crane', 2.9, 0.22, [0.2, 0.34, 0.02, 0.02, 0.8], 'knee', 0.7, [[0.45, 0.72, 0.62], [0.45, -0.45, -0.6]], key(0.3, [0.36, 0.14, 0.24], [0.22, 0.2, 0.95], [-0.86, -0.42, 0.28])),
+  crane: finish('crane', 2.9, 0.22, [0.2, 0.34, 0.02, 0.02, 0.8], 'knee', 0.7, [[0.62, 0.6, -0.08], [0.45, -0.45, -0.6]], key(0.3, [0.36, 0.14, 0.24], [0.22, 0.2, 0.95], [-0.86, -0.42, 0.28])),
   // both arms flung up and round, hands above the helmet, blade behind his back
-  flourish: finish('flourish', 4.3, 0.24, [0.66, 0.04, -0.04, 0.06, 0.8], 'drag', 0.42, [[0.35, 0.8, 0.45], [0.7, 0, 0.1]], key(0.19, [0.46, 0.1, 0.2], [0.42, 0.12, 0.9], [-0.9, -0.1, 0.42]), key(0.36, [0.26, 0.16, 0.42], [-0.5, 0.3, 0.8], [-0.85, 0, -0.5]), key(0.56, [0.12, 0.16, 0.38], [-0.88, 0.2, -0.42], [0.4, 0.1, -0.9])),
+  flourish: finish('flourish', 4.3, 0.24, [0.66, 0.04, -0.04, 0.06, 0.8], 'drag', 0.42, [[0.45, 0.75, -0.05], [0.7, 0, -0.1]], key(0.19, [0.46, 0.1, 0.2], [0.42, 0.12, 0.9], [-0.9, -0.1, 0.42]), key(0.36, [0.26, 0.16, 0.42], [-0.5, 0.3, 0.8], [-0.85, 0, -0.5]), key(0.56, [0.12, 0.16, 0.38], [-0.88, 0.2, -0.42], [0.4, 0.1, -0.9])),
   // flat and level round a braced front leg, blade wrapped round his back at the height of the shoulders
   baseball: finish('baseball', 3.6, 0.18, [1.15, -0.06, -0.06, 0.05, 0.42], 'open', 0.42, ROUND, key(0.14, [0.48, 0.24, 0.06], [0.42, 0.86, 0.3], [-0.85, 0.3, 0.4]), key(0.29, [0.28, 0.27, 0.16], [-0.68, 0.62, 0.38], [-0.5, -0.8, 0.2]), key(0.46, [0.14, 0.22, 0.14], [-0.93, -0.2, -0.3], [0.1, -0.95, 0.3])),
   // rolled down off a swivelling back foot, blade ending low round the front hip

@@ -85,17 +85,38 @@ A Windows installer has to be built on Windows and a macOS one on a Mac; the rel
 
 ## Controls
 
-Press **H** in a match to show or hide the keys on screen. Menus work with the mouse, the arrow keys, and a gamepad.
+Press **P** or **Esc**, or the button at the top of the screen, to stop at any moment, even with the ball in the air: the page beside the menu shows what your hands can do right now, for batting, bowling, the webcam and a gamepad. The ball goes on after a count of three. **H** shows or hides the keys on screen. Menus work with the mouse, the arrow keys, and a gamepad.
 
 ### Batting
+
+Nine keys under the right hand are nine strokes, laid out the way the field lies: leg side on the left, off side on the right.
+
+| | | |
+|---|---|---|
+| **U** pull | **I** push for one | **O** cover drive |
+| **J** drive along the ground | **K** loft | **L** defend, soft hands |
+| **N** sweep | **M** flick | **,** cut |
+
+Two together make another stroke. **K** with anything takes it over the top, **L** with anything takes the pace off it:
+
+| Keys | Stroke | Keys | Stroke |
+|---|---|---|---|
+| **U K** | Pull for six | **U L** | Short-arm jab |
+| **O K** | Inside-out over cover | **O L** | Push into the covers |
+| **J K** | Everything, back over his head | **M L** | Leg glance |
+| **M K** | Picked up over mid-wicket | **N L** | Paddle, very fine |
+| **N K** | Slog sweep | **, L** | Late cut, or a steer to third |
+| **, K** | Upper cut, over the slips | **U J** | Flat-batted down the ground |
+| **I K** | Chip over the infield | **O ,** | Square drive |
+| **N ,** | Reverse sweep | **N O** | Switch hit |
+| **N M** | Scoop over the keeper | **M ,** | Reverse ramp |
+
+Press a key as the ball reaches you to play at once. Or press it early and hold: he shapes up for the stroke, and plays it when you let go. A second key within a quarter of a second, or while the bat is still going up, changes the stroke. A stroke the ball does not allow becomes the one a batter's hands would play instead, and the screen says why.
 
 | Key | |
 |---|---|
 | **A D** or the mouse | Aim the stroke |
-| **J** or left click | Along the ground |
-| **K** or right click | Over the top |
-| **I** | Push softly for one |
-| **L** | Defend |
+| Left, right, middle click | Along the ground, over the top, defend |
 | **W S** | Front foot, back foot |
 | **Shift** | Down the pitch |
 | **Q** | Leave, or duck |
@@ -135,13 +156,13 @@ Three presses make a ball: the first starts the run-up, the second is the gather
 | **V** | Walk about; **M** goes back to the match |
 | **Enter** | Skip what is on the screen |
 | **F11**, or **Ctrl+Cmd+F** on a Mac | Fullscreen |
-| **Esc** | Pause |
+| **P** or **Esc** | Pause, and carry on |
 
 On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read, **T** to change the time of day, **Y** the weather.
 
-**Touch.** On a phone or tablet the buttons are on the screen. Slide a finger over the picture to aim or to move the target, and press **Hit**, **Loft**, **Defend**, **Run in**. On foot there is a stick on the left, and a finger on the picture looks around.
+**Touch.** On a phone or tablet the buttons are on the screen. Slide a finger over the picture to aim or to move the target, and press **Hit**, **Loft**, **Defend**, **Pull**, **Cover**, **Cut**, **Sweep**, **Run in**. On foot there is a stick on the left, and a finger on the picture looks around.
 
-**Gamepad** (Xbox names): left stick aims, **A B X Y** are ground, loft, defend and run, the right trigger is power, bumpers leave or advance and change the delivery, **Back** asks for a review and **Start** pauses.
+**Gamepad** (Xbox names): left stick aims, **A B X Y** are ground, loft, defend and run; a flick of the right stick is the stroke in that direction, with the right trigger over the top and with the left one softly; bumpers leave or advance and change the delivery, **Back** asks for a review and **Start** pauses.
 
 ## The film
 
@@ -197,6 +218,19 @@ Stand up and play the shots yourself. A plastic or tape-ball bat is ideal; a rol
 4. Stand inside the green outline, side on, as if the screen were the bowler. The line under the picture tells you what to change.
 5. Hold your ready stance for three seconds. The panel then shrinks into the corner, and you are at the crease.
 6. Step and swing. Your front or back foot, the height of the swing and its direction choose the stroke, and the speed of the bat sets the power.
+7. Raise both hands above your head to pause, and again to carry on. Walk out of the picture and the match waits for you.
+
+| What you do | What he plays |
+|---|---|
+| Step forward, swing straight | Drive, towards wherever you swing |
+| The same, hands finishing high | Over the top; towards cover, inside-out |
+| Step back, swing straight | Back-foot punch; with a high finish, flat-batted down the ground |
+| Swing flat across the chest | Pull; high for six, stepping in for a front-foot pull, short for a jab |
+| Swing flat to the off side | Cut; gently for a late cut, high for an upper cut |
+| Roll the wrists to leg | Flick; gently for a glance, high for a pick-up |
+| On one knee, swing across | Sweep; high for a slog sweep, gently for a paddle |
+| On one knee, flat to the off side | Reverse sweep; high for a switch hit |
+| On one knee, lift it gently straight up | Scoop over the keeper |
 
 | Setting | What it does |
 |---|---|

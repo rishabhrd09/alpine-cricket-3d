@@ -127,9 +127,14 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
     m.pos[i * 3] *= q; m.pos[i * 3 + 2] = -0.005 + (m.pos[i * 3 + 2] + 0.005) * q;
   }
   // pads are strapped on over the trousers, which are gathered in under them
+  // (a fold of one leg can hang across the middle, so the leg it belongs to is read from its bones)
+  const left = (i: number): boolean => { let l = 0, r = 0; for (let c = 0; c < 4; c++) { const b = m.si[i * 4 + c], w = m.sw[i * 4 + c]; if (b === B.THIGH_L || b === B.SHIN_L || b === B.FOOT_L) l += w; else if (b === B.THIGH_R || b === B.SHIN_R || b === B.FOOT_R) r += w; } return l === r ? m.pos[i * 3] < 0 : l > r; };
   if (gloved) for (let i = leg.v0; i < leg.v1; i++) {
-    const y = m.pos[i * 3 + 1], q = 1 - 0.21 * smooth(0.70, 0.60, y) * smooth(0.03, 0.10, y), ax = m.pos[i * 3] < 0 ? -0.1095 : 0.1095, az = 0.010 + 0.012 * Math.exp(-(((y - 0.34) / 0.14) ** 2));
-    m.pos[i * 3] = ax + (m.pos[i * 3] - ax) * q; m.pos[i * 3 + 2] = az + (m.pos[i * 3 + 2] - az) * q;
+    const y = m.pos[i * 3 + 1], q = 1 - 0.21 * smooth(0.70, 0.60, y) * smooth(0.03, 0.10, y), ax = left(i) ? -0.1095 : 0.1095, az = 0.010 + 0.012 * Math.exp(-(((y - 0.34) / 0.14) ** 2));
+    const dx = (m.pos[i * 3] - ax) * q, dz = (m.pos[i * 3 + 2] - az) * q, r = Math.hypot(dx, dz), most = 0.078 + 0.05 * smooth(0.62, 0.74, y);
+    // what bunches above the top strap stays a fold: no corner of it stands out on its own
+    const g = r > most && y > 0.10 ? (most + (r - most) * lerp(0.38, 1, smooth(0.64, 0.76, y))) / r : 1;
+    m.pos[i * 3] = ax + dx * g; m.pos[i * 3 + 2] = az + dz * g;
   }
   // the hem rests on the boot, so it goes some of the way with the foot
   for (let i = leg.v0; i < leg.v1; i++) {
@@ -137,13 +142,14 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
     if (k < 0.02) continue;
     let low = 0; for (let c = 1; c < 4; c++) if (m.sw[i * 4 + c] < m.sw[i * 4 + low]) low = c;
     let rest = 0; for (let c = 0; c < 4; c++) if (c !== low) rest += m.sw[i * 4 + c] = Math.round((m.sw[i * 4 + c] * (1 - k) * 255) / Math.max(1, 255 - m.sw[i * 4 + low]));
-    m.si[i * 4 + low] = m.pos[i * 3] < 0 ? B.FOOT_L : B.FOOT_R; m.sw[i * 4 + low] = Math.max(0, 255 - rest);
+    m.si[i * 4 + low] = left(i) ? B.FOOT_L : B.FOOT_R; m.sw[i * 4 + low] = Math.max(0, 255 - rest);
   }
   m.loosen(leg, (_x, y, z) => (gloved ? smooth(0.62, 0.78, y) * smooth(0.95, 0.85, y) * 0.3 : Math.max(smooth(0.66, 0.20, y) * smooth(0.02, 0.10, y) * 0.95, 0.3 * smooth(0.0, 0.05, z) * smooth(0.92, 0.80, y))));
   const boot = part('shoes'), slim = new Float32Array(boot.position);
   for (let i = 0; i < slim.length; i += 3) { const ax = slim[i] < 0 ? -0.1115 : 0.1115, q = 1 - 0.20 * smooth(0.066, 0.10, slim[i + 1]); slim[i] = ax + (slim[i] - ax) * q; slim[i + 2] = 0.03 + (slim[i + 2] - 0.03) * q; }
   m.add(boot, { surf: SURF.SHOE, pal: PAL.SHOE, position: slim });
   m.add(part('soles'), { surf: SURF.SOLE, pal: PAL.SOLE });
+  socks(m, whites || umpire ? PAL.WHITE : PAL.TROUSERS);
 
   // hands and what they wear; arms stop where a long sleeve starts
   const muscle = (spec.female ? 0.35 : 0.75) + 0.5 * spec.build;
@@ -168,7 +174,11 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
     }
     const p = batter ? 'pad' : 'keeperpad';
     m.add(part(`${p}-face`), { surf: SURF.PAD, pal: PAL.PADS, mirror }); m.add(part(`${p}-knee`), { surf: SURF.PAD, pal: PAL.PADS, mirror });
-    m.add(part(`${p}-back`), { surf: SURF.FOAM, pal: PAL.WHITE, mirror }); m.add(part(`${p}-strap`), { surf: SURF.STRAP, pal: whites ? PAL.WHITE : PAL.TRIM, mirror, to: 1 });
+    // the lining takes the colour of the pad; of the straps only what goes round the calf can be seen
+    // the straps sit a little inside the face, or they would come through it when the leg bends
+    const buckle = part(`${p}-strap`), strap = new Float32Array(buckle.position);
+    for (let i = 0; i < strap.length; i += 3) strap[i] = -0.1095 + (strap[i] + 0.1095) * (1 - 0.10 * smooth(0.040, 0.010, strap[i + 2]));
+    m.add(part(`${p}-back`), { surf: SURF.FOAM, pal: whites ? PAL.WHITE : PAL.PADS, mirror }); m.add(buckle, { surf: SURF.STRAP, pal: whites ? PAL.WHITE : PAL.TRIM, mirror, to: 1, position: strap, keep: (_x, _y, z) => z > -0.006 });
   }
 
   // headgear
@@ -255,6 +265,18 @@ function clearOf(lens: Part, face: Float32Array): number {
     if (at) out = Math.max(out, at - z + 0.0025);
   }
   return Math.min(0.014, out);
+}
+
+/** Socks: the ankle inside a boot, which shows whenever the trousers ride up. */
+function socks(m: MeshBuilder, pal: number): void {
+  const N = 12, rows = [[0.050, 0.029, 1], [0.080, 0.0315, 0.75], [0.105, 0.0325, 0.4], [0.135, 0.0320, 0.1]] as const;
+  for (const s of [-1, 1]) {
+    const foot = s < 0 ? B.FOOT_L : B.FOOT_R, shin = s < 0 ? B.SHIN_L : B.SHIN_R, rings = rows.map(([y, r, w]) => Array.from({ length: N }, (_, i) => {
+      const a = (i / N) * Math.PI * 2, c = Math.cos(a), d = Math.sin(a);
+      return m.vert(s * 0.1115 + c * r * 0.92, y, 0.012 + d * r * 1.10, c, 0, d, i / N, y, SURF.FOAM, pal, 0, 190, shin, foot, w);
+    }));
+    for (let k = 1; k < rings.length; k++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, [a, b] = [rings[k - 1], rings[k]]; m.tris([a[i], b[i], a[j], a[j], b[i], b[j]], 0, 1); }
+  }
 }
 
 /** Metal studs under each boot; they only show when a foot comes off the ground. */

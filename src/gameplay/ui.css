@@ -479,6 +479,7 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 
 /* ---- paused: the menu on the left, what your hands can do on the right ----------------------------------------- */
 
+:has(> .menus[data-screen="pause"]) > .hud :is(.hints, .timing, .bowl, .meter, .strokes, .stop) { opacity: 0 !important; visibility: hidden; }
 .paused { position: absolute; inset: 0; }
 .guide { position: absolute; right: var(--edge); top: 50%; transform: translateY(-50%); width: min(62rem, calc(100vw - 33rem)); max-height: calc(100vh - 3rem); display: flex; flex-direction: column; padding: 1rem 1.6rem 1.3rem; border-radius: 12px; background: rgba(10, 16, 22, .93); border: 1px solid var(--line); pointer-events: auto; }
 .guide .tabs { flex: none; margin: 0 -.85rem .9rem; border-bottom: 1px solid var(--line); }
