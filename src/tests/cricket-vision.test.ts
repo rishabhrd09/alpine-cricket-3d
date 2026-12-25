@@ -462,6 +462,36 @@ test('nameStroke: pace, height and footwork refine the name', () => {
   assert.equal(name('cut', 86, 0.8, 0.9, back), 'uppercut');
   assert.equal(name('flick', -60, 0.8, 0.9, still), 'pickup');
   assert.equal(name('sweep', -96, 0.1, 0, knee), 'paddle');
+  const forward = { ...still, foot: 'front' as const, amount: 0.8 };
+  assert.equal(name('pull', -80, 0.8, 0, still), 'pull');
+  assert.equal(name('pull', -80, 0.8, 0, forward), 'frontpull');
+  assert.equal(name('pull', -80, 0.1, 0, back), 'jab');
+  assert.equal(name('pull', -80, 0.8, 0.9, knee), 'slogsweep');
+  assert.equal(name('cut', 86, 0.8, 0.9, knee), 'switchhit');
+  assert.equal(name('cut', 86, 0.1, 0, forward), 'steer');
+  assert.equal(name('loft', 0, 0.8, 1, back), 'swat');
+  assert.equal(name('loft', 0, 0.4, 1, knee), 'scoop');
+  assert.equal(name('loft', 0, 0.9, 1, knee), 'loft', 'a hard one finished on one knee is still a hit over the top');
+  assert.equal(name('coverdrive', 46, 0.7, 0, knee), 'coverdrive', 'so is a cover drive');
+});
+
+test('both hands held above the head ask for a pause, once each time', () => {
+  const p = new Player('right'), up = makeLandmarks(), at = (t: number, w: typeof up): boolean => { p.tracker.update(w, w, 4 / 3, t); return p.tracker.raised(); };
+  figureLandmarks(bookFigure('stance', 0, k), 'right', up); const stance = structuredClone(up);
+  let t = 0, asked = 0;
+  for (; t < 1; t += 1 / 30) if (at(t, stance)) asked++;
+  assert.equal(asked, 0, 'a stance is no signal');
+  for (const [i, x] of [[LM.wristL, -0.3], [LM.wristR, 0.3]] as const) { up[i].x = x; up[i].y = Math.min(up[LM.eyeL].y, up[LM.eyeR].y) - 0.35; up[i].visibility = 1; }
+  for (; t < 3; t += 1 / 30) if (at(t, up)) asked++;
+  assert.equal(asked, 1, 'held up for two seconds, asked once');
+  for (; t < 3.5; t += 1 / 30) at(t, stance);
+  for (; t < 5; t += 1 / 30) if (at(t, up)) asked++;
+  assert.equal(asked, 2, 'and again the next time');
+  // a high finish has both hands together on the handle
+  const finish = structuredClone(up); finish[LM.wristL].x = 0.02; finish[LM.wristR].x = 0.1;
+  for (; t < 6; t += 1 / 30) at(t, stance);
+  for (; t < 8; t += 1 / 30) if (at(t, finish)) asked++;
+  assert.equal(asked, 2, 'hands together on a bat are a finish');
 });
 
 // Quality and assistance

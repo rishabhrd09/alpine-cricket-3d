@@ -190,6 +190,10 @@ vec2 figScalp( vec2 uv ) {
 }
 const float FINE = 46.9;                                                               // tiles of 24 mm across the head's chart
 
+// degrees from one direction to another, the short way round
+float figTurn( float a, float b ) { return mod( a - b + 180.0, 360.0 ) - 180.0; }
+// something round under the skin: 1 along its middle, w metres to either side
+float figCord( float d, float w ) { return exp( - figSq( d / w ) ); }
 void figSkin( inout vec3 col ) {
 	vec3 n = figN;
 	bool head = vRest.y > 1.4;
@@ -199,21 +203,80 @@ void figSkin( inout vec3 col ) {
 	figF0 = 0.028;
 	figSoft = 1.0;
 	if ( ! head ) {
-		// arms and hands: veins and tendons under the skin, freckled by the sun, red over the knuckles
-		float hand = figStep( 0.93, 0.90, vRest.y ), inner = figStep( 0.03, - 0.03, vRest.z + 0.028 );
+		// arms and hands. Angles round the arm: 0 in front, on the thumb's side, 90 outside, 180 behind, as in figure-anatomy.ts
+		float sd = vRest.x < 0.0 ? - 1.0 : 1.0, ax = sd * vRest.x - 0.2067, az = vRest.z + 0.030, y = vRest.y, r = max( 0.016, length( vec2( ax, az ) ) ), a = degrees( atan( ax, - az ) ), arc = 0.0174533 * r;
+		float hand = figStep( 0.930, 0.905, y ), inner = mix( figStep( 40.0, 110.0, abs( figTurn( a, 90.0 ) ) ), figStep( 0.25, - 0.25, vRestN.x * sd ), hand ), back = 1.0 - figStep( 24.0, 62.0, abs( figTurn( a, 180.0 ) ) );
 		vec4 slow = dtTri( vRest, n, 3.2 );
-		col *= mix( vec3( 1.0 ), vec3( 1.05, 0.93, 0.90 ), hand * 0.8 + 0.25 * ( slow.a - 0.4 ) );
-		float vein = 1.0 - figStep( 0.0, 0.085, abs( texture2D( uDetail, vec2( vRest.x + vRest.z, vRest.y * 0.33 ) * 5.0 ).a - 0.5 ) );
-		col *= mix( vec3( 1.0 ), vec3( 0.93, 0.965, 0.985 ), vein * 0.40 * inner );
-		col *= 0.93 + 0.10 * mottle + 0.06 * fine.b;
-		float hv = ( vein * 0.00016 * inner ) * ( 1.0 - figStep( 0.0015, 0.004, foot ) );
+		float who = uFig.z * 6.2832, lean = mix( 0.45, 1.0, fract( uFig.z * 7.13 ) ) * ( 1.0 - 0.75 * uWear.w ), far = 1.0 - figStep( 0.0012, 0.0036, foot );
+		float cord = 0.0, wrinkle = 0.0, relief = 0.0, nail = 0.0;
+		if ( hand < 1.0 ) {
+			// the long veins run up the arm side by side and meet across the crook of the elbow
+			float up = figStep( 0.94, 1.17, y ), sway = 5.0 * sin( y * 52.0 + who ) + 2.4 * sin( y * 127.0 + who * 2.0 ), h1 = 0.0;
+			float c1 = figCord( figTurn( a, mix( 50.0, 6.0, up ) + 26.0 * figStep( 1.17, 1.25, y ) + sway ) * arc, 0.0027 );
+			float c2 = figCord( figTurn( a, mix( - 72.0, - 52.0, up ) - 1.3 * sway ) * arc, 0.0019 ) * figStep( 0.935, 0.97, y ) * figStep( 1.165, 1.135, y );
+			float c3 = figCord( figTurn( a, mix( - 158.0, - 92.0, up ) + 1.2 * sway ) * arc, 0.0025 ) * figStep( 0.955, 1.0, y );
+			float c4 = figCord( figTurn( a, mix( 104.0, 34.0, figStep( 0.93, 1.10, y ) ) - sway ) * arc, 0.0023 ) * figStep( 1.110, 1.080, y );
+			float c5 = figCord( y - 1.166 + 0.00030 * figTurn( a, 6.0 ) - 0.0016 * sin( a * 0.09 + who ), 0.0025 ) * figStep( - 100.0, - 88.0, figTurn( a, 0.0 ) ) * figStep( 12.0, 2.0, figTurn( a, 0.0 ) );
+			cord = max( max( max( c1, c5 ), max( c2 * 0.7, c3 * 0.8 ) ), c4 * 0.8 ) * ( 0.55 + 0.75 * slow.a );
+			// two tendons stand up at the inside of the wrist, and the skin folds across it
+			relief += 0.0008 * ( figCord( figTurn( a, - 84.0 ) * arc, 0.0019 ) + 0.8 * figCord( figTurn( a, - 62.0 ) * arc, 0.0018 ) ) * figStep( 0.925, 0.945, y ) * figStep( 1.03, 0.97, y );
+			wrinkle = 0.55 * inner * ( figCord( y - 0.932 - 0.0012 * sin( a * 0.07 ), 0.0006 ) + 0.7 * figCord( y - 0.9375 - 0.0010 * sin( a * 0.09 + 1.0 ), 0.0005 ) );
+			// loose skin over the point of the elbow, and one crease in the crook of it
+			float e = y - 1.175 - 0.004 * slow.a;
+			wrinkle += back * figStep( 0.022, 0.008, abs( e ) ) * ( 0.5 + 0.5 * sin( e * 1500.0 + 1.6 * sin( a * 0.10 + who ) ) ) * 0.35;
+			wrinkle += 0.6 * figCord( y - 1.183 - 0.0016 * sin( a * 0.06 ), 0.0008 ) * figStep( 70.0, 30.0, abs( figTurn( a, - 12.0 ) ) );
+			cord *= 1.0 - hand;
+		}
+		if ( hand > 0.0 ) {
+			// the back of the hand: four cords fan out from the wrist to the knuckles, with veins wandering between them
+			float top = hand * figStep( 0.10, 0.55, vRestN.x * sd ), z = vRest.z, k = clamp( ( 0.920 - y ) / 0.090, 0.0, 1.0 ), fan = 0.40 + 0.60 * k, w = 0.0;
+			float zs[ 4 ] = float[ 4 ]( - 0.0665, - 0.0425, - 0.0185, 0.0030 );
+			float knuckles = 0.0, tendon = 0.0, folds = 0.0;
+			for ( int i = 0; i < 4; i ++ ) {
+				float d = z + 0.032 - ( zs[ i ] + 0.032 ) * fan, kz = z - zs[ i ];
+				tendon = max( tendon, figCord( d, 0.0027 ) );
+				knuckles += exp( - ( kz * kz ) / 0.000050 - figSq( ( y - 0.829 ) / 0.0085 ) );
+				folds = max( folds, exp( - ( kz * kz ) / 0.000055 ) );
+				// nails, on the far side of the last joint
+				nail = max( nail, ( 1.0 - figStep( 0.86, 1.0, length( vec2( kz / 0.0058, ( sd * vRest.x - 0.1395 ) / 0.0068 ) ) ) ) * figStep( - 0.35, - 0.6, vRestN.y ) );
+			}
+			relief += top * ( 0.00095 * tendon * figStep( 0.836, 0.852, y ) * figStep( 0.925, 0.895, y ) + 0.0017 * knuckles - 0.0009 * figStep( 0.015, 0.0, abs( y - 0.829 ) ) * ( 1.0 - folds ) );
+			float s2 = 0.0022 * sin( y * 95.0 + who ) + 0.0011 * sin( y * 230.0 + who * 3.0 );
+			float v = max( figCord( z + mix( 0.040, 0.055, k ) + s2, 0.0022 ), max( figCord( z + mix( 0.026, 0.031, k ) - s2, 0.0020 ), figCord( z + mix( 0.018, 0.008, k ) + 1.3 * s2, 0.0023 ) ) );
+			v = max( v, 0.8 * figCord( ( y - 0.874 - 1.5 * ( z + 0.040 ) ) * 0.55 - s2, 0.0021 ) * figStep( - 0.056, - 0.050, z ) * figStep( - 0.026, - 0.032, z ) );
+			cord = max( cord, v * top * figStep( 0.838, 0.850, y ) * ( 0.5 + 0.7 * slow.a ) );
+			// skin bunched over the joints of the fingers
+			float j1 = y - 0.829, j2 = y - 0.7905;
+			w = figStep( 0.007, 0.003, abs( j1 ) ) * ( 0.5 + 0.5 * sin( j1 * 2300.0 + z * 260.0 ) ) * 0.45 + figStep( 0.0065, 0.003, abs( j2 ) ) * ( 0.5 + 0.5 * sin( j2 * 2700.0 + z * 200.0 ) );
+			wrinkle = max( wrinkle, w * folds * hand * figStep( 0.0, 0.4, vRestN.x * sd ) );
+			col *= mix( vec3( 1.0 ), vec3( 0.90, 0.80, 0.76 ), hand * folds * figStep( 0.0, 0.5, vRestN.x * sd ) * ( exp( - figSq( j1 / 0.010 ) ) * 0.7 + exp( - figSq( j2 / 0.0075 ) ) ) );
+			// palms and the pads of the fingers are paler and pinker
+			col = mix( col, col * vec3( 1.10, 0.98, 0.95 ) + vec3( 0.030, 0.012, 0.008 ), hand * inner * 0.8 );
+		}
+		// the sun has been on the outside of the arm all summer, less on the inside; the elbow is darker again
+		col *= mix( vec3( 0.955, 0.93, 0.915 ), vec3( 1.055, 1.06, 1.06 ), inner * ( 1.0 - hand ) );
+		col *= mix( vec3( 1.0 ), vec3( 0.86, 0.79, 0.76 ), back * exp( - figSq( ( y - 1.172 ) / 0.019 ) ) * ( 1.0 - hand ) );
+		col *= mix( vec3( 1.0 ), vec3( 1.03, 0.955, 0.94 ), figStep( 0.35, 0.65, slow.a ) * 0.8 );
+		col *= mix( vec3( 1.0 ), vec3( 0.885, 0.945, 0.955 ), cord * lean * 0.55 );
+		col *= 1.0 - 0.22 * wrinkle * far;
+		col *= 0.915 + 0.12 * mottle + 0.07 * fine.b;
+		// freckles and small marks, more on pale skin
+		float speck = figStep( 0.74, 0.86, dtTri( vRest, n, 19.0 ).a ) * figStep( 0.10, 0.42, figLuma( col ) );
+		col *= mix( vec3( 1.0 ), vec3( 0.80, 0.70, 0.62 ), speck * 0.55 * ( 1.0 - inner ) * close );
+		float hv = ( cord * 0.00105 * lean + relief * ( 1.0 - 0.4 * uWear.w ) - 0.00022 * wrinkle ) * far;
 		n = figBump( n, hv, hv + dFdx( hv ), hv + dFdy( hv ) );
-		figN = dtNormal( vRest, n, 26.0, 0.035 );
-		figN = dtNormal( vRest, figN, 110.0, 0.08 + 0.12 * close );
-		// hair on the forearms
-		float hs = figStrand( ( vRest.x - vRest.z ) * 150.0 + vRest.y * 24.0, vRest.y * 13.0 ), arm = figStep( 0.93, 0.98, vRest.y ) * figStep( 1.20, 1.10, vRest.y ) * ( 1.0 - uWear.w * 0.8 );
-		col = mix( col, uPal[ 8 ].rgb * 0.8 + col * 0.2, figHair( 0.40 * arm * ( 1.0 - 0.6 * inner ), hs ) * 0.50 * close );
-		figRough = 0.50 + 0.10 * fine.b - 0.10 * uLook.y;
+		figN = dtNormal( vRest, n, 26.0, 0.045 );
+		figN = dtNormal( vRest, figN, 110.0, 0.12 + 0.20 * close );
+		// hair on the forearms and, thinner, on the backs of the hands
+		float hs = figStrand( ( vRest.x - vRest.z ) * 150.0 + y * 24.0, y * 13.0 ), hs2 = figStrand( ( vRest.x + vRest.z ) * 118.0 - y * 31.0, y * 11.0 + 0.4 );
+		float arm = figStep( 0.90, 0.985, y ) * figStep( 1.20, 1.10, y ) * ( 1.0 - uWear.w * 0.85 ) * ( 0.75 + 0.5 * lean ) * ( 1.0 - 0.85 * inner );
+		col = mix( col, uPal[ 8 ].rgb * 0.8 + col * 0.2, max( figHair( 0.62 * arm, hs ), figHair( 0.52 * arm, hs2 ) ) * 0.66 * close );
+		// from further off the same hair is only a shade
+		col *= 1.0 - 0.10 * arm * ( 1.0 - close );
+		figRough = 0.60 + 0.13 * ( fine.b - 0.4 ) + 0.08 * wrinkle - 0.16 * uLook.y * ( 0.6 + 0.8 * slow.a );
+		col = mix( col, vec3( figLuma( col ) ) * vec3( 1.32, 1.06, 1.0 ) + 0.035, nail * 0.75 );
+		figRough = mix( figRough, 0.34, nail );
+		figAo *= 1.0 - 0.18 * wrinkle * far;
 		return;
 	}
 	vec2 f = ( vCloth - vec2( 0.74, 0.28 ) ) / vec2( 0.26, 0.44 ), g = clamp( f, vec2( 0.002 ), vec2( 0.998 ) ), q = vCloth * FINE;
@@ -275,8 +338,10 @@ void figSkin( inout vec3 col ) {
 	vec2 sc = figScalp( vCloth );
 	float dens = sc.x * uWear.z, root = figGrow( figStep( 0.05, 0.92, dens ) * 0.92, max( max( hs.r, h2.r ), max( hs.g, h2.g ) * 0.80 ), blur );
 	root = max( root * 0.92, max( figSq( figStep( 0.22, 0.95, dens ) ) * 0.90, figStep( 0.02, 0.50, dens ) * 0.84 ) );
+	// in a low sun the gaps between the locks would light up: under real hair it is dark
+	root = max( root, figStep( 0.10, 0.38, dens ) * 0.985 );
 	float hairy = max( max( dots, bristle ), root );
-	col = mix( col, hair * ( mix( 0.40, 0.85, figStep( 0.02, 0.12, figLuma( hair ) ) ) + 0.75 * max( hs.g, h2.g ) ), hairy * 0.94 );
+	col = mix( col, hair * ( mix( 0.40, 0.85, figStep( 0.02, 0.12, figLuma( hair ) ) ) + 0.75 * max( hs.g, h2.g ) ), hairy * mix( 0.94, 1.0, root ) );
 	// brows: the strokes of the picture, broken up into hairs that run along them
 	float across = texture2D( uFine, ql.yx * vec2( 0.9, 0.62 ) + 0.13 ).g, bw = figStep( 0.03, 0.92, brow ) * mix( 0.80 + 0.24 * across, 0.90, blur );
 	// between the hairs drawn one by one lies the shade of the finer ones
@@ -319,6 +384,24 @@ void figEye( inout vec3 col ) {
 	figSoft = 0.0;
 }
 
+// How a shirt hangs, metres in and out. Folds fan out from each armpit across the ribs, others fall straight from the
+// chest to the hem, and small ones gather at the waist and round the sleeves. No two shirts hang alike.
+float figLobe( float a ) { return figStep( 0.30, 0.70, a ); }
+float figDrape( vec2 p, bool sleeve, bool back ) {
+	float id = uFig.z + ( back ? 0.37 : 0.0 );
+	if ( sleeve ) {
+		float a = texture2D( uDetail, vec2( p.x * 1.15 + ( p.y - 1.3 ) * 0.9 + id * 3.1, p.y * 0.40 - p.x * 0.20 + id ) ).a, b = texture2D( uDetail, vec2( p.y * 1.5 + p.x * 0.55 + id * 1.7, p.x * 0.45 ) ).a;
+		return figStep( 1.41, 1.31, p.y ) * ( 0.0110 * figLobe( a ) + 0.0065 * figLobe( b ) );
+	}
+	float sx = p.x < 0.0 ? - 1.0 : 1.0, ax = abs( p.x );
+	vec2 q = vec2( 0.225 - ax, 1.385 - p.y );
+	float rho = length( q ), fan = atan( q.x, q.y ), side = figStep( 0.0, 0.09, ax ) * figStep( 0.10, 0.19, rho ) * figStep( 0.44, 0.24, rho );
+	float f1 = texture2D( uDetail, vec2( fan * 0.38 + sx * 0.23 + id * 2.7, rho * 0.34 + sx * 0.17 ) ).a;
+	float f2 = texture2D( uDetail, vec2( p.x * 1.02 + 0.012 * sin( p.y * 9.0 + id * 6.0 ) + id * 5.3, p.y * 0.17 + id * 1.9 ) ).a;
+	float f3 = texture2D( uDetail, vec2( p.y * 1.6 + ax * 0.55 + id * 4.1, p.x * 0.5 + id ) ).a;
+	return side * 0.0125 * figLobe( f1 ) + figStep( 1.28, 1.10, p.y ) * 0.0165 * figLobe( f2 ) + exp( - figSq( ( p.y - 1.075 ) / 0.085 ) ) * figStep( 0.03, 0.15, ax ) * 0.0085 * figLobe( f3 );
+}
+
 // woven or knitted cloth with the folds it was draped into
 void figCloth( inout vec3 col, bool trousers ) {
 	vec3 n = figN;
@@ -329,8 +412,9 @@ void figCloth( inout vec3 col, bool trousers ) {
 	vec3 at = vec3( abs( vRest.x ), vRest.yz );
 	float pit = trousers ? 0.0 : 1.0 - figStep( 0.4, 1.15, min( length( ( at - vec3( 0.165, 1.30, - 0.02 ) ) / vec3( 0.10, 0.16, 0.20 ) ), length( ( at - vec3( 0.135, 1.44, - 0.07 ) ) / vec3( 0.07, 0.09, 0.08 ) ) ) );
 	figPit = pit;
+	// the cloth was draped over a still body: what it shows on the trunk is drawn stronger
 	f.xy = mix( f.xy, vec2( 0.5 ), pit ); f.z = mix( f.z, 0.92, pit );
-	vec2 xy = f.xy * 2.0 - 1.0;
+	vec2 xy = ( f.xy * 2.0 - 1.0 ) * ( trousers || figKind == 5 ? 1.0 : 1.5 );
 	vec2 m = vCloth * size;                                                            // metres of cloth
 	float seam = f.w * 0.04, foot = max( length( dFdx( m ) ), length( dFdy( m ) ) );
 	float ao = f.z;
@@ -347,7 +431,8 @@ void figCloth( inout vec3 col, bool trousers ) {
 			// printed panels: sides, shoulders and a tone-on-tone chest, by team
 			vec3 trim = uPal[ 2 ].rgb;
 			float w = uWear.y, e = max( foot, 0.0008 );
-			float side = sleeve ? 0.0 : figStep( - e, e, abs( p.x ) - mix( 0.182, 0.262, figStep( 1.08, 1.335, p.y ) ) ) * step( p.y, 1.335 );
+			// a panel under the arm that widens towards the hem
+			float side = sleeve ? 0.0 : figStep( e, - e, abs( vRest.z + 0.014 ) - mix( 0.060, - 0.004, clamp( ( vRest.y - 0.93 ) / 0.30, 0.0, 1.0 ) ) ) * step( 0.09, abs( vRest.x ) );
 			float yoke = sleeve ? 0.0 : figStep( - e, e, p.y - ( 1.425 - abs( p.x ) * 0.16 ) );
 			float cuff = sleeve ? 1.0 - figStep( - e, e, vRest.y - ( vMask > 1.5 ? 0.985 : 1.243 ) ) : 0.0;
 			float tone = 0.0;
@@ -430,6 +515,14 @@ void figCloth( inout vec3 col, bool trousers ) {
 	vec3 t = vec3( xy, sqrt( max( 0.06, 1.0 - min( 0.94, dot( f.xy * 2.0 - 1.0, f.xy * 2.0 - 1.0 ) ) ) ) );
 	figN = normalize( tbn * t );
 	if ( ! knit ) {
+		if ( ! trousers ) {
+			float fade = ( 1.0 - figStep( 0.006, 0.018, foot ) ) * ( 1.0 - 0.6 * pit ) * figStep( 0.0, 0.03, seam );
+			if ( fade > 0.0 ) {
+				float hang = figDrape( p, sleeve, back );
+				figN = figBump( figN, hang * fade, figDrape( p + dFdx( m ), sleeve, back ) * fade, figDrape( p + dFdy( m ), sleeve, back ) * fade );
+				ao *= mix( 1.0, 0.84 + 0.16 * figStep( 0.0, 0.0085, hang ), fade * ( sleeve ? figStep( 1.40, 1.31, p.y ) : figStep( 1.32, 1.24, p.y ) ) );
+			}
+		}
 		// small crumples between the big folds
 		float k = ( 1.0 - figStep( 0.004, 0.012, foot ) ) * 0.0016, h = dtTri( vRest, n, 7.0 ).a * k;
 		figN = normalize( mix( figN, figBump( figN, h, h + dFdx( h ), h + dFdy( h ) ), 0.8 ) );

@@ -135,7 +135,7 @@ export default async function (ctx: LabContext): Promise<void | ((dt: number, t:
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#6d8f45', roughness: 1 }));
   ground.receiveShadow = true;
   if (!q.has('noground')) scene.add(ground);
-  const num = (k: string, d: number): number => (q.has(k) ? Number(q.get(k)) : d), kit = KITS[q.get('kit') ?? 'whites'], lod = num('lod', 0) as 0 | 1 | 2;
+  const num = (k: string, d: number): number => (q.has(k) ? Number(q.get(k)) : d), kit = q.has('side') ? { ...teamById(q.get('side')!).colours, style: 'coloured' as const } : KITS[q.get('kit') ?? 'whites'], lod = num('lod', 0) as 0 | 1 | 2;
   let tris = 0;
   const put = (s: FigureSpec, p: Posed, x = 0, z = 0, turn = 0): Figure => {
     const f = factory.create(s), holder = new THREE.Group();
@@ -155,7 +155,7 @@ export default async function (ctx: LabContext): Promise<void | ((dt: number, t:
   };
   const from = (role: FigureSpec['role'], gear: FigureSpec['headgear'], seed: number, o: Partial<FigureSpec> = {}): FigureSpec => spec({
     seed: num('seed', seed), role, kit: role === 'umpire' ? KITS.umpire : kit, headgear: (q.get('gear') as FigureSpec['headgear']) ?? gear, skin: num('skin', o.skin ?? 2), build: num('build', o.build ?? 0.4), female: q.has('female') || o.female, sleeves: (q.get('sleeves') as 'long' | 'short') ?? o.sleeves, jumper: q.has('jumper') || o.jumper,
-    shades: q.has('shades') || o.shades, beard: num('beard', o.beard ?? 0), person: q.get('person') ?? undefined, hair: q.get('hair') ?? o.hair, hairColor: q.get('haircolor') ?? o.hairColor, number: o.number ?? 7, name: o.name ?? 'MITCHELL',
+    shades: q.has('shades') || o.shades, beard: num('beard', o.beard ?? 0), person: q.get('person') ?? undefined, hair: q.get('hair') ?? o.hair, hairColor: q.get('haircolor') ?? o.hairColor, number: o.number ?? 7, name: o.name ?? 'HARTLEY',
   });
   const set = q.get('set') ?? 'line', turn = (num('yaw', 0) * Math.PI) / 180;
   if (set === 'line') {

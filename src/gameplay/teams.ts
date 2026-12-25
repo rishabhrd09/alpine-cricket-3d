@@ -49,7 +49,7 @@ function parse(team: string, rows: readonly Row[]): Player[] {
 export const TEAMS: readonly Team[] = [
   {
     id: 'kea', name: 'Queenstown Kea', short: 'KEA',
-    colours: { shirt: '#1f5a43', trim: '#e07a2c', trousers: '#1b4d3a', cap: '#174534', helmet: '#143c2e', pads: '#e9ece8', gloves: '#e7eae6', accent: '#e8893a' },
+    colours: { shirt: '#1f5a43', trim: '#e07a2c', trousers: '#1b4d3a', cap: '#174534', helmet: '#143c2e', pads: '#1c5340', gloves: '#23664e', accent: '#e8893a' },
     players: parse('kea', [
       ['Tom Harker', 7, 0.84, 0.62, 0.42, 0.72, null, '0 .45 .2 short #6b4a30'],
       ['Isaac Te Rangi*', 11, 0.86, 0.7, 0.55, 0.78, null, '2.1 .6 .35 crop #1c1512 d03'],
@@ -66,7 +66,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     id: 'falcons', name: 'Wanaka Falcons', short: 'FAL',
-    colours: { shirt: '#23407c', trim: '#c9d3e4', trousers: '#1f376b', cap: '#1a2f5c', helmet: '#172a52', pads: '#eceef1', gloves: '#e9ebef', accent: '#7fb0e8' },
+    colours: { shirt: '#23407c', trim: '#c9d3e4', trousers: '#1f376b', cap: '#1a2f5c', helmet: '#172a52', pads: '#213b74', gloves: '#2a4a8c', accent: '#7fb0e8' },
     players: parse('falcons', [
       ['Harry Selwyn*', 3, 0.85, 0.6, 0.4, 0.74, null, '1 .42 .1 short #5b3f2a'],
       ['Arjun Kale', 45, 0.87, 0.68, 0.52, 0.8, null, '1.5 .45 .4 textured #15100e a07+a02*0.3'],
@@ -83,7 +83,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     id: 'glaciers', name: 'Aoraki Glaciers', short: 'GLA',
-    colours: { shirt: '#2b7f92', trim: '#f0f4f4', trousers: '#23697a', cap: '#1d5a69', helmet: '#194f5c', pads: '#eef1f1', gloves: '#eaeeee', accent: '#8fd6e0' },
+    colours: { shirt: '#2b7f92', trim: '#f0f4f4', trousers: '#23697a', cap: '#1d5a69', helmet: '#194f5c', pads: '#276f81', gloves: '#2f8699', accent: '#8fd6e0' },
     players: parse('glaciers', [
       ['Sam Whitlock', 14, 0.83, 0.7, 0.56, 0.75, null, '0 .5 .3 short #6a4c33'],
       ['Reza Karimi*', 5, 0.86, 0.66, 0.5, 0.78, null, '1.4 .45 .5 quiff #15100e a09+a01*0.4'],
@@ -100,7 +100,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     id: 'tui', name: 'Fiordland Tui', short: 'TUI',
-    colours: { shirt: '#5b2f6e', trim: '#e2c15a', trousers: '#4e285e', cap: '#43224f', helmet: '#3b1e47', pads: '#eeebf0', gloves: '#ebe7ee', accent: '#e0b84e' },
+    colours: { shirt: '#5b2f6e', trim: '#e2c15a', trousers: '#4e285e', cap: '#43224f', helmet: '#3b1e47', pads: '#552b67', gloves: '#66377b', accent: '#e0b84e' },
     players: parse('tui', [
       ['Ethan Kirkbride', 15, 0.84, 0.64, 0.46, 0.76, null, '0 .46 .25 short #5f442f'],
       ['Rangi Mahuta', 2, 0.85, 0.78, 0.62, 0.8, null, '2.5 .7 .4 textured #17110f c04+d03*0.3'],

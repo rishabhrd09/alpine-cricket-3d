@@ -121,6 +121,11 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   if (spec.jumper) m.add(part('shirtV'), { surf: SURF.CLOTH, pal: PAL.SHIRT, mask: 0, to: 1 });
   m.add(part('collar'), { position: trimmed(part('collar')), surf: SURF.COLLAR, pal: whites || umpire ? PAL.SHIRT : PAL.TRIM, to: 1 });
   const leg = m.add(part(legs), { surf: SURF.TROUSER, pal: PAL.TROUSERS, mask: FOLDS.indexOf(legs) });
+  // a shirt worn outside the trousers has room for them: what it covers is drawn in, or the hips would come through the cloth
+  if (top === 'shirtU' || spec.jumper) for (let i = leg.v0; i < leg.v1; i++) {
+    const q = 1 - 0.12 * smooth(0.845, 0.925, m.pos[i * 3 + 1]);
+    m.pos[i * 3] *= q; m.pos[i * 3 + 2] = -0.005 + (m.pos[i * 3 + 2] + 0.005) * q;
+  }
   // pads are strapped on over the trousers, which are gathered in under them
   if (gloved) for (let i = leg.v0; i < leg.v1; i++) {
     const y = m.pos[i * 3 + 1], q = 1 - 0.21 * smooth(0.70, 0.60, y) * smooth(0.03, 0.10, y), ax = m.pos[i * 3] < 0 ? -0.1095 : 0.1095, az = 0.010 + 0.012 * Math.exp(-(((y - 0.34) / 0.14) ** 2));
@@ -144,11 +149,18 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   const muscle = (spec.female ? 0.35 : 0.75) + 0.5 * spec.build;
   for (const s of ['L', 'R'] as const) {
     const mirror = s === 'R';
-    const arm = part(`arm${s}`), hem = long ? 0.972 : 1.236, at = new Float32Array(arm.position), ax = mirror ? 0.2067 : -0.2067;
-    for (let i = 0; i < at.length; i += 3) { const y = at[i + 1], q = (1 + muscle * (0.11 * Math.exp(-(((y - 1.118) / 0.045) ** 2)) + 0.03 * smooth(1.20, 1.26, y))) * (1 - (long ? 0.15 * smooth(hem - 0.006, hem + 0.024, at[i + 1]) : 0.28 * smooth(hem - 0.04, hem + 0.022, at[i + 1]))); at[i] = ax + (at[i] - ax) * q; at[i + 2] = -0.028 + (at[i + 2] + 0.028) * q; }
+    const hem = long ? 0.972 : 1.236, ax = mirror ? 0.2067 : -0.2067, firm = (spec.female ? 0.50 : 0.95) + 0.40 * spec.build;
+    // the muscles as far as this one has them
+    const shaped = (name: string): { part: Part; position: Float32Array; normal: Float32Array } => {
+      const { part: p, rise, normal } = assets.limb(name), position = new Float32Array(p.position), nn = new Float32Array(normal), k = Math.min(1, firm);
+      for (let i = 0; i < p.count; i++) if (rise[i]) for (let c = 0; c < 3; c++) { position[i * 3 + c] += p.normal[i * 3 + c] * rise[i] * firm; nn[i * 3 + c] = lerp(p.normal[i * 3 + c], normal[i * 3 + c], k); }
+      return { part: p, position, normal: nn };
+    };
+    const { part: arm, position: at, normal: armN } = shaped(`arm${s}`);
+    for (let i = 0; i < at.length; i += 3) { const y = at[i + 1], q = (1 + muscle * (0.065 * Math.exp(-(((y - 1.118) / 0.045) ** 2)) + 0.03 * smooth(1.20, 1.26, y))) * (1 - (long ? 0.15 * smooth(hem - 0.006, hem + 0.024, at[i + 1]) : 0.28 * smooth(hem - 0.04, hem + 0.022, at[i + 1]))); at[i] = ax + (at[i] - ax) * q; at[i + 2] = -0.028 + (at[i + 2] + 0.028) * q; }
     // only as much of it as can be seen up the sleeve: any more would come through the cloth when the elbow bends
-    m.add(arm, { surf: SURF.SKIN, pal: PAL.SKIN, position: at, keep: (_x, y) => y < hem + (long ? 0.06 : 0.11) });
-    if (!gloved) { m.add(part(`hand${s}`), { surf: SURF.SKIN, pal: PAL.SKIN }); continue; }
+    m.add(arm, { surf: SURF.SKIN, pal: PAL.SKIN, position: at, normal: armN, keep: (_x, y) => y < hem + (long ? 0.06 : 0.11) });
+    if (!gloved) { const hand = shaped(`hand${s}`); m.add(hand.part, { surf: SURF.SKIN, pal: PAL.SKIN, position: hand.position, normal: hand.normal }); continue; }
     if (batter) { if (!mirror) battingGloves(m); } else {
       const g = 'keeperglove';
       m.add(part(`${g}-back`), { surf: SURF.GLOVE, pal: PAL.GLOVES, mirror }); m.add(part(`${g}-strap`), { surf: SURF.STRAP, pal: PAL.TRIM, mirror });

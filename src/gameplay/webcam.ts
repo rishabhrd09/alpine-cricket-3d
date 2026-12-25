@@ -8,6 +8,7 @@ import { CalibrationUI } from '../vision/calibration-ui.ts';
 import type { VisionSettings } from '../vision/calibration-ui.ts';
 import { VisionSession } from '../vision/vision-session.ts';
 import type { Stroke, StrokeEvent } from '../vision/vision-session.ts';
+import { strokeLabel } from '../physics/cricket-swing.ts';
 import type { AssistLevel, MatchController } from './match-controller.ts';
 
 export interface WebcamHost {
@@ -54,6 +55,24 @@ export class Webcam {
     return on;
   }
   setAssist(a: AssistLevel): void { this.session.setAssist(a); }
+
+  /** seconds nobody has been in front of the camera, and seconds somebody has been back and standing still */ private gone = 0; private back = 0;
+  /** paused because he walked off, not because he asked */ private left = false;
+  /** The match has stood still: what was known about when the ball is due no longer holds. */
+  waited(): void { this.due = 0; this.gone = this.back = 0; this.left = false; this.session.expectBall(null); }
+  /** The stroke the camera thinks is being played this moment, in words. */
+  get guess(): string { const s = this.session.tracker.state; return this.batting && s.ok && s.guess && (s.phase === 'downswing' || s.phase === 'through') ? strokeLabel(s.guess) : ''; }
+  /** Both hands above the head stop the match and start it again; so does leaving the picture, and coming back to stand at the crease. */
+  signal(dt: number, paused: boolean): 'pause' | 'resume' | null {
+    const s = this.session, st = s.tracker.state;
+    if (!s.running || s.status.tracking !== 'pose' || s.status.progress !== null) return null;
+    this.gone = st.ok ? 0 : this.gone + dt;
+    if (s.tracker.raised()) { this.left = false; return paused ? 'resume' : 'pause'; }
+    if (!paused) { if (this.gone > 2) { this.left = true; this.back = 0; return 'pause'; } return null; }
+    if (!this.left) return null;
+    this.back = st.ok && st.phase === 'stance' ? this.back + dt : 0;
+    return this.back > 1.2 ? 'resume' : null;
+  }
 
   /** The bowler has let go. */
   released(m: MatchController): void { this.scale = m.timeScale; this.due = 0; }

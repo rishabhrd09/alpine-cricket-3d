@@ -129,6 +129,31 @@ test('a fast bowler stops against a braced front leg, folds over it and gets up 
   }
 });
 
+test('each has his own front knee, front arm and head, and nobody stands still once the ball has gone', (t) => {
+  const deg = (p: Vec3, q: Vec3, s: Vec3): number => { const x = far(p, q), y = far(q, s), z = far(p, s); return Math.acos(Math.max(-1, Math.min(1, (x * x + y * y - z * z) / (2 * x * y)))) * (180 / Math.PI); };
+  const seen: Record<string, { knee: number; elbow: number; head: number; hang: number; pause: number }> = {};
+  for (const [name, b, scale] of signatures) {
+    const act = planAction(b, 'over', 0, 0, scale), { tFrontFoot: tF, tRelease: tR } = act.run, left = b.arm === 'left', S = left ? B.UARM_L : B.UARM_R, O = left ? B.UARM_R : B.UARM_L, K = left ? [B.THIGH_R, B.SHIN_R, B.FOOT_R] : [B.THIGH_L, B.SHIN_L, B.FOOT_L], v = { knee: 0, elbow: 180, head: 0, hang: 0, pause: 9 }, went: Vec3[] = [];
+    play(act, (r, time) => {
+      const h = at(r, B.HIPS);
+      if (Math.abs(time - tF) < 0.5 / HZ) { const p = at(r, S), q = at(r, S + 2); v.hang = (Math.atan2(q[2] - p[2], Math.hypot(q[0] - p[0], q[1] - p[1])) * 180) / Math.PI; }
+      if (Math.abs(time - tR) < 0.5 / HZ) { v.knee = deg(at(r, K[0]), at(r, K[1]), at(r, K[2])); const p = at(r, B.HEAD), q = at(r, B.HEAD, 0, 0.1, 0); v.head = Math.acos((q[2] - p[2]) / far(p, q)) * (180 / Math.PI); }
+      if (Math.abs(time - tR - 0.03) < 0.05) v.elbow = Math.min(v.elbow, deg(at(r, O), at(r, O + 1), at(r, O + 2)));
+      // both hands and the head as they go about his hips, from soon after release until he is through
+      if (time > tR + 0.08 && time < tR + 0.4) went.push(...[O + 2, S + 2, B.HEAD].map((j): Vec3 => { const p = at(r, j); return [p[0] - h[0], p[1] - h[1], p[2] - h[2]]; }));
+    });
+    const N = 7; // about six hundredths of a second
+    for (let i = 0; i + 3 * N < went.length; i += 3) v.pause = Math.min(v.pause, Math.max(...[0, 1, 2].map((k) => far(went[i + k], went[i + 3 * N + k]))));
+    seen[name] = v;
+    if (b.style === 'pace') assert.ok(v.hang < -8, `${name}: the arm is ${v.hang.toFixed(0)} degrees above level as the front foot lands`);
+    assert.ok(v.pause > 0.03, `${name}: freezes in the follow-through, ${(v.pause * 100).toFixed(1)} cm in ${((N / HZ) * 1000).toFixed(0)} ms`);
+  }
+  for (const k of ['kapadia', 'keogh', 'hargrave', 'lockhart', 'winter', 'hathaway']) for (const g of ['garrick', 'qureshi']) assert.ok(seen[k].knee > 167 && seen[k].knee > seen[g].knee + 6, `${k} bowls against a knee of ${seen[k].knee.toFixed(0)}, ${g} of ${seen[g].knee.toFixed(0)}`);
+  for (const k of ['hargrave', 'lockhart', 'hathaway']) for (const g of ['kapadia', 'garrick', 'qureshi', 'whittle']) assert.ok(seen[k].elbow < seen[g].elbow - 30, `the front elbow of ${k} folds to ${seen[k].elbow.toFixed(0)}, that of ${g} to ${seen[g].elbow.toFixed(0)}`);
+  assert.ok(seen.hathaway.head < seen.lockhart.head && seen.lockhart.head < seen.kapadia.head && seen.kapadia.head - seen.hathaway.head > 8, `heads ${['hathaway', 'lockhart', 'kapadia'].map((k) => seen[k].head.toFixed(0))}`);
+  t.diagnostic(Object.entries(seen).map(([k, v]) => `${k} ${v.knee.toFixed(0)}/${v.elbow.toFixed(0)}/${v.head.toFixed(0)}/${v.hang.toFixed(0)}/${(v.pause * 100).toFixed(1)}`).join('; '));
+});
+
 test('no two balls are bowled quite alike, and every one of them comes from the hand', () => {
   for (const [name, b, scale] of signatures) {
     const seen = [1, 2, 3].map((ball) => {

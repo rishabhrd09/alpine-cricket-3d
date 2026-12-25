@@ -20,7 +20,7 @@ import { collideFence, collideRope } from '../physics/boundary.ts';
 import { BallTrack, DELIVERIES, OVERSTEP, buildDelivery, fresh, isWide, launchDelivery, rest, tire } from '../physics/cricket-bowling.ts';
 import type { BowlerProfile, Delivery, DeliveryKind, DeliveryPlan, Fatigue, Rhythm, Side } from '../physics/cricket-bowling.ts';
 import { chooseStroke, gradeTiming, planSwing } from '../physics/cricket-swing.ts';
-import type { BallPath, ShotIntent, Stroke, Swing, TimingGrade } from '../physics/cricket-swing.ts';
+import type { BallPath, BallRead, ShotIntent, Stroke, Swing, TimingGrade } from '../physics/cricket-swing.ts';
 import { Wicket } from '../physics/wicket.ts';
 import { canFollowOn, classifyShot, createMatch, declare, dismissalText, fieldAngle, innings, nextInnings, offSign, oversText, recordBall, setBowler, startOver, strikerLine } from '../physics/cricket-rules.ts';
 import type { BallOutcome, BallResult, DismissalKind, FormatId, Hand, Match, ShotName } from '../physics/cricket-rules.ts';
@@ -360,7 +360,7 @@ export class MatchController implements PlayHost {
     this.lineUp();
     this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
     this.play = null; this.review = null; this.offer = null; this.appeal = null; this.delivery = null; this.result = null;
-    this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.later = null; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
+    this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.later = null; this.wish = null; this.turning = -Infinity; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
     this.pitchedAt = null; this.byes = null; this.padded = false; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
     for (const w of this.wickets) w.reset();
     const st = this.striker, ns = this.nonStriker, lastHand = this.hand, os = offSign(this.hand);
@@ -462,6 +462,31 @@ export class MatchController implements PlayHost {
     if (this.phase !== 'flight') return null;
     return chooseStroke({ aim: this.aim, mode, foot: this.foot, power }, readBall(this.path, this.hand, this.delivery?.spin ?? false), this.likes());
   }
+  /** The ball on its way as the batter reads it, or null when there is none. */
+  reads(): BallRead | null { return this.phase === 'flight' ? readBall(this.path, this.hand, this.delivery?.spin ?? false) : null; }
+  /** Seconds of ball time until it is where bat and ball usually meet. */
+  get arrival(): number { return this.phase === 'flight' ? this.path.timeAtX(1.5 + this.advanced) - this.now : NaN; }
+  /** A stroke he has in mind and has not started yet: feet and shoulders already go with it. */
+  lookFor(s: Stroke | null): void {
+    const was = this.wish; this.wish = s;
+    if (s && !this.swung && this.phase === 'flight' && this.shapeAt === Infinity && was?.kind !== s.kind) this.shapeUp();
+  }
+  private wish: Stroke | null = null;
+  /** he has offered a stroke at this ball, or let it go */ get committed(): boolean { return this.swung; }
+  fondness(): ReturnType<MatchController['likes']> { return this.likes(); }
+  /** Plays what was asked for, to meet the ball LEAD from now. */
+  playNow(s: Stroke): boolean {
+    if (!this.humanBats || !this.playStroke(s, LEAD)) return false;
+    this.turning = this.now + LEAD; return true;
+  }
+  /** Another stroke after all, while the bat is still on its way up: it meets the ball when the first one would have. */
+  turnInto(s: Stroke): boolean {
+    const left = this.turning - this.now;
+    if (this.phase !== 'flight' || !(left > 0.09) || s.kind === 'leave' || s.kind === 'duck') return false;
+    this.swung = false;
+    return this.playStroke(s, left);
+  }
+  /** when the stroke under way will meet the ball, for as long as it can still be turned into another */ private turning = -Infinity;
   /** Swings: contact comes LEAD seconds of ball time after the press. */
   swing(mode: ShotIntent['mode'], power = 0.92): boolean {
     if (!this.humanBats || this.phase !== 'flight' || this.swung) return false;
@@ -574,7 +599,7 @@ export class MatchController implements PlayHost {
   private shapeUp(): void {
     this.shapeAt = Infinity;
     if (this.swung || this.body.mode !== 'ready') return;
-    const s = this.preview('ground', 0.7), sw = s && s.kind !== 'leave' ? planSwing(s, this.hand, this.now + 0.42, this.path, { assist: 1, advance: this.advanced, form: formOf(this.body.style, s.kind) }) : null;
+    const s = this.wish ?? this.preview('ground', 0.7), sw = s && s.kind !== 'leave' ? planSwing(s, this.hand, this.now + 0.42, this.path, { assist: 1, advance: this.advanced, form: formOf(this.body.style, s.kind) }) : null;
     if (sw) this.body.prime(sw, this.now);
   }
 

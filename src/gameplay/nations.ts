@@ -36,7 +36,7 @@ function eleven(rows: readonly Row[]): Player[] {
 export const NATIONS: readonly Team[] = [
   {
     id: 'ind', name: 'India', short: 'IND', nation: true, captain: { id: 1, bold: 0.6 },
-    colours: { shirt: '#1f5fb0', trim: '#e8842c', trousers: '#1b4f94', cap: '#17285c', helmet: '#15244f', pads: '#eef0f3', gloves: '#eceef1', accent: '#e58a34' },
+    colours: { shirt: '#1f5fb0', trim: '#e8842c', trousers: '#1b4f94', cap: '#17285c', helmet: '#15244f', pads: '#1c4e96', gloves: '#2360b4', accent: '#e58a34' },
     players: eleven([
       ['Aarav Tandon*', 'tandon', 27, 0.9, 0.82, 0.64, 0.82, null, 1.77, '1.6 .42 .3 textured #14100e a02 63839 94', 'Drives hard through cover, then goes after spin over long-on.'],
       ['Vikrant Deshmukh', 'deshmukh', 36, 0.87, 0.82, 0.56, 0.78, null, 1.73, '1.9 .66 .66 textured #14100e d04+a06*0.35 3493 79', 'All the time in the world: late hands, and the smoothest pull there is.'],
@@ -53,7 +53,7 @@ export const NATIONS: readonly Team[] = [
   },
   {
     id: 'aus', name: 'Australia', short: 'AUS', nation: true, captain: { id: 7, bold: 0.62 },
-    colours: { shirt: '#d9a92e', trim: '#1f4a35', trousers: '#c4982a', cap: '#1f4a35', helmet: '#1b4230', pads: '#f0efe8', gloves: '#eeede6', accent: '#d9a92e' },
+    colours: { shirt: '#d9a92e', trim: '#1f4a35', trousers: '#c4982a', cap: '#1f4a35', helmet: '#1b4230', pads: '#cf9f2a', gloves: '#d8a930', accent: '#d9a92e' },
     players: eleven([
       ['Idris Kazmi*', 'kazmi', 15, 0.87, 0.62, 0.42, 0.72, null, 1.77, '1.9 .44 .6 crop #14100e a06+a07*0.4 72227 20', 'Unhurried: deep in the crease, clips, cuts and a reverse sweep.'],
       ['Brody Tanner*', 'tanner', 9, 0.87, 0.85, 0.82, 0.8, 'finger 84 r .66 .62 .8', 1.79, '.7 .58 .66 textured #6b4a30 b03+b05*0.35 47792 10', 'Cuts and slaps any width square of the wicket, from ball one.'],
@@ -70,7 +70,7 @@ export const NATIONS: readonly Team[] = [
   },
   {
     id: 'eng', name: 'England', short: 'ENG', nation: true, captain: { id: 5, bold: 0.95 },
-    colours: { shirt: '#22407a', trim: '#b9383a', trousers: '#1d3768', cap: '#16233f', helmet: '#142038', pads: '#eef0f2', gloves: '#eceef0', accent: '#b9444a' },
+    colours: { shirt: '#22407a', trim: '#b9383a', trousers: '#1d3768', cap: '#16233f', helmet: '#142038', pads: '#1f3a6e', gloves: '#27498a', accent: '#b9444a' },
     players: eleven([
       ['Hugo Wyndham', 'wyndham', 14, 0.81, 0.76, 0.64, 0.82, null, 1.96, '.6 .54 .25 parted #7a5a3a b01+b05*0.4 66489 96', 'Tall, with a big stride: drives on the up through cover.'],
       ['Alfie Dunmore*', 'dunmore', 29, 0.87, 0.74, 0.8, 0.8, null, 1.7, '.55 .56 .6 crop #6b4a30 b05+b03*0.4 80156 58', 'Leaves next to nothing: cuts, sweeps and scores fast.'],
@@ -87,7 +87,7 @@ export const NATIONS: readonly Team[] = [
   },
   {
     id: 'rsa', name: 'South Africa', short: 'RSA', nation: true, captain: { id: 3, bold: 0.5 },
-    colours: { shirt: '#1f7a4c', trim: '#e2c04a', trousers: '#1b6a42', cap: '#14503a', helmet: '#124632', pads: '#eef0ec', gloves: '#ecefea', accent: '#2f9a63' },
+    colours: { shirt: '#1f7a4c', trim: '#e2c04a', trousers: '#1b6a42', cap: '#14503a', helmet: '#124632', pads: '#1c6d44', gloves: '#237f50', accent: '#2f9a63' },
     players: eleven([
       ['Ruan Lategan', 'lategan', 13, 0.86, 0.76, 0.6, 0.9, 'finger 84 r .62 .6 .7', 1.86, '.8 .52 .4 parted #5a4230 b01+b07*0.3 32066 85', 'High elbow, textbook drives, punishing when it is full.'],
       ['Dean Holloway*', 'holloway', 36, 0.84, 0.76, 0.58, 0.8, null, 1.8, '.7 .6 .45 crop #7a5a3a b05+b01*0.3 20085 28', 'Strong off the back foot: cuts and pulls anything short.'],
@@ -104,7 +104,7 @@ export const NATIONS: readonly Team[] = [
   },
   {
     id: 'nzl', name: 'New Zealand', short: 'NZL', nation: true, captain: { id: 0, bold: 0.52 },
-    colours: { shirt: '#22272b', trim: '#c8ced3', trousers: '#1d2226', cap: '#15181b', helmet: '#15181b', pads: '#eef0f1', gloves: '#eceeef', accent: '#8d959c' },
+    colours: { shirt: '#22272b', trim: '#c8ced3', trousers: '#1d2226', cap: '#15181b', helmet: '#15181b', pads: '#1f2428', gloves: '#2a3035', accent: '#8d959c' },
     players: eleven([
       ['Hamish Calder*', 'calder', 17, 0.86, 0.6, 0.44, 0.91, null, 1.78, '.5 .48 .3 parted #7a5a3a b08+b01*0.4 15841 0', 'Leaves well, clips off the legs and sweeps spin.'],
       ['Nathan Loxley*', 'loxley', 42, 0.87, 0.66, 0.46, 0.84, null, 1.82, '.7 .52 .55 crop #6b4a30 b03+b07*0.3 24135 44', 'Quiet hands, straight drives, and at home against spin.'],
@@ -122,7 +122,7 @@ export const NATIONS: readonly Team[] = [
   // no country at all: eleven from different times and places, in green, cream and gold of their own
   {
     id: 'grt', name: 'All-Time Greats', short: 'GRT', nation: true, captain: { id: 3, bold: 0.68 },
-    colours: { shirt: '#14402f', trim: '#eadcb4', trousers: '#113727', cap: '#0f3325', helmet: '#0e3023', pads: '#f3eddc', gloves: '#f1ebd9', accent: '#cfa84c' },
+    colours: { shirt: '#14402f', trim: '#eadcb4', trousers: '#113727', cap: '#0f3325', helmet: '#0e3023', pads: '#15402f', gloves: '#1c4f3b', accent: '#cfa84c' },
     players: eleven([
       ['Balraj Dhariwal', 'dhariwal', 21, 0.91, 0.88, 0.9, 0.72, 'finger 84 r .68 .66 .75', 1.7, '1.9 .64 .2 crop #14100e d04+d03*0.35 25394 77', 'Still feet, still head and a free swing: anything with width goes, first ball or last.'],
       ['Anand Gokhale', 'gokhale', 23, 0.98, 0.74, 0.58, 0.82, 'wrist 82 r .62 .82 .7', 1.65, '1.5 .52 .1 curly #110d0c a02+a07*0.4 59447 67', 'Perfect balance and a heavy bat: the straight drive that needs no follow-through.'],

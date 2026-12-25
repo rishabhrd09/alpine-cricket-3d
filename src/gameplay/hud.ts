@@ -13,6 +13,9 @@ import type { StoryLine } from './narrator.ts';
 import { drawField } from './field-map.ts';
 import { HELP } from './match-controller.ts';
 import type { LastBall, MatchController } from './match-controller.ts';
+import { strokePad } from './guide.ts';
+import { STROKE_KEYS } from './stroke-keys.ts';
+import type { StrokeKey } from './stroke-keys.ts';
 import type { Stage } from './stage.ts';
 import type { Review } from './umpiring.ts';
 
@@ -43,13 +46,16 @@ export class Hud {
   private readonly hints = h('ul.hints'); private readonly prompt = h('p.prompt', { role: 'status' }); private readonly toast = h('p.toast', { role: 'status' });
   private readonly picker = h('section.sheet.bowlers', { hidden: true, 'aria-label': 'Next bowler' });
   /** the goal of a challenge, with how far along it is */ private readonly goalName = h('em'); private readonly goalMain = h('b'); private readonly goalSide = h('span'); private readonly goalBar = h('i'); private readonly goal = h('div.goal', { hidden: true }, this.goalName, this.goalMain, this.goalSide, this.goalBar);
+  /** the stroke in mind, and the nine keys under it */ private readonly mind = h('p.mind', { role: 'status' }); private readonly keysShown = strokePad(); private readonly strokes = h('div.strokes', {}, this.mind, this.keysShown, h('p.more', {}, h('kbd', {}, 'A'), h('kbd', {}, 'D'), ' aim ', h('kbd', {}, 'K'), ' with another, in the air ', h('kbd', {}, 'H'), ' hide'));
+  private readonly stop = h('button.stop', { type: 'button', title: 'Pause and read the controls', onclick: () => this.onPause() }, h('i'), 'Pause', h('kbd', {}, 'P'));
+  /** three, two, one, before a ball in the air goes on */ private readonly count = h('b.count', { hidden: true, role: 'status' });
   /** the timing of this ball has been told */ private timed = false;
   private readonly told = h('p.told', { role: 'log', 'aria-live': 'polite' }); private toldLeft = 0; private toldFor = 0; private next: StoryLine | null = null;
   private bannerLeft = 0; private timingLeft = 0; private cardLeft = 0; private toastLeft = 0;
   private seen = ''; private hinted = ''; private listed = ''; private tick = 0;
   private stageShown = '';
   /** which way round the batter stood who faced the last ball */ private hand: Hand = 'right';
-  onSide: () => void = () => undefined; onKind: (k: DeliveryKind) => void = () => undefined; onReview: () => void = () => undefined;
+  onSide: () => void = () => undefined; onKind: (k: DeliveryKind) => void = () => undefined; onReview: () => void = () => undefined; onPause: () => void = () => undefined;
 
   constructor() {
     const b = this.bats.map((x) => { x.row.append(x.name, x.runs, x.balls); return x.row; });
@@ -60,7 +66,7 @@ export class Hud {
     this.bowl.append(this.list, h('div.dials', {}, h('label', {}, h('span', {}, 'Seam', h('kbd', {}, 'Q'), h('kbd', {}, 'E')), h('div.dial', {}, h('i.mid'), this.seam)), h('label', {}, h('span', {}, 'Effort', h('kbd', {}, 'Z'), h('kbd', {}, 'X')), h('div.dial', {}, this.effort)), h('label', {}, h('span', {}, 'Energy'), h('div.dial.energy', {}, this.energy))), this.side, this.target);
     this.meter.append(h('div.track', {}, ...this.beats, this.over, ...this.ticks, this.cursor));
     this.review.append(h('h2', {}, 'Decision review'), this.asked, this.trace, this.rows, this.verdict);
-    this.root = h('div.hud', { hidden: true }, this.card, this.radar, this.banner, this.bowl, this.meter, this.timing, this.review, this.prompt, this.hints, this.toast, this.told, this.bug, this.picker);
+    this.root = h('div.hud', { hidden: true }, this.card, this.radar, this.banner, this.bowl, this.meter, this.timing, this.review, this.prompt, this.hints, this.strokes, this.toast, this.told, this.bug, this.stop, this.count, this.picker);
   }
 
   get shown(): boolean { return !this.root.hidden; }
@@ -211,6 +217,16 @@ export class Hud {
     toggle(this.hints, 'row', row);
     this.hints.replaceChildren(...list.map(([k, a]) => h('li', {}, ...k.split(' ').map((q) => h('kbd', {}, q)), h('span', {}, a))));
   }
+
+  /** The nine keys and the stroke they would bring. `keys` are down now, `sure` when it is more than the ordinary drive. */
+  strokesFor(on: boolean, pad: boolean, keys: ReadonlySet<StrokeKey>, name: string, sure: boolean, instead = ''): void {
+    toggle(this.strokes, 'on', on); toggle(this.strokes, 'bare', !pad);
+    if (!on) return;
+    const text = instead ? `${instead}: ${name.charAt(0).toLowerCase()}${name.slice(1)}` : name;
+    put(this.mind, text); toggle(this.mind, 'sure', sure); toggle(this.mind, 'instead', instead !== '');
+    if (pad) for (const e of this.keysShown.querySelectorAll<HTMLElement>('[data-code]')) toggle(e, 'on', keys.has(STROKE_KEYS[e.dataset.code as string]));
+  }
+  counting(n: number): void { const t = n > 0 ? String(Math.ceil(n)) : ''; this.count.hidden = !t; if (t && this.count.textContent !== t) { this.count.textContent = t; this.count.style.animation = 'none'; void this.count.offsetWidth; this.count.style.animation = ''; } }
 
   // ---- the review ----------------------------------------------------------------------------------------------------
 

@@ -2,6 +2,8 @@
 //
 // The pack is one deflated file: a length, a JSON directory, then byte streams (delta coded, low and high bytes apart,
 // because that is what deflate squeezes best). Everything here is shared by all figures and never modified.
+import { sculpt } from './figure-anatomy.ts';
+import type { Sculpted } from './figure-anatomy.ts';
 import * as THREE from 'three';
 import { unzlibSync } from 'fflate';
 import type { QualityPreset } from '../core/quality.ts';
@@ -228,6 +230,9 @@ export class FigureAssets {
   readonly folds: THREE.DataArrayTexture;
   /** side of a name-and-number print, px */ readonly printSize: number;
   constructor(parts: Map<string, Part>, cast: Cast, maps: FaceMaps, folds: THREE.DataArrayTexture, printSize: number) { this.parts = parts; this.cast = cast; this.maps = maps; this.folds = folds; this.printSize = printSize; }
+  private readonly shaped = new Map<string, Sculpted>();
+  /** An arm or a hand with what lies under its skin, worked out the first time it is asked for. */
+  limb(name: string): Sculpted { let s = this.shaped.get(name); if (!s) this.shaped.set(name, (s = sculpt(this.part(name), name.startsWith('arm')))); return s; }
   part(name: string): Part {
     const p = this.parts.get(name);
     if (!p) throw new Error(`figure part missing: ${name}`);

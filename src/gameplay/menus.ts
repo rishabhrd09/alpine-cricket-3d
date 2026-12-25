@@ -20,6 +20,8 @@ import { DISCLAIMER, NATIONS } from './nations.ts';
 import { EVERYBODY, teamById } from './teams.ts';
 import type { Team } from './teams.ts';
 import { ChallengeMenu } from './challenge-menu.ts';
+import { guide } from './guide.ts';
+import type { GuideFor } from './guide.ts';
 
 export type Screen = 'home' | 'setup' | 'challenge' | 'elevens' | 'settings' | 'controls' | 'career' | 'pause' | 'simulate';
 /** What the person does: everything for their side, one discipline, both sides on one keyboard, or nothing but watch. */
@@ -40,13 +42,13 @@ const HELP_NOTE: Record<AssistLevel, string> = {
   arcade: 'The ball comes slower, shows where it will pitch, and the bat finds it.', authentic: 'Near full pace. You read the length and pick the moment.', raw: 'Nothing is corrected. With the webcam, your bat is the bat.',
 };
 const CONTROLS: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
-  ['Batting', [['A D or mouse', 'Aim the stroke'], ['J or left click', 'Along the ground'], ['K or right click', 'Over the top'], ['I', 'Push softly for one'], ['L', 'Defend'], ['W S', 'Front foot, back foot'], ['Shift', 'Down the pitch'], ['Q', 'Leave, or duck']]],
+  ['Batting', [['A D or mouse', 'Aim the stroke'], ['J or left click', 'Along the ground'], ['K or right click', 'Over the top'], ['L', 'Defend'], ['U I O', 'Pull, push for one, cover drive'], ['N M ,', 'Sweep, flick, cut'], ['K with another', 'The same stroke in the air'], ['L with another', 'The same stroke with soft hands'], ['Hold', 'Shapes up early; let go to play it'], ['W S', 'Front foot, back foot'], ['Shift', 'Down the pitch'], ['Q', 'Leave, or duck']]],
   ['Running', [['W or Space', 'Run'], ['S', 'Wait, or go back'], ['E', 'Dive for the line']]],
   ['Bowling', [['W A S D or mouse', 'Move the target'], ['1 to 9, 0 and -', 'Choose the delivery'], ['Q E', 'Tilt the seam'], ['Z X or wheel', 'Effort'], ['Tab', 'Over or round the wicket'], ['Space or click', 'Run in, gather, release'], ['F', 'Set the field']]],
-  ['At any time', [['C', 'Webcam batting on or off'], ['1 to 7', 'Cameras; Shift and a number while bowling'], ['R', 'Ask for a review'], ['B', 'Scorecard and charts'], ['Enter', 'Skip what is on the screen'], ['H', 'Show or hide the hints'], ['V', 'Walk about'], ['M', 'Back to the match'], ['F11', 'Fullscreen'], ['Esc', 'Pause']]],
+  ['At any time', [['C', 'Webcam batting on or off'], ['1 to 7', 'Cameras; Shift and a number while bowling'], ['R', 'Ask for a review'], ['B', 'Scorecard and charts'], ['Enter', 'Skip what is on the screen'], ['H', 'Show or hide the hints'], ['V', 'Walk about'], ['M', 'Back to the match'], ['F11', 'Fullscreen'], ['P or Esc', 'Pause, with the controls beside it']]],
   ['Masterclass', [['Left and right', 'Another batter'], ['Up and down', 'Another stroke'], ['1 to 4', 'Side on, front, behind, hands'], ['S', 'Full, half or quarter speed'], ['Space', 'Stop and go on'], [', and .', 'Wind the tape back and forward'], ['H', 'Show or hide the desk'], ['Esc', 'Menu']]],
   ['On foot', [['W A S D', 'Walk'], ['Shift', 'Jog'], ['Mouse', 'Look; click to hold the pointer'], ['E', 'Read what is in front of you'], ['T', 'Change the time of day'], ['M', 'Play a match']]],
-  ['Gamepad', [['Left stick', 'Aim, or move the target'], ['A B X Y', 'Ground, loft, defend, run'], ['Right trigger', 'Full power; left trigger for soft hands'], ['Bumpers', 'Leave and advance; change the delivery'], ['Right stick', 'Seam and effort'], ['Back', 'Review'], ['Start', 'Pause']]],
+  ['Gamepad', [['Left stick', 'Aim, or move the target'], ['A B X Y', 'Ground, loft, defend, run'], ['Right stick', 'Flick for a stroke; with the right trigger over the top, with the left one softly'], ['Bumpers', 'Leave and advance; change the delivery'], ['Right stick, bowling', 'Seam; triggers for effort'], ['Back', 'Review'], ['Start', 'Pause']]],
 ];
 
 export class Menus {
@@ -58,6 +60,7 @@ export class Menus {
   private back: Screen | null = 'home';
   private plan: Plan;
   private inMatch = false;
+  /** what the page beside the pause explains */ private how: GuideFor = { doing: 'bat' };
   private canDeclare = false;
   /** where the front page is passed over for once: back to the challenges after one of them */ landing: Screen | null = null;
   readonly challenge: ChallengeMenu;
@@ -79,7 +82,8 @@ export class Menus {
   private over: Element | null = null;
   /** a match put away unfinished, in a few words */ waiting = '';
 
-  open(screen: Screen, o: { inMatch?: boolean; canDeclare?: boolean; again?: boolean; simulate?: boolean } = {}): void {
+  open(screen: Screen, o: { inMatch?: boolean; canDeclare?: boolean; again?: boolean; simulate?: boolean; guide?: GuideFor } = {}): void {
+    if (o.guide) this.how = o.guide;
     if (screen === 'home' && this.landing) { screen = this.landing; this.landing = null; }
     if (o.again !== undefined) this.again = o.again;
     if (o.simulate !== undefined) this.canSimulate = o.simulate;
@@ -209,12 +213,13 @@ export class Menus {
   // ---- pause ---------------------------------------------------------------------------------------------------------
 
   private pause(): HTMLElement {
-    return h('section.home.pause', {}, h('h1', {}, 'Paused'), h('nav.nav', { 'aria-label': 'Pause' },
-      this.go('Carry on', () => this.act.resume(), '', 'primary-nav'), this.go('Scorecard', () => this.act.scorecard()), this.go('Webcam batting', () => this.act.webcam()),
+    const side = guide(this.how);
+    return h('div.paused', {}, h('section.home.pause', {}, h('h1', {}, 'Paused'), h('nav.nav', { 'aria-label': 'Pause' },
+      this.go('Carry on', () => this.act.resume(), 'P or Esc. The ball waits for a count of three', 'primary-nav'), this.go('Scorecard', () => this.act.scorecard()), this.go('Webcam batting', () => this.act.webcam()),
       ...(this.canSimulate ? [this.go('Simulate five overs', () => this.act.simulate(30), 'The computer plays both sides'), this.go('Simulate to the next wicket', () => this.act.simulate('wicket')), this.go('Simulate the innings', () => this.act.simulate('innings'))] : []),
       this.canDeclare ? this.go('Declare', () => this.act.declare()) : null,
       this.again ? this.go('Start again', () => this.act.again()) : null,
-      h('div.minor', {}, this.go('Controls', () => this.open('controls')), this.go('Settings', () => this.open('settings')), this.go('Leave the match', () => this.act.quit()))));
+      h('div.minor', {}, this.go('All controls', () => this.open('controls')), this.go('Settings', () => this.open('settings')), this.go('Leave the match', () => this.act.quit())))), side);
   }
   private readonly progress = h('p.headline');
   private busy(): HTMLElement { return h('section.home.pause', {}, h('h1', {}, 'Playing on'), this.progress); }

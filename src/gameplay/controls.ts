@@ -9,6 +9,8 @@ import type { Hint } from './hud.ts';
 import { LEAD } from './match-controller.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Marks } from './marks.ts';
+import type { Called, StrokeKey } from './stroke-keys.ts';
+import { STROKE_KEYS, callStroke } from './stroke-keys.ts';
 import type { TouchButton } from './touch.ts';
 import { toScene } from './view.ts';
 
@@ -27,13 +29,19 @@ export class Controls {
   private seen = { bat: 0, bowl: 0 };
   /** hints wanted even after the first few balls */ hints = true; always = false;
   /** the webcam has the bat */ camera1to1 = false;
+  /** stroke keys that are down, whatever they are on: the keyboard, the mouse or a gamepad */ private down = new Set<StrokeKey>();
+  /** the keys of the stroke being held back, or just played */ private chord = new Set<StrokeKey>();
+  /** he has shown his hand early and is waiting to let it go */ private waiting = false;
+  /** when the stroke was let go, performance.now() ms, and what it was */ private struckAt = -1e9; private struck: Called | null = null;
+  /** seconds an aiming key has been down */ private turning = 0;
+  /** the right stick has been let back to the middle */ private centred = true;
 
   constructor(input: Input, camera: THREE.PerspectiveCamera) { this.input = input; this.camera = camera; }
 
   /** 1 when the picture looks from the batter towards the bowler, -1 the other way round. */
   private facing(m: MatchController): 1 | -1 { this.camera.getWorldDirection(D); return (m.end ? -D.x : D.x) >= 0 ? 1 : -1; }
 
-  newBall(): void { if (this.source !== 'mouse') this.aim = 0; }
+  newBall(): void { if (this.source !== 'mouse') this.aim = 0; this.waiting = false; this.struck = null; }
   bowled(m: MatchController): void { if (m.humanBats) this.seen.bat++; else if (m.humanBowls) this.seen.bowl++; }
 
   // ---- held down -----------------------------------------------------------------------------------------------------
@@ -46,17 +54,23 @@ export class Controls {
       // a direction on the picture: up is away from the camera, whichever way that is
       const from = (dx: number, dy: number): void => { const x = dy * f, y = -dx * f; this.aim = Math.atan2(os * y, x) * DEG; };
       if (Math.hypot(i.lx, i.ly) > 0.3) { this.source = 'pad'; from(i.lx, i.ly); }
-      else if (turn) { this.source = 'keys'; this.aim = wrapAngle((this.aim - turn * f * os * 170 * dt) / DEG) * DEG; }
+      else if (turn) {
+        // a tap moves it to the next gap, holding it sweeps round
+        this.source = 'keys'; const first = this.turning === 0; this.turning += dt;
+        this.aim = wrapAngle((this.aim - turn * f * os * (first ? 14 : this.turning > 0.17 ? 210 * dt : 0)) / DEG) * DEG;
+      }
       else if (this.source === 'mouse' || performance.now() - i.mouseAt < 60) {
         this.source = 'mouse';
         toScene([m.striker.rig.x, m.striker.rig.y, 0.9], m.end, V).project(this.camera);
         const dx = (i.x - clamp(V.x, -0.8, 0.8)) * this.camera.aspect, dy = i.y - clamp(V.y, -0.75, 0.75);
         if (Math.hypot(dx, dy) > 0.06) from(dx, dy);
       }
+      if (!turn) this.turning = 0;
       m.aim = this.aim;
       m.foot = i.is('KeyW') || i.is('ArrowUp') ? 'front' : i.is('KeyS') || i.is('ArrowDown') ? 'back' : 'auto';
       if (ready) m.guard(0, i.axis(['KeyZ'], ['KeyX']) * -f * 0.35 * dt);
-    }
+      this.hold(m, from);
+    } else if (this.waiting) this.waiting = false;
     if (m.humanBowls && ready && !m.choosing) {
       const f = this.facing(m), p = m.plan, x = i.axis(LEFT, RIGHT) + i.lx, y = i.axis(DOWN, UP) + i.ly;
       if (x || y) { this.source = i.lx || i.ly ? 'pad' : 'keys'; m.aimBall(p.x + y * f * 4.6 * dt, p.y - x * f * 0.95 * dt); }
@@ -79,7 +93,59 @@ export class Controls {
 
   // ---- pressed -------------------------------------------------------------------------------------------------------
 
-  private bat(m: MatchController, mode: 'ground' | 'loft' | 'defend', power?: number): boolean { return this.camera1to1 ? false : m.swing(mode, power); }
+  // ---- strokes -------------------------------------------------------------------------------------------------------
+
+  /** What the keys that are down stand for, whichever they are on. */
+  private held(): Set<StrokeKey> {
+    const i = this.input, k = new Set<StrokeKey>();
+    for (const code of i.keys) { const s = STROKE_KEYS[code]; if (s) k.add(s); }
+    if (i.last !== 'touch') { if (i.buttons & 1) k.add('ground'); if (i.buttons & 2) k.add('loft'); if (i.buttons & 4) k.add('soft'); }
+    if (i.padHeld('A')) k.add(i.lt > 0.5 ? 'push' : 'ground'); if (i.padHeld('B')) k.add('loft'); if (i.padHeld('X')) k.add('soft');
+    return k;
+  }
+  private call(keys: ReadonlySet<StrokeKey>, m: MatchController): Called | null { const b = m.reads(); return b && callStroke(keys, { aim: this.aim, foot: m.foot }, b, m.fondness()); }
+  /**
+   * A stroke key goes down. Close to the ball it is played there and then; pressed early the batter shapes up for it and
+   * plays it when the key is let go. A second key makes it another stroke for as long as the bat is still going up.
+   */
+  private press(k: StrokeKey, m: MatchController): void {
+    if (this.camera1to1 || m.phase !== 'flight') return;
+    this.down = this.held(); this.down.add(k);
+    if (m.committed) {
+      if (performance.now() - this.struckAt > 260) return;
+      const both = new Set(this.chord).add(k), c = this.call(both, m);
+      if (c && m.turnInto(c.stroke)) { this.chord = both; this.struck = c; }
+      return;
+    }
+    if (this.waiting || m.arrival - LEAD > EARLY) { this.waiting = true; this.chord = new Set(this.down); m.lookFor(this.call(this.chord, m)?.stroke ?? null); return; }
+    this.strike(this.down, m);
+  }
+  private strike(keys: ReadonlySet<StrokeKey>, m: MatchController): void {
+    this.waiting = false; this.chord = new Set(keys);
+    const c = this.call(this.chord, m);
+    if (c && m.playNow(c.stroke)) { this.struck = c; this.struckAt = performance.now(); }
+  }
+  /** Once a frame: keys held back, keys let go, and the flick of the right stick. */
+  private hold(m: MatchController, from: (dx: number, dy: number) => void): void {
+    const i = this.input;
+    this.down = this.held();
+    if (this.camera1to1 || m.phase !== 'flight' || m.committed) { this.waiting = false; return; }
+    const push = Math.hypot(i.rx, i.ry);
+    if (push < 0.3) this.centred = true;
+    else if (push > 0.72 && this.centred) { this.centred = false; from(i.rx, i.ry); this.strike(new Set<StrokeKey>(i.rt > 0.4 ? ['ground', 'loft'] : i.lt > 0.4 ? ['push'] : ['ground']), m); return; }
+    // held since the bowler was running in: he is looking for that stroke
+    if (!this.waiting && this.down.size && m.arrival - LEAD > EARLY) { this.waiting = true; this.chord = new Set(this.down); m.lookFor(this.call(this.chord, m)?.stroke ?? null); }
+    if (!this.waiting) return;
+    // the first finger to come up lets it go; whoever holds on too long plays it a touch late
+    if ([...this.chord].some((k) => !this.down.has(k)) || m.arrival < LEAD - 0.03) this.strike(this.chord, m);
+  }
+  /** The stroke he has in mind this moment, for the screen: held or played for certain, or else what the drive key would bring. */
+  calling(m: MatchController): { keys: ReadonlySet<StrokeKey>; called: Called | null; sure: boolean } {
+    if (this.camera1to1 || !m.humanBats) return { keys: NONE, called: null, sure: false };
+    if (m.committed) return { keys: this.chord, called: this.struck, sure: true };
+    if (m.phase !== 'flight') return { keys: this.down, called: null, sure: false };
+    return { keys: this.down, called: this.call(this.down.size ? this.down : PLAIN, m), sure: this.down.size > 0 };
+  }
 
   key(code: string, m: MatchController): boolean {
     if (m.live && m.play && m.humanBats) switch (code) {
@@ -88,11 +154,8 @@ export class Controls {
       case 'KeyE': m.dive(); return true;
       default: return false;
     }
+    if (m.humanBats && STROKE_KEYS[code]) { this.press(STROKE_KEYS[code], m); return true; }
     if (m.humanBats) switch (code) {
-      case 'KeyJ': return this.bat(m, 'ground') || true;
-      case 'KeyK': return this.bat(m, 'loft') || true;
-      case 'KeyL': return this.bat(m, 'defend') || true;
-      case 'KeyI': return this.bat(m, 'ground', 0.1) || true;
       case 'KeyQ': m.leaveIt(); return true;
       case 'ShiftLeft': case 'ShiftRight': m.stepOut(); return true;
       case 'Space': if (m.phase === 'setup') m.skip(); return true;
@@ -116,7 +179,7 @@ export class Controls {
     // a finger on the picture only aims: the buttons play the stroke
     if (this.input.last === 'touch' && (m.humanBats || m.humanBowls)) return m.humanBats ? m.phase === 'flight' || (m.live && !!m.play) : m.phase === 'setup' || m.phase === 'runup';
     if (m.humanBats && m.live && m.play) { if (button === 0) m.run(); else if (button === 2) m.wait(); return true; }
-    if (m.humanBats && m.phase === 'flight') { if (button === 0) this.bat(m, 'ground'); else if (button === 2) this.bat(m, 'loft'); else this.bat(m, 'defend'); return true; }
+    if (m.humanBats && m.phase === 'flight') { this.press(button === 0 ? 'ground' : button === 2 ? 'loft' : 'soft', m); return true; }
     if (m.humanBowls && (m.phase === 'setup' || m.phase === 'runup') && button === 0) { m.beat(); return true; }
     return false;
   }
@@ -126,10 +189,9 @@ export class Controls {
     const i = this.input;
     if (m.humanBats) {
       if (m.live && m.play) { if (b === 'Y' || b === 'A') m.run(); else if (b === 'B' || b === 'X') m.wait(); else if (b === 'RB') m.dive(); else return false; return true; }
-      const power = i.rt > 0.5 ? 1 : i.lt > 0.5 ? 0.1 : 0.92;
       switch (b) {
-        case 'A': if (m.phase === 'setup') m.skip(); else this.bat(m, i.rt > 0.5 && i.lt > 0.5 ? 'loft' : 'ground', power); return true;
-        case 'B': this.bat(m, 'loft', power); return true; case 'X': this.bat(m, 'defend'); return true; case 'LB': m.leaveIt(); return true; case 'RB': m.stepOut(); return true;
+        case 'A': if (m.phase === 'setup') m.skip(); else this.press(i.lt > 0.5 ? 'push' : 'ground', m); return true;
+        case 'B': this.press('loft', m); return true; case 'X': this.press('soft', m); return true; case 'LB': m.leaveIt(); return true; case 'RB': m.stepOut(); return true;
         default: return false;
       }
     }
@@ -152,7 +214,7 @@ export class Controls {
     if (!on) { k.hide(); return; }
     if (m.humanBats && !raw && !this.camera1to1 && (ready || (m.phase === 'flight' && !m.last?.grade))) {
       const r = m.striker.rig;
-      k.setAim({ x: r.x, y: r.y, angle: this.aim, hand: m.hand, lofted: this.input.is('KeyK') || (this.input.buttons & 2) > 0, alpha: ready ? 0.7 : 1 });
+      k.setAim({ x: r.x, y: r.y, angle: this.aim, hand: m.hand, lofted: this.down.has('loft'), alpha: ready ? 0.7 : 1 });
     } else k.setAim(null);
     const p = m.path;
     if (m.humanBats && m.settings.assist === 'arcade' && m.phase === 'flight' && !m.last?.grade && Number.isFinite(p.bounceX) && p.bounceX > 0.4) {
@@ -177,7 +239,7 @@ export class Controls {
     if (m.humanBats) {
       if (m.live && m.play) return [['KeyE', 'Dive'], ['KeyS', 'Wait'], ['Space', 'Run', 'main']];
       if (m.phase === 'dead' || m.phase === 'over' || this.camera1to1) return [];
-      return [['ShiftLeft', 'Advance'], ['KeyQ', 'Leave'], ['KeyI', 'Push'], ['KeyL', 'Defend'], ['KeyK', 'Loft'], ['KeyJ', 'Hit', 'main']];
+      return [['ShiftLeft', 'Advance'], ['KeyQ', 'Leave'], ['KeyN', 'Sweep'], ['KeyU', 'Pull'], ['KeyO', 'Cover'], ['Comma', 'Cut'], ['KeyI', 'Push'], ['KeyL', 'Defend'], ['KeyK', 'Loft'], ['KeyJ', 'Hit', 'main']];
     }
     if (m.humanBowls && !m.choosing) {
       if (m.phase === 'setup') return [['KeyF', 'Field'], ['KeyE', 'Seam right'], ['KeyQ', 'Seam left'], ['KeyX', 'Harder'], ['KeyZ', 'Softer'], ['Space', 'Run in', 'main']];
@@ -195,7 +257,7 @@ export class Controls {
       if (m.live && m.play) return [t('Space', 'Y', 'Run'), t('S', 'B', 'Wait'), t('E', 'RB', 'Dive')];
       if (m.phase === 'dead' || m.phase === 'over') return [];
       return this.camera1to1 ? [t('Space', 'A', 'Next ball'), t('C', 'C', 'Webcam off')]
-        : [t('A D', 'LS', 'Aim, or use the mouse'), t('J', 'A', 'Along the ground'), t('K', 'B', 'Over the top'), t('L', 'X', 'Defend'), t('I', 'LT', 'Push for one'), t('Shift', 'RB', 'Down the pitch')];
+        : pad ? [t('', 'LS', 'Aim'), t('', 'RS', 'Flick for a stroke, with RT over the top'), t('', 'A', 'Along the ground'), t('', 'B', 'Over the top'), t('', 'X', 'Defend'), t('', 'RB', 'Down the pitch')] : [];
     }
     if (m.humanBowls && !m.choosing) {
       if (m.phase === 'setup') return [t('W A S D', 'LS', 'Move the target'), t('Space', 'A', 'Run in'), t('Tab', 'X', 'Over or round'), t('F', 'Y', 'Set the field')];
@@ -204,4 +266,7 @@ export class Controls {
     return [];
   }
 }
+const NONE: ReadonlySet<StrokeKey> = new Set(), PLAIN: ReadonlySet<StrokeKey> = new Set<StrokeKey>(['ground']);
+/** A stroke called for this much sooner than it has to be, in seconds of ball time, is held back until the key comes up. */
+const EARLY = 0.14;
 const V = new THREE.Vector3(), D = new THREE.Vector3(), B: [number, number, number] = [0, 0, 0];

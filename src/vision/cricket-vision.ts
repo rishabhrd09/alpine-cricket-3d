@@ -1245,6 +1245,14 @@ export class PoseTracker {
     this.state.calibrated = true;
   }
 
+  /** seconds both hands have been above the head and apart, as nobody holds a bat; Infinity once that has been answered */ private up = 0;
+  /** True once each time the player raises both hands and keeps them there. */
+  raised(): boolean { if (!(this.up > 0.7) || this.up === Infinity) return false; this.up = Infinity; return true; }
+  private lookUp(w: Landmarks, dt: number): void {
+    const l = w[LM.wristL], r = w[LM.wristR], eyes = (w[LM.eyeL].y + w[LM.eyeR].y) / 2, high = l.y < eyes - 0.1 && r.y < eyes - 0.1 && Math.hypot(l.x - r.x, l.y - r.y) > 0.26 && Math.min(seen(l), seen(r)) > 0.5;
+    this.up = high ? this.up + dt : 0;
+  }
+
   /** 0 still to 1 moving about, for the count-down of the calibration. */
   get restlessness(): number { return clamp01(this.speed / 0.6); }
 
@@ -1257,7 +1265,7 @@ export class PoseTracker {
       return null;
     }
     const dt = Number.isFinite(this.last) ? clamp(t - this.last, 1 / 240, 0.2) : 1 / 30, o = offOf(this.hand), k = 0.49 / clamp(n.trunk, 0.3, 0.75);
-    this.last = t; this.seenAt = t;
+    this.last = t; this.seenAt = t; this.lookUp(world, dt);
     st.t = t; st.ok = true; st.confidence = r.conf;
 
     const g = this.hands.filter(r.grip[0], r.grip[1], r.grip[2], t), v = this.hands.velocity, f = this.f;
@@ -1387,15 +1395,19 @@ const wrap = (a: number): number => (a > Math.PI ? a - TAU : a < -Math.PI ? a + 
 export function nameStroke(base: StrokeKind, aim: number, power: number, loft: number, stride: Stride, out: Stroke = { kind: base, aim, power, loft }): Stroke {
   const down = stride.crouch > 0.55, back = stride.foot === 'back';
   let kind = base;
-  if (base === 'coverdrive') kind = loft > 0.6 ? 'insideout' : aim > 66 ? 'squaredrive' : back ? 'punch' : 'coverdrive';
+  // down on a knee with the bat lifted straight up is a scoop, unless he hits through it: many a drive is finished on one knee
+  if ((base === 'loft' || (base === 'drive' && loft > 0.6)) && down && power < 0.6) { kind = 'scoop'; aim = -172; }
+  else if (base === 'coverdrive') kind = loft > 0.6 ? 'insideout' : aim > 66 ? 'squaredrive' : back ? 'punch' : 'coverdrive';
+  else if (base === 'loft' && back) kind = 'swat';
   else if (base === 'drive' && back && loft <= 0.6) kind = 'punch';
-  else if (base === 'cut') { kind = down ? 'reversesweep' : power < 0.2 ? 'latecut' : loft > 0.6 ? 'uppercut' : 'cut'; aim = kind === 'latecut' ? 142 : kind === 'reversesweep' ? 106 : kind === 'uppercut' ? 130 : aim; }
+  else if (base === 'cut') { kind = down ? (loft > 0.6 ? 'switchhit' : 'reversesweep') : power < 0.2 ? (stride.foot === 'front' ? 'steer' : 'latecut') : loft > 0.6 ? 'uppercut' : 'cut'; aim = kind === 'latecut' ? 142 : kind === 'steer' ? 138 : kind === 'switchhit' ? 98 : kind === 'reversesweep' ? 106 : kind === 'uppercut' ? 130 : aim; }
   else if (base === 'flick') { kind = power < 0.2 ? 'glance' : loft > 0.6 ? 'pickup' : 'flick'; if (kind === 'glance') aim = -142; }
   else if (base === 'sweep') { kind = loft > 0.6 ? 'slogsweep' : power < 0.2 ? 'paddle' : 'sweep'; if (kind === 'slogsweep') aim = -62; else if (kind === 'paddle') aim = -152; }
-  else if (base === 'pull' && down) { kind = 'sweep'; aim = -96; }
+  else if (base === 'pull' && down) { kind = loft > 0.6 ? 'slogsweep' : 'sweep'; aim = loft > 0.6 ? -62 : -96; }
+  else if (base === 'pull') kind = stride.foot === 'front' && stride.amount > 0.45 ? 'frontpull' : power < 0.22 && loft <= 0.6 ? 'jab' : 'pull';
   else if (base === 'defence' && back) kind = 'backdefence';
-  const rear = kind === 'cut' || kind === 'latecut' || kind === 'uppercut' || kind === 'punch' || kind === 'pull' || kind === 'hook' || kind === 'backdefence';
-  out.kind = kind; out.aim = aim; out.power = power; out.foot = rear || back ? 'back' : 'front';
+  const rear = kind === 'cut' || kind === 'latecut' || kind === 'uppercut' || kind === 'punch' || kind === 'pull' || kind === 'jab' || kind === 'swat' || kind === 'hook' || kind === 'backdefence', fore = kind === 'frontpull' || kind === 'scoop' || kind === 'switchhit' || kind === 'reversesweep' || kind === 'slogsweep' || kind === 'sweep' || kind === 'steer';
+  out.kind = kind; out.aim = aim; out.power = power; out.foot = !fore && (rear || back) ? 'back' : 'front';
   out.loft = kind === 'sweep' || kind === 'latecut' || kind === 'glance' || kind === 'paddle' ? 0 : loft;
   return out;
 }

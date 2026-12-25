@@ -50,6 +50,7 @@ export interface FootPose {
   planted: boolean;
   /** which way the knee bends: 0 over the toes, -1 down to the ground (kneeling), +1 up (feet off the ground) */ knee: number;
   /** or, if `aimed`, the direction it bends in, pitch frame */ aimed: boolean; kx: number; ky: number; kz: number;
+  /** 0 a leg as anybody stands on it, never quite straight; 1 braced hard against the ground, all but locked */ brace?: number;
 }
 
 export interface ArmPose {
@@ -109,7 +110,7 @@ export function orientHand(a: ArmPose, fx: number, fy: number, fz: number, nx: n
   return a;
 }
 export function setFoot(f: FootPose, x: number, y: number, hd: number, z = 0, pitch = 0, planted = true, knee = 0): FootPose {
-  f.x = x; f.y = y; f.hd = hd; f.z = z; f.pitch = pitch; f.planted = planted; f.knee = knee; f.aimed = false;
+  f.x = x; f.y = y; f.hd = hd; f.z = z; f.pitch = pitch; f.planted = planted; f.knee = knee; f.aimed = false; f.brace = 0;
   return f;
 }
 /** Says outright which way a knee points, pitch frame. */
@@ -312,7 +313,7 @@ function leg(r: Rig, s: 0 | 1, F: FootPose): void {
   const hx = wp[th * 3], hy = wp[th * 3 + 1], hz = wp[th * 3 + 2];
   anklePoint(r, F, ankle);
   v2[0] = ankle[0] - hx; v2[1] = ankle[1] - hy; v2[2] = ankle[2] - hz;
-  const raw = len(v2), D = clamp(raw, 0.17, LEG * 0.9935);
+  const raw = len(v2), D = clamp(raw, 0.17, LEG * (0.9935 + 0.0062 * (F.brace ?? 0)));
   unit(v2);
   // the knee goes over the toes, and a little out
   const rel = F.hd - r.yaw, out = s ? 0.1 : -0.1;
@@ -570,6 +571,8 @@ function head(r: Rig, P: BodyPose): void {
   for (const i of [B.LID_L, B.LID_R]) { axisAngle(lq, i * 4, 1, 0, 0, -0.55 * P.blink + ep * 0.4); fk(r, i); }
 }
 
+/** How much of its length a leg that carries somebody may use. */
+const stretch = (F: FootPose): number => 0.992 + 0.007 * (F.brace ?? 0);
 /** The fastest a landing foot draws the hips down after it, m/s. */
 const SINKS = 1.8;
 /** the fastest legs push them up again from one action into the next, m/s: a good jump */
@@ -584,9 +587,9 @@ function sink(r: Rig, feet: readonly FootPose[], at: Vec3): void {
     const th = (s ? B.THIGH_R : B.THIGH_L) * 3;
     rotate(r.wq, 0, OFFSET[th], OFFSET[th + 1], OFFSET[th + 2], v3);
     anklePoint(r, F, ankle);
-    const dx = ankle[0] - at[0] - v3[0], dz = ankle[2] - at[2] - v3[2], reach = LEG * 0.992, h = Math.sqrt(Math.max(0.02, reach * reach - dx * dx - dz * dz));
+    const dx = ankle[0] - at[0] - v3[0], dz = ankle[2] - at[2] - v3[2], reach = LEG * stretch(F), h = Math.sqrt(Math.max(0.02, reach * reach - dx * dx - dz * dz));
     // eased in over the last centimetre so the hips do not hit a stop
-    const over = at[1] + v3[1] - ankle[1] - h, soft = 0.012;
+    const over = at[1] + v3[1] - ankle[1] - h, soft = 0.012 - 0.009 * (F.brace ?? 0);
     if (over > -soft) at[1] = Math.max(at[1] - (over > soft ? over : ((over + soft) * (over + soft)) / (4 * soft)), Math.min(at[1], r.floor));
   }
 }
@@ -598,7 +601,7 @@ export function shortfall(P: BodyPose, side: 0 | 1, scale: number): number {
   r.scale = scale; r.x = P.px; r.y = P.py; r.yaw = P.yaw;
   toRig(r, P.px, P.py, P.pz, _at); euler(r.wq, 0, -P.hipLean, P.hipYaw, -P.hipBend);
   rotate(r.wq, 0, OFFSET[th], OFFSET[th + 1], OFFSET[th + 2], v3); anklePoint(r, P.feet[side], ankle);
-  const dx = ankle[0] - _at[0] - v3[0], dz = ankle[2] - _at[2] - v3[2], reach = LEG * 0.992;
+  const dx = ankle[0] - _at[0] - v3[0], dz = ankle[2] - _at[2] - v3[2], reach = LEG * stretch(P.feet[side]);
   return (_at[1] + v3[1] - ankle[1] - Math.sqrt(Math.max(0.02, reach * reach - dx * dx - dz * dz))) * scale;
 }
 
