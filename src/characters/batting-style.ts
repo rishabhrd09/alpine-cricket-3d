@@ -72,7 +72,7 @@ export interface Shape {
 /** Elbows while the bat comes down: the front one leads it, still below the shoulder, the back one drops in to the ribs under the hands. */
 export const DOWN: { readonly ef: Local; readonly eb: Local } = { ef: [0.75, 0.42, -0.4], eb: [-0.7, -0.3, -0.55] };
 // a high front elbow over a straight bat, the back one tucked in; long arms across the line
-const HIGH = { ef: [0.6, 0.7, 0.08], eb: [-0.1, -0.5, -0.85] } as const, BLOCK = { ef: [0.55, 0.62, 0.35], eb: [-0.1, -0.5, -0.85] } as const, FORWARD = { ef: [0.66, 0.72, 0.1], eb: [-0.35, -0.6, -0.7] } as const, LONG = { ef: [0.15, 0.75, -0.6], eb: [-0.1, -0.7, -0.7] } as const, OFFSIDE = { ef: [0.45, 0.7, -0.25], eb: [-0.1, -0.7, -0.7] } as const;
+const HIGH = { ef: [0.6, 0.7, 0.08], eb: [-0.1, -0.5, -0.85] } as const, BLOCK = { ef: [0.55, 0.62, 0.35], eb: [-0.1, -0.5, -0.85] } as const, FORWARD = { ef: [0.62, 0.5, 0.6], eb: [-0.35, -0.6, -0.7] } as const, LONG = { ef: [0.15, 0.75, -0.6], eb: [-0.1, -0.7, -0.7] } as const, OFFSIDE = { ef: [0.45, 0.7, -0.25], eb: [-0.1, -0.7, -0.7] } as const;
 const shape = (yaw: number, twist: number, lean: number, side: number, f: number, l: number, z: number, d0: number, d1: number, feet: Footwork, w: number, load: keyof typeof LOADS, elbows: Shape['elbows'], o: Partial<Shape> = {}): Shape => ({ yaw, twist, lean, side, hinge: 0.66, f, l, z, d0, d1, feet, w, on: 0.55, open: 4, rise: 0.9, load, elbows, ...o });
 export const BODY: Readonly<Record<string, Shape>> = {
   // chest over the front knee, hips a good half open, hands ahead of the eyes
@@ -80,7 +80,7 @@ export const BODY: Readonly<Record<string, Shape>> = {
   ondrive: shape(-0.42, -0.08, 0.68, 0, 0.29, 0.04, 1.18, 0.22, 0.42, 'stride', 0.8, 'straight', HIGH),
   coverdrive: shape(-0.76, -0.14, 0.72, 0.04, 0.27, 0.02, 1.16, 0.22, 0.42, 'stride', 0.8, 'wide', HIGH),
   squaredrive: shape(-1.05, -0.18, 0.6, 0.04, 0.33, 0, 1.2, 0.24, 0.46, 'stride', 0.8, 'wide', HIGH, { open: 2.6 }),
-  defence: shape(-0.92, -0.14, 0.74, 0.06, 0.27, 0.02, 1.06, 0.1, 0.36, 'stride', 0.7, 'short', FORWARD, { on: 0.2, open: 0.3, rise: 0 }),
+  defence: shape(-0.92, -0.14, 0.7, 0.06, 0.36, 0.02, 1.2, 0.36, 0.52, 'stride', 0.7, 'short', FORWARD, { on: 0.2, open: 0.3, rise: 0 }),
   backdefence: shape(-1.12, -0.12, 0.3, 0.04, 0.29, 0.02, 1.36, 0.14, 0.4, 'back', 0.5, 'back', BLOCK, { on: 0.1, open: 0.3, rise: 0 }),
   punch: shape(-0.95, -0.12, 0.24, 0.04, 0.34, 0.01, 1.4, 0.18, 0.42, 'back', 0.5, 'back', HIGH, { on: 0.35, open: 2.4, rise: 0.5 }),
   cut: shape(-1.46, -0.12, 0.6, 0.05, 0.6, 0, 1.2, -0.1, 0.5, 'cut', 0.16, 'cut', OFFSIDE, { on: 0.2, open: 5.2, rise: 1 }),

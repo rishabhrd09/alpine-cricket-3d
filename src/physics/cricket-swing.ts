@@ -287,7 +287,7 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   // Defending, the hands stay in front of the blade, so that whatever it hits goes down: a good way for a spinner, less for pace,
   // hardly at all when he is up on his toes on the back foot.
   if (spec.soft < 0.6) {
-    const s = Math.hypot(_v[0], _v[1], _v[2]), lean = (spec.foot === 'front' && stroke.foot !== 'back' ? lerp(25, 8, smooth(13, 32, s)) : 7) * DEG, h = Math.hypot(tv[0], tv[1]) || 1;
+    const s = Math.hypot(_v[0], _v[1], _v[2]), lean = (spec.foot === 'front' && stroke.foot !== 'back' ? lerp(24, 12, smooth(13, 32, s)) : 7) * DEG, h = Math.hypot(tv[0], tv[1]) || 1;
     if (Math.atan2(-tv[2], h) < lean) { const c = Math.cos(lean) / h; tv[0] *= c; tv[1] *= c; tv[2] = -Math.sin(lean); }
   }
 

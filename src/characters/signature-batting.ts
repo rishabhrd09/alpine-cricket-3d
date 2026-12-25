@@ -216,7 +216,7 @@ const TECHNIQUE: Readonly<Record<string, Technique>> = {
   dhariwal: t(G.firm, lift(70, 38, 5, 0, -0.02), swing(1.1, 0.86, 0.54, 0.3, 0, 0.88), {
     squaredrive: ends({ carve: 9 }), cut: ends({ carve: 6, slash: 2 }), uppercut: ends({ carve: 3, ramp: 1.6 }), coverdrive: ends({ high: 3, shoulder: 1 }), loft: ends({ high: 2.4, flow: 1.4 }), insideout: ends({ high: 2, flow: 2 }), slogsweep: ends({ sweepover: 2 }), drive: ends({ high: 1.6, present: 1 }) }),
   shenoy: t(G.textbook, lift(68, 44, 2), swing(1.05, 0.82, 0.42, 0.36, 0.06, 1.08), {
-    coverdrive: ends({ flow: 5, crane: 1.6, maker: 1.4 }, undefined, { lean: 0.66, z: 1.18, on: 0.7 }), drive: ends({ maker: 3, flow: 1 }), ondrive: ends({ maker: 3, present: 1 }), defence: { shape: { lean: 0.82, z: 1.02, w: 0.74 } }, backdefence: { shape: { z: 1.39, lean: 0.26 } },
+    coverdrive: ends({ flow: 5, crane: 1.6, maker: 1.4 }, undefined, { lean: 0.66, z: 1.18, on: 0.7 }), drive: ends({ maker: 3, flow: 1 }), ondrive: ends({ maker: 3, present: 1 }), defence: { shape: { lean: 0.7, z: 1.13, w: 0.67 } }, backdefence: { shape: { z: 1.39, lean: 0.26 } },
     flick: ends({ whip: 3, roll: 1 }, { roll: 0.62, lag: 0.88 }), pull: ends({ rolled: 4 }), cut: ends({ cut: 1.4, cutdown: 1 }), squaredrive: ends({ high: 2, crane: 2 }) }),
   // a big high loop from wide of gully, the elbow, then the hips: rolled down in front of square
   kirwan: t(G.firm, lift(74, 42, 6, 1, 0.01), swing(1.04, 0.86, 0.52, 0.36, -0.04, 0.95), {

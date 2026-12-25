@@ -310,8 +310,8 @@ export class BatterBody {
     let fx: number, fy: number, bx: number, by: number, fh = -0.95, bh = -1.6, bp = 0, fp = 0, fk = 0, bk = 0, toes = 0;
     if (feet === 'stride') {
       const def = sw.kind === 'defence';
-      fx = clamp(cx - (def ? 0.12 : 0.22) + (own?.reach ?? 0), 1.34 + adv, 2.1 + adv); fy = clamp(cy + (def ? 0.14 : sw.kind === 'squaredrive' ? 0.14 : 0.24), -0.72, 0.46); bx = clamp(rx, fx - 0.98 * k, fx - 0.62 * k); by = def ? ry : clamp(fy + 0.07, ry, ry + 0.12); bp = def ? 0.66 : 0.62; bh = def ? -1.0 : -0.62;
-      fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45);
+      fx = clamp(cx - (def ? 0.04 : 0.22) + (own?.reach ?? 0), 1.34 + adv, 2.1 + adv); fy = clamp(cy + (def ? 0.1 : sw.kind === 'squaredrive' ? 0.14 : 0.24), -0.72, 0.46); bx = clamp(rx, fx - (def ? 1.06 : 0.98) * k, fx - 0.62 * k); by = def ? ry : clamp(fy + 0.07, ry, ry + 0.12); bp = def ? 0.66 : 0.62; bh = def ? -1.0 : -0.62;
+      fh = clamp((def ? -0.36 : -0.72) - sw.aim * 0.006, -1.25, def ? -0.2 : -0.45);
       // inside out he steps away to leg first, both feet, to give his arms the room
       if (sw.kind === 'insideout') { fy = clamp(cy + 0.52, -0.1, 0.66); by = Math.max(ry, fy - 0.02); fx = Math.min(fx, bx + 0.8 * k); }
     } else if (feet === 'lunge') { fx = clamp(cx - 0.17 + (own?.reach ?? 0), 1.5 + adv, 2.2 + adv); fy = clamp(cy + 0.25, -0.72, 0.46); bx = Math.max(rx, fx - 1.0 * k); by = clamp(fy + 0.1, ry, ry + 0.14); bp = 1.12; bh = -0.8; bk = -0.85; fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45); }
