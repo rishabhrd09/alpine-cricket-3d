@@ -2,7 +2,7 @@
   "name": "alpine-cricket-3d",
   "version": "1.0.0",
   "private": true,
-  "description": "Alpine Cricket 3D: a photorealistic cricket game in a New Zealand alpine valley. Runs in the browser and as a native desktop app, with physical webcam batting.",
+  "description": "Alpine Cricket 3D: a cricket game in a New Zealand alpine valley. Runs in the browser and as a native desktop app, with physical webcam batting.",
   "type": "module",
   "engines": {
     "node": ">=20.19"
