@@ -660,10 +660,12 @@ void RE_Direct_Figure( const in IncidentLight directLight, const in vec3 geometr
 			film.roughness = max( 0.20, material.roughness * 0.52 );
 			spec = spec * 0.80 + BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, film ) * 0.24;
 		}
+		// a fold seen from its edge, with a low sun along it, would turn to chalk: threads drink that light
+		else if ( figSheen > 0.0 ) spec = min( spec * mix( 0.12, 1.0, figStep( 0.12, 0.65, nv ) ) * mix( 0.35, 1.0, figStep( 0.05, 0.45, s ) ), vec3( 0.045 ) );
 		reflectedLight.directSpecular += light * s * spec;
 	}
 	// loose fibres catch light at the edge of the figure
-	if ( figSheen > 0.0 ) reflectedLight.directDiffuse += light * figSheen * pow( 1.0 - nv, 4.0 ) * saturate( nl + 0.4 ) * ( 0.25 + 0.75 * material.diffuseContribution );
+	if ( figSheen > 0.0 ) reflectedLight.directDiffuse += light * figSheen * pow( 1.0 - nv, 4.0 ) * saturate( nl + 0.4 ) * ( 0.06 + 0.94 * material.diffuseContribution );
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Figure

@@ -103,6 +103,7 @@ One skeleton of 30 bones drives everybody. Walking, running, throwing and pickin
 - `recorded.ts` plays the recordings in `recorded-data.ts`: gaits from a stroll to a sprint, mixed by speed and looked up by where in the step a person is, and single movements by time. A faster runner flies longer instead of stretching his legs, so his feet pass over the ground at the speed he moves. They are taken from the CMU motion capture database and packed as a few cosines per joint.
 - `motion-body.ts` puts them on a moving body and remembers what it was doing. Weight, lean, sway and stride are springs and footfalls with a memory, so a runner brakes with short steps and a turn begins at the hips. A foot that is down stays where it is.
 - `skeleton.ts` solves the arms and legs and puts limits on how fast hips, hands and shoulders can go.
+- On the bat, each hand goes on from its forearm: as an arm comes round the handle the hand rolls about it (`rollHands` in `batting-anim.ts`), so no wrist folds further than a wrist can. The path of the blade does not depend on it.
 - `figure-dress.ts` puts the clothes on, `figure-anatomy.ts` the muscles, tendons and knuckles under the skin of the arms, and `figure-material.ts` draws veins, creases, hair and the folds a shirt falls into. All three work on the one mesh a person is made of, so none of it costs another draw.
 - `people.ts` moves a person over the ground and blends from one action to the next.
 

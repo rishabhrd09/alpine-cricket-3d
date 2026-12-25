@@ -82,6 +82,22 @@ test('elbows, head and feet are where good batters have them', async () => {
   const w = await open('wijeratne', 'coverdrive'); assert.equal(w.finish, 'crane'); assert.ok(cm(w, 0.35).head > -24 && cm(w, 0).head > -8);
 });
 
+test('hands go on from their forearms: no broken wrists, and no arm that flips over between two pictures', async () => {
+  for (const [who, stroke] of [['gokhale', 'coverdrive'], ['kirwan', 'pull'], ['deshmukh', 'pull'], ['harrow', 'punch'], ['wijeratne', 'sweep'], ['hollis', 'insideout']]) {
+    const k = await open(who, stroke), was: number[][] = [];
+    for (let f = -60; f <= 70; f++) {
+      k.seek(f / 60); k.frame(0);
+      const g = k.batter!.rig;
+      for (const [i, farm, hand] of [[0, B.FARM_L, B.HAND_L], [1, B.FARM_R, B.HAND_R]]) {
+        const what = `${who}, ${stroke}, ${i ? 'right' : 'left'} arm at ${(f / 60).toFixed(2)} s`, q = g.lq.slice(hand * 4, hand * 4 + 4), w = [...g.wq.slice(farm * 4, farm * 4 + 4)], p = was[i];
+        const bend = (2 * Math.acos(Math.min(1, Math.hypot(q[1], q[3]))) * 180) / Math.PI; assert.ok(bend < 105, `${what}: wrist bent ${bend.toFixed(0)} degrees`);
+        if (p) { const turn = (2 * Math.acos(Math.min(1, Math.abs(w.reduce((a, v, j) => a + v * p[j], 0)))) * 180) / Math.PI; assert.ok(turn < 65, `${what}: forearm turned ${turn.toFixed(0)} degrees at once`); }
+        was[i] = w;
+      }
+    }
+  }
+});
+
 test('the strokes that belong to a few are played by those few, and go where they should', async () => {
   for (const [who, stroke, from, to] of [['kirwan', 'frontpull', -125, -50], ['deshmukh', 'frontpull', -125, -50], ['mehra', 'jab', -110, -30], ['khurana', 'jab', -110, -30], ['hollis', 'switchhit', 60, 140], ['hollis', 'reverseramp', 130, 179], ['prescott', 'reverseramp', 130, 179], ['maynard', 'swat', -35, 25]] as const) {
     const k = new Masterclass(); let way = NaN; k.choose({ batter: who, stroke }); assert.equal(k.note.stroke, stroke, `${who} has no ${stroke}`);

@@ -520,9 +520,9 @@ function armIkHeld(r: Rig, s: 0 | 1, A: ArmPose): void {
   axisAngle(lq, fa * 4, 1, 0, 0, Math.PI - Math.acos(cB));
   fk(r, fa);
   if (A.held) {
-    // some of the hand's roll belongs to the forearm: share it so the wrist does not wring
+    // some of the hand's roll belongs to the forearm: share it so the wrist does not wring; half a turn is the same either way round, so towards it the forearm takes less and never flips
     mulInv(wq, fa * 4, T2, 0, lq, hd * 4);
-    const tw = 2 * Math.atan2(lq[hd * 4 + 1], lq[hd * 4 + 3]), roll = clamp(wrapAngle(tw), -2.2, 2.2) * 0.55;
+    const tw = wrapAngle(2 * Math.atan2(lq[hd * 4 + 1], lq[hd * 4 + 3])), far = Math.abs(tw), roll = clamp(tw, -2.2, 2.2) * 0.55 * (A.fixed ? 1 - smooth(1.6, 3.1, far) : 1);
     axisAngle(T, 0, 0, 1, 0, roll);
     mul(lq, fa * 4, T, 0, lq, fa * 4);
     fk(r, fa);

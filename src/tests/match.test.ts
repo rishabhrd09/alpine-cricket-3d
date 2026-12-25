@@ -62,10 +62,12 @@ test('a T5, a super over and a chase play themselves to a result, and the book b
 test('a T20 innings brings most kinds of dismissal and believable scoring', () => {
   const kinds = new Set<string>();
   let runs = 0, balls = 0;
-  for (const seed of [61, 78]) { const r = simulate({ format: 't20', seed }); r.kinds.forEach((k) => kinds.add(k)); for (const i of r.m.match.innings) { runs += i.runs; balls += i.balls; adds(i); } }
+  const usual = ['caught', 'bowled', 'lbw'];
+  // about one match in three has nobody lbw, so two matches at least and then on until each has been seen
+  for (const [n, seed] of [61, 78, 12, 15].entries()) { if (n > 1 && usual.every((k) => kinds.has(k))) break; const r = simulate({ format: 't20', seed }); r.kinds.forEach((k) => kinds.add(k)); for (const i of r.m.match.innings) { runs += i.runs; balls += i.balls; adds(i); } }
   const rate = (runs * 6) / balls;
   assert.ok(rate > 5.5 && rate < 14, `${rate.toFixed(1)} an over`);
-  for (const k of ['caught', 'bowled', 'lbw']) assert.ok(kinds.has(k), `nobody was ${k}: ${[...kinds]}`);
+  for (const k of usual) assert.ok(kinds.has(k), `nobody was ${k}: ${[...kinds]}`);
 });
 
 test('a two-innings match declares nothing by itself, turns round and ends', () => {

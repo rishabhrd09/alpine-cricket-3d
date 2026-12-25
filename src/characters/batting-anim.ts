@@ -839,6 +839,36 @@ export class BatterBody {
   }
 
   /** where his hands are on the handle */ private get on(): Hands { return this.style.hands ?? TEXTBOOK; }
+  /** how each hand lies on the handle now: turned about it, and the slant it lies across the palm at, rad; top hand first */
+  private readonly rolls: [[number, number], [number, number]] = [[0, SLANT], [0, SLANT]]; private rolled = false;
+  /**
+   * No wrist folds much past a right angle: as an arm comes round the bat, the hand rolls about the handle with it, and the
+   * handle shifts from the palm to the fingers. So each hand goes on from its forearm, a little way back towards the textbook hold.
+   */
+  private rollHands(dt: number): void {
+    const m = this.m, k = this.rig.scale, b = this.bat, T = this.T, L1 = UARM * k, L2 = FARM * k, q = this.rolled && this.settled && dt > 0 && dt < 0.12 ? 1 - Math.exp(-32 * dt) : 1;
+    qRotate(b.q, 0, 1, 0, _ax); qRotate(b.q, 0, 0, 1, _fc); qRotate(b.q, m, 0, 0, _sd);
+    for (let h = 0; h < 2; h++) {
+      const J = this.joints[h], pole = h ? _pb : _pf, at = h ? this.on.bottom : this.on.top, home = h ? this.on.bottomTurn : this.on.topTurn, Q = this.rolls[h];
+      // from the shoulder to the fist, and the elbow where a bent arm has it
+      const fx = b.p[0] + _ax[0] * at - T[0] - J[0], fy = b.p[1] + _ax[1] * at - T[1] * m - J[1], fz = b.p[2] + _ax[2] * at - T[2] - J[2], fl = Math.hypot(fx, fy, fz) || 1;
+      let ux = -fx / fl, uy = -fy / fl, uz = -fz / fl;
+      for (let n = 0; n < 3; n++) {
+        const wx = fx + ux * PALM * k, wy = fy + uy * PALM * k, wz = fz + uz * PALM * k, l = Math.hypot(wx, wy, wz) || 1, D = Math.min(l, (L1 + L2) * 0.999), dx = wx / l, dy = wy / l, dz = wz / l;
+        const cA = Math.max(-1, Math.min(1, (L1 * L1 + D * D - L2 * L2) / (2 * L1 * D))), sA = Math.sqrt(1 - cA * cA), g = pole[0] * dx + pole[1] * dy + pole[2] * dz;
+        const px = pole[0] - dx * g, py = pole[1] - dy * g, pz = pole[2] - dz * g, pl = Math.hypot(px, py, pz) || 1;
+        ux = (dx * cA + (px / pl) * sA) * L1 - wx; uy = (dy * cA + (py / pl) * sA) * L1 - wy; uz = (dz * cA + (pz / pl) * sA) * L1 - wz;
+        const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      }
+      const side = ux * _sd[0] + uy * _sd[1] + uz * _sd[2], face = ux * _fc[0] + uy * _fc[1] + uz * _fc[2], along = ux * _ax[0] + uy * _ax[1] + uz * _ax[2];
+      let to = Math.atan2(-face, side); to -= 0.6 * Math.sin(to - home);
+      const lie = -Math.asin(Math.max(-1, Math.min(1, along))), slant = Math.max(-0.35, Math.min(1.1, lie + Math.max(-0.12, Math.min(0.12, SLANT - lie))));
+      // with the forearm in line with the handle any turn will do, so it keeps the one it has
+      const d = Math.atan2(Math.sin(to - Q[0]), Math.cos(to - Q[0])), sure = q < 1 ? smooth(0.05, 0.4, Math.hypot(side, face)) : 1;
+      Q[0] += d * q * sure; Q[1] += (slant - Q[1]) * q;
+    }
+    this.rolled = true;
+  }
   /** Hands on the bat: both, or the top one alone while the other goes to where a free arm goes. */
   private hands(P: BodyPose, t: number, dt: number): void {
     const sw = this.swing, T = this.T, m = this.m, stroke = this.mode === 'stroke' && sw !== null, turn = T[3], E = this.elbows, c = Math.cos(turn), s = Math.sin(turn);
@@ -847,7 +877,8 @@ export class BatterBody {
     const q = this.settled && dt > 0 && dt < 0.12 ? 1 - Math.exp(-(stroke && this.stage < 3 ? 20 : 11) * dt) : 1;
     for (let i = 0; i < 3; i++) { E[0][i] += (H.ef[i] - E[0][i]) * q; E[1][i] += (H.eb[i] - E[1][i]) * q; }
     for (let i = 0; i < 2; i++) { const e = E[i], o = i ? _pb : _pf; o[0] = e[0] * c - e[1] * s; o[1] = (e[0] * s + e[1] * c) * m; o[2] = e[2]; }
-    grip(P, this.bat, m, _pf, _pb, this.on);
+    this.rollHands(dt);
+    grip(P, this.bat, m, _pf, _pb, this.on, this.rolls);
     const off = this.off;
     if (off < 0.001) return;
     const A = P.arms[m > 0 ? 1 : 0], k = this.rig.scale, easy = this.mode === 'hold' || (stroke && this.stage === 3) ? 1 : 0;
@@ -1069,11 +1100,11 @@ export function gripBat(P: BodyPose, bat: Pose, hand: Hand, drive = 0, turn = 0,
   grip(P, bat, m, _pf, _pb, on);
 }
 /** The same with the directions the two elbows point in, pitch frame. */
-function grip(P: BodyPose, bat: Pose, m: number, front: Vec3, back: Vec3, on: Hands): void {
-  const top = m > 0 ? 0 : 1, c = Math.cos(SLANT), s = Math.sin(SLANT);
+function grip(P: BodyPose, bat: Pose, m: number, front: Vec3, back: Vec3, on: Hands, rolls?: readonly (readonly [number, number])[]): void {
+  const top = m > 0 ? 0 : 1;
   qRotate(bat.q, 0, 1, 0, _ax); qRotate(bat.q, 0, 0, 1, _fc); qRotate(bat.q, m, 0, 0, _sd);
   for (let h = 0; h < 2; h++) {
-    const isTop = h === top, A = P.arms[h], at = isTop ? on.top : on.bottom, sg = isTop ? -1 : 1, e = isTop ? front : back, r = (isTop ? on.topTurn : on.bottomTurn) * m, cr = Math.cos(r), sr = Math.sin(r);
+    const isTop = h === top, A = P.arms[h], at = isTop ? on.top : on.bottom, sg = isTop ? -1 : 1, e = isTop ? front : back, roll = rolls?.[isTop ? 0 : 1], r = (roll ? roll[0] : isTop ? on.topTurn : on.bottomTurn) * m, cr = Math.cos(r), sr = Math.sin(r), lie = roll ? roll[1] : SLANT, c = Math.cos(lie), s = Math.sin(lie);
     // side and face as this hand sees them, turned about the handle
     for (let i = 0; i < 3; i++) { _s1[i] = _sd[i] * m * cr - _fc[i] * sr; _f1[i] = _fc[i] * cr + _sd[i] * m * sr; _s1[i] *= m; }
     reachArm(A, bat.p[0] + _ax[0] * at, bat.p[1] + _ax[1] * at, bat.p[2] + _ax[2] * at, e[0], e[1], e[2], 0.92); A.fixed = true;
