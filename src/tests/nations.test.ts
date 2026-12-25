@@ -10,14 +10,14 @@ import { BOWLING_PLANS, PLANS_AGAINST } from '../gameplay/tactics.ts';
 import { TEAMS, keeperOf, teamById, teamOf } from '../gameplay/teams.ts';
 
 const ELEVENS: Record<string, string> = {
-  ind: 'jaiswal rohit gill kohli rahul pant jadeja ashwin shami siraj bumrah', aus: 'khawaja head labuschagne smith green marsh carey cummins starc lyon hazlewood',
-  eng: 'crawley duckett pope root brook stokes jsmith woakes atkinson archer bashir', rsa: 'markram rickelton mulder bavuma stubbs bedingham verreynne jansen maharaj rabada ngidi',
-  nzl: 'latham conway williamson ravindra mitchell blundell phillips santner henry jamieson orourke',
-  grt: 'sehwag tendulkar dravid ponting sangakkara yuvraj maxwell pollard akram mcgrath muralitharan',
+  ind: 'tandon deshmukh mehra khurana nambiar thakkar vora iyengar ansari qureshi kapadia', aus: 'kazmi tanner fenn weir marlow brannigan fairley hargrave keogh cutler lockhart',
+  eng: 'wyndham dunmore ashdown prescott radley garrick fenwick copley tarrant winter mirza', rsa: 'lategan holloway steenkamp mabena cilliers croft marais botma naidoo molefe zondi',
+  nzl: 'calder loxley harrow bhandari pryce tully maddox beckwith holt drummond mccrae',
+  grt: 'dhariwal gokhale shenoy kirwan wijeratne grewal hollis maynard sherwani hathaway kandasamy',
 };
-const LEFT = 'jaiswal pant jadeja khawaja head carey starc hazlewood duckett stokes rickelton latham conway ravindra santner sangakkara yuvraj akram'.split(' ');
-const LEFT_ARM = 'jadeja starc jansen maharaj ravindra santner yuvraj akram'.split(' ');
-const KEEPERS = 'pant carey jsmith verreynne blundell sangakkara'.split(' ');
+const LEFT = 'tandon thakkar vora kazmi tanner fairley keogh lockhart dunmore garrick holloway calder loxley bhandari beckwith wijeratne grewal sherwani'.split(' ');
+const LEFT_ARM = 'vora keogh botma naidoo bhandari beckwith grewal sherwani'.split(' ');
+const KEEPERS = 'thakkar fairley fenwick marais tully wijeratne'.split(' ');
 
 test('six sides of eleven, one keeper each, five who can bowl, hands and arms as they are', () => {
   assert.deepEqual(NATIONS.map((t) => t.id), ['ind', 'aus', 'eng', 'rsa', 'nzl', 'grt']);
@@ -43,7 +43,7 @@ test('six sides of eleven, one keeper each, five who can bowl, hands and arms as
   }
   const all = NATIONS.flatMap((t) => t.players.map((p) => p.signature));
   assert.equal(new Set(all).size, 66, 'a signature belongs to one player');
-  assert.match(DISCLAIMER, /Unofficial simulation.*not connected with or endorsed by any player or cricket board/);
+  assert.match(DISCLAIMER, /All players are invented.*Not connected with or endorsed by any player or cricket board/);
 });
 
 test('the invented sides are untouched, and both kinds are found by id and by player', () => {
@@ -55,10 +55,10 @@ test('the greats: an eleven that stands beside the others, in a kit and with act
   const t = teamById('grt'), by = (s: string): (typeof t.players)[number] => t.players.find((p) => p.signature === s)!, kits = NATIONS.map((n) => `${n.colours.shirt}/${n.colours.trousers}`);
   assert.equal(t.name, 'All-Time Greats'); assert.equal(t.short, 'GRT'); assert.equal(new Set(kits).size, NATIONS.length, 'nobody else is dressed like that');
   // heights as they are: the tall fast bowlers over the small masters
-  for (const [a, b] of [['mcgrath', 'ponting'], ['pollard', 'sehwag'], ['yuvraj', 'tendulkar'], ['akram', 'muralitharan'], ['dravid', 'tendulkar']]) assert.ok(by(a).look.height > by(b).look.height, `${a} is taller than ${b}`);
-  assert.ok(by('pollard').look.skin > 3.5 && by('pollard').look.skin < 4.8, 'dark brown, and not black');
-  for (const s of ['akram', 'mcgrath', 'muralitharan']) assert.ok(SIGNATURE_ACTIONS[s], `${s} bowls like himself`);
-  assert.ok(by('muralitharan').bowl!.repertoire.includes('doosra') && by('tendulkar').bowl!.style === 'wrist');
+  for (const [a, b] of [['hathaway', 'kirwan'], ['maynard', 'dhariwal'], ['grewal', 'gokhale'], ['sherwani', 'kandasamy'], ['shenoy', 'gokhale']]) assert.ok(by(a).look.height > by(b).look.height, `${a} is taller than ${b}`);
+  assert.ok(by('maynard').look.skin > 3.5 && by('maynard').look.skin < 4.8, 'dark brown, and not black');
+  for (const s of ['sherwani', 'hathaway', 'kandasamy']) assert.ok(SIGNATURE_ACTIONS[s], `${s} bowls like himself`);
+  assert.ok(by('kandasamy').bowl!.repertoire.includes('doosra') && by('gokhale').bowl!.style === 'wrist');
   // the best against the best: good sides, not a side of gods
   const mean = (x: (typeof NATIONS)[number]): number => x.players.slice(0, 7).reduce((n, p) => n + p.bat, 0) / 7, best = Math.max(...NATIONS.filter((n) => n !== t).map(mean));
   assert.ok(mean(t) >= best - 0.03 && mean(t) < best + 0.12, `${mean(t).toFixed(2)} against ${best.toFixed(2)}`);

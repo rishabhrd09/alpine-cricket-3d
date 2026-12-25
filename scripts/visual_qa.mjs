@@ -89,8 +89,8 @@ const SCENES = [
   { page: 1, id: 'bowling', about: 'Bowling: target, seam, effort and field', run: async (pg) => { await start(pg, 'bowl', { format: 't5', first: 1, seed: 8 }, 'setup'); await pg.evaluate(() => { const g = alpine.game; if (g.hud.picking) g.hud.pickBest(); }); await wait(pg, 5); await pg.keyboard.press('Digit2'); await wait(pg, 0.2); } },
   { page: 1, id: 'field', about: 'Field editor', run: async (pg) => { await pg.keyboard.press('KeyF'); await wait(pg, 0.1); must(await pg.evaluate(() => alpine.game.editor.shown), 'the field editor did not open'); }, after: async (pg) => { await pg.keyboard.press('Escape'); } },
   { page: 1, id: 'challenge', about: 'The Test challenge: two nations and the moments to play', run: async (pg) => { await pg.evaluate(async () => { const g = alpine.game; g.card.close(); g.menus.landing = null; g.menus.open('challenge'); }); must(await pg.evaluate(() => document.querySelectorAll('.moments button').length >= 12), 'too few challenges'); }, after: async (pg) => { await pg.evaluate(() => alpine.game.menus.close()); } },
-  { page: 1, id: 'cordon', about: 'Whites and a red ball: bowling to slips and a gully', run: async (pg) => { await challenge(pg, 'bumrah-hour', 'setup'); await wait(pg, 7); must(await pg.evaluate(() => alpine.game.m.match.format.ball === 'red'), 'the ball is not red'); } },
-  { page: 1, id: 'whites', about: 'A Test batter in whites as the red ball comes', run: async (pg) => { await challenge(pg, 'kohli-pant', 'flight'); await pg.keyboard.press('Digit1'); await wait(pg, 0.3); } },
+  { page: 1, id: 'cordon', about: 'Whites and a red ball: bowling to slips and a gully', run: async (pg) => { await challenge(pg, 'last-hour', 'setup'); await wait(pg, 7); must(await pg.evaluate(() => alpine.game.m.match.format.ball === 'red'), 'the ball is not red'); } },
+  { page: 1, id: 'whites', about: 'A Test batter in whites as the red ball comes', run: async (pg) => { await challenge(pg, 'chase-115', 'flight'); await pg.keyboard.press('Digit1'); await wait(pg, 0.3); } },
 ];
 /** One of the moments of the Test challenge, India against Australia. */
 async function challenge(pg, id, until) {

@@ -22,7 +22,7 @@ const SOLES = [[B.FOOT_L, 0.055], [B.FOOT_L, -0.15], [B.FOOT_R, 0.055], [B.FOOT_
 const BODY = [B.HIPS, B.HEAD, B.UARM_L, B.UARM_R, B.SHIN_L, B.SHIN_R, B.FOOT_L, B.FOOT_R], ARMS = [B.FARM_L, B.FARM_R, B.HAND_L, B.HAND_R], ALL = [...BODY, ...ARMS];
 
 // who bowls with the left arm, who spins the ball and off what
-const LEFT = 'starc jansen jadeja axar kuldeep maharaj santner ravindra akram yuvraj'.split(' '), FINGER = 'muralitharan sehwag yuvraj maxwell ashwin jadeja axar sundar lyon head root bashir maharaj markram santner ravindra phillips'.split(' '), WRIST = 'kuldeep labuschagne smith tendulkar'.split(' ');
+const LEFT = 'keogh botma vora solanki rathi naidoo beckwith bhandari sherwani grewal'.split(' '), FINGER = 'kandasamy dhariwal grewal hollis iyengar vora solanki pillai cutler tanner prescott mirza naidoo lategan beckwith bhandari maddox'.split(' '), WRIST = 'rathi fenn weir gokhale'.split(' ');
 /** A bowler with this signature, of a given height. */
 function signed(signature: string, height: number): BowlerProfile {
   const arm = LEFT.includes(signature) ? 'left' : 'right';

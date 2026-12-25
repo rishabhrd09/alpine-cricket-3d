@@ -25,7 +25,7 @@ export interface Pupil { player: Player; team: Team }
 /** Everybody worth watching: the greats, then the six everybody asks for, those with notes of their own, and the rest side by side. Bowlers who only hold a bat are left out. */
 export const PUPILS: readonly Pupil[] = (() => {
   const all = [...NATIONS].sort((a, b) => Number(b.id === 'grt') - Number(a.id === 'grt')).flatMap((team) => team.players.map((player) => ({ player, team })));
-  const first = 'tendulkar sehwag dravid ponting sangakkara yuvraj maxwell pollard kohli rohit rahul root smith pant'.split(' '), rank = (s: string): number => { const i = first.indexOf(s); return i >= 0 ? i : NOTES[s] ? 50 : 99; };
+  const first = 'gokhale dhariwal shenoy kirwan wijeratne grewal hollis maynard khurana deshmukh nambiar prescott weir thakkar'.split(' '), rank = (s: string): number => { const i = first.indexOf(s); return i >= 0 ? i : NOTES[s] ? 50 : 99; };
   return all.filter(({ player: p }) => p.signature && p.bat >= 0.6 && (NOTES[p.signature] || SIGNATURE_BATTING[p.signature])).sort((a, b) => rank(a.player.signature as string) - rank(b.player.signature as string));
 })();
 
@@ -50,7 +50,7 @@ export const LOOK_LABEL: Record<Look, string> = { side: 'Side on', front: 'In fr
 export const SPEEDS = [1, 0.5, 0.25] as const;
 export type Speed = (typeof SPEEDS)[number];
 export const SPEED_LABEL: Record<Speed, string> = { 1: 'Full speed', 0.5: 'Half', 0.25: 'Quarter' };
-/** Which batter, which stroke, seen from where and how fast: names as in the notes ('tendulkar', 'drive'). `at` stops the tape so many seconds from the moment the bat meets the ball. */
+/** Which batter, which stroke, seen from where and how fast: names as in the notes ('gokhale', 'drive'). `at` stops the tape so many seconds from the moment the bat meets the ball. */
 export interface Choice { batter?: string; stroke?: string; view?: string; speed?: number; at?: number }
 
 /** seconds of tape before and after the bat meets the ball: the run-up is seen once, the slow part is all stroke */

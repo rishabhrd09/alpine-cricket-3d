@@ -309,7 +309,7 @@ export class Game {
 
   // ---- the Masterclass -----------------------------------------------------------------------------------------------
 
-  /** Any batter and stroke, from any side, at any speed, for as long as one likes to look: `{ batter: 'tendulkar', stroke: 'drive', view: 'side', speed: 0.25, at: 0 }`, every part of it optional. Done when it is on the screen. */
+  /** Any batter and stroke, from any side, at any speed, for as long as one likes to look: `{ batter: 'gokhale', stroke: 'drive', view: 'side', speed: 0.25, at: 0 }`, every part of it optional. Done when it is on the screen. */
   async openMasterclass(c: Choice = {}): Promise<void> {
     const k = this.lesson, mine = ++this.asked, first = this.mode !== 'masterclass';
     if (k.choose(c) || first || this.bowling) {

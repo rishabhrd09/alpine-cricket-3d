@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, MatchController } from '../gameplay/match-controller.
 import { offSign } from '../physics/cricket-rules.ts';
 import { STROKES } from '../physics/cricket-swing.ts';
 
-const NAMED = 'tendulkar sehwag dravid ponting sangakkara yuvraj maxwell pollard kohli rohit rahul root smith pant gill head williamson'.split(' ');
+const NAMED = 'gokhale dhariwal shenoy kirwan wijeratne grewal hollis maynard khurana deshmukh nambiar prescott weir thakkar mehra tanner harrow'.split(' ');
 const GREATS = NAMED.slice(0, 8);
 const open = async (batter: string, stroke?: string, more: object = {}): Promise<Masterclass> => { const k = new Masterclass(); k.choose({ batter, stroke, ...more }); assert.ok(await k.bowl('golden')); return k; };
 const none = (n: StrokeNote): boolean => n.stroke === 'leave' || n.stroke === 'duck';
@@ -29,15 +29,15 @@ test('the notes: four to six strokes for everybody named, each once, each a stro
 test('the greats and the six everybody asks for come first, and nobody comes twice', () => {
   const all = PUPILS.map((p) => p.player.signature);
   assert.deepEqual(all.slice(0, NAMED.length), NAMED); assert.equal(new Set(all).size, all.length); assert.ok(all.length > 40);
-  const k = new Masterclass(); k.choose({ batter: 'tendulkar' });
-  assert.equal(k.nextBatter(1).batter, 'sehwag'); assert.equal(k.nextBatter(-1).batter, all.at(-1));
+  const k = new Masterclass(); k.choose({ batter: 'gokhale' });
+  assert.equal(k.nextBatter(1).batter, 'dhariwal'); assert.equal(k.nextBatter(-1).batter, all.at(-1));
   // the same stroke by the next batter, where that is one of theirs; and nonsense from an address does no harm
-  k.choose({ stroke: 'coverdrive' }); k.choose({ batter: 'kohli' }); assert.equal(k.note.stroke, 'coverdrive');
-  k.choose({ batter: 'nobody', stroke: 'nothing', view: 'moon', speed: 40 }); assert.equal(k.pupil.player.signature, 'tendulkar'); assert.ok(LOOKS.includes(k.look) && SPEEDS.includes(k.speed));
+  k.choose({ stroke: 'coverdrive' }); k.choose({ batter: 'khurana' }); assert.equal(k.note.stroke, 'coverdrive');
+  k.choose({ batter: 'nobody', stroke: 'nothing', view: 'moon', speed: 40 }); assert.equal(k.pupil.player.signature, 'gokhale'); assert.ok(LOOKS.includes(k.look) && SPEEDS.includes(k.speed));
 });
 
 // both hands, both kinds of bowler, every stroke in the notes among them
-for (const who of ['tendulkar', 'maxwell', 'pollard', 'sangakkara', 'pant', 'head', 'rahul', 'jadeja', 'markram']) test(`${who}: every stroke in the notes finds the middle of the bat`, async () => {
+for (const who of ['gokhale', 'hollis', 'maynard', 'wijeratne', 'thakkar', 'tanner', 'nambiar', 'vora', 'lategan']) test(`${who}: every stroke in the notes finds the middle of the bat`, async () => {
   const k = new Masterclass(); k.choose({ batter: who });
   assert.equal(k.pupil.player.signature, who);
   for (const n of k.notes) {
@@ -57,7 +57,7 @@ test('where the line is about the finish, that is the finish we see', async () =
 });
 
 test('the strokes that belong to a few are played by those few, and go where they should', async () => {
-  for (const [who, stroke, from, to] of [['ponting', 'frontpull', -125, -50], ['rohit', 'frontpull', -125, -50], ['gill', 'jab', -110, -30], ['kohli', 'jab', -110, -30], ['maxwell', 'switchhit', 60, 140], ['maxwell', 'reverseramp', 130, 179], ['root', 'reverseramp', 130, 179], ['pollard', 'swat', -35, 25]] as const) {
+  for (const [who, stroke, from, to] of [['kirwan', 'frontpull', -125, -50], ['deshmukh', 'frontpull', -125, -50], ['mehra', 'jab', -110, -30], ['khurana', 'jab', -110, -30], ['hollis', 'switchhit', 60, 140], ['hollis', 'reverseramp', 130, 179], ['prescott', 'reverseramp', 130, 179], ['maynard', 'swat', -35, 25]] as const) {
     const k = new Masterclass(); let way = NaN; k.choose({ batter: who, stroke }); assert.equal(k.note.stroke, stroke, `${who} has no ${stroke}`);
     const os = offSign(k.pupil.player.hand); await k.bowl('golden', undefined, (e, m) => { if (e.type === 'bat') way = (Math.atan2(m.ball.vy * os, m.ball.vx) * 180) / Math.PI; });
     assert.equal(k.hit?.shot.slice(0, 8), k.title.slice(0, 8)); assert.ok(way >= from && way <= to, `${who}, ${k.title}: ${way.toFixed(0)} degrees`);
@@ -65,7 +65,7 @@ test('the strokes that belong to a few are played by those few, and go where the
 });
 
 test('first at full speed, then slowly, then again; and it stops where it is told to', async () => {
-  const k = await open('kohli', 'coverdrive', { speed: 0.25 }), heard: string[] = []; k.onCue = (e) => heard.push(e.type);
+  const k = await open('khurana', 'coverdrive', { speed: 0.25 }), heard: string[] = []; k.onCue = (e) => heard.push(e.type);
   let full = 0, slow = 0, rounds = 0, was = false;
   for (let i = 0; i < 60 * 40 && rounds < 2; i++) { assert.ok(k.frame(1 / 60)); if (k.slow) slow++; else full++; if (was && !k.slow) rounds++; was = k.slow; }
   assert.equal(rounds, 2); assert.ok(slow > full, 'the slow part is the longer one');
@@ -88,17 +88,17 @@ test('it leaves no trace: nothing saved, nobody better or worse for it, and the 
   const store = new Map<string, string>(), was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } } });
   try {
-    const people = JSON.stringify(PUPILS), k = await open('ponting', 'pull');
-    k.choose({ batter: 'pant' }); await k.bowl('dusk'); for (let i = 0; i < 300; i++) k.frame(1 / 30);
+    const people = JSON.stringify(PUPILS), k = await open('kirwan', 'pull');
+    k.choose({ batter: 'thakkar' }); await k.bowl('dusk'); for (let i = 0; i < 300; i++) k.frame(1 / 30);
     assert.equal(store.size, 0, 'written: ' + [...store.keys()]); assert.equal(JSON.stringify(PUPILS), people);
     k.close(); assert.equal(k.m, null); assert.equal(k.frame(1 / 60), null); assert.ok(k.stage.actors.every((a) => a.who === null)); assert.equal(k.stage.count, 0);
   } finally { if (was) Object.defineProperty(globalThis, 'localStorage', was); else delete (globalThis as { localStorage?: unknown }).localStorage; }
 });
 
 test('a choice made while a ball is being bowled takes its place', async () => {
-  const k = new Masterclass(); k.choose({ batter: 'sehwag' });
-  const old = k.bowl('golden', () => new Promise((r) => { setTimeout(r, 1); })); k.choose({ batter: 'dravid' });
-  assert.ok(await k.bowl('golden')); assert.equal(await old, false); assert.equal(k.m!.facing!.player?.signature, 'dravid');
+  const k = new Masterclass(); k.choose({ batter: 'dhariwal' });
+  const old = k.bowl('golden', () => new Promise((r) => { setTimeout(r, 1); })); k.choose({ batter: 'shenoy' });
+  assert.ok(await k.bowl('golden')); assert.equal(await old, false); assert.equal(k.m!.facing!.player?.signature, 'shenoy');
 });
 
 test('an ordinary match has nothing arranged about it', () => {

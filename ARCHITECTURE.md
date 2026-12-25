@@ -115,7 +115,7 @@ Twenty-two invented people have faces of their own, sixteen of them players, and
 
 ## Test cricket and the Test challenge
 
-- `nations.ts` has five Test elevens and one of all-time greats in the terms of `teams.ts`. A player's `signature` ('kohli', 'bumrah') is the key to every table of styles: how he bats, how he runs in, what he bowls. A side with a signature nobody knows still plays, by the book.
+- `nations.ts` has five Test elevens and one of all-time greats in the terms of `teams.ts`. A player's `signature` ('khurana', 'kapadia') is the key to every table of styles: how he bats, how he runs in, what he bowls. A side with a signature nobody knows still plays, by the book.
 - `tactics.ts` is two small tables read by `ai-bowler.ts`: what a named bowler likes to bowl and where, and what is bowled to a named batter. They nudge the ordinary plan and add no rules.
 - `fields.ts` marks its fields with the ball they are for. `chooseField` weighs the age of the ball, the pitch, the score, how long the batter has been in and how bold the captain is; close catchers under the bat wear helmets (`Person.lid`).
 - `situation.ts` turns the state of a match into a tempo for both sides. In whites it knows about time as well as runs, and when a declaration is due.

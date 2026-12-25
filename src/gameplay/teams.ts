@@ -17,7 +17,7 @@ export interface Player {
   bowl: BowlerProfile | null;
   /** catching and ground fielding; running speed; throwing arm */ field: number; pace: number; arm: number;
   keeper: boolean;
-  /** appearance */ look: { seed: number; skin: number; build: number; beard: number; hair: string; hairColor: string; height: number; female: boolean; shades: boolean; /** a face of the cast by name (figure-people.ts), if not whoever the seed picks */ person?: string };
+  /** appearance */ look: { seed: number; skin: number; build: number; beard: number; hair: string; hairColor: string; height: number; female: boolean; shades: boolean; /** a face of the cast by name (figure-people.ts), if not whoever the seed picks */ person?: string; /** 0-99, for sleeves, jumper and cap; the name decides if it is not given */ dress?: number };
 }
 
 export interface Colours { shirt: string; trim: string; trousers: string; cap: string; helmet: string; pads: string; gloves: string; accent: string }
