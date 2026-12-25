@@ -8,7 +8,7 @@ It runs in the browser (WebGL 2) and as a native app on macOS and Windows (Tauri
 
 | | |
 |---|---|
-| ![The batter waits while the bowler lets go](docs/guard.webp) | ![A batter's eyes through the helmet grille](docs/eyes.webp) |
+| ![The batter waits, bat raised, with the peaks behind the ground](docs/guard.webp) | ![A batter's eyes through the helmet grille](docs/eyes.webp) |
 | ![The bank rises for a four](docs/crowd.webp) | ![Rain on the promenade at dusk](docs/rain.webp) |
 | ![A drive in golden light](docs/drive.webp) | ![The ground under lights](docs/night.webp) |
 
