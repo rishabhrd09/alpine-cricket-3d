@@ -987,8 +987,11 @@ export class BatterBody {
     q.at[0] = on.top; q.at[1] = on.bottom; const over = this.turned(this.t); q.home[0] = on.topTurn + over; q.home[1] = on.bottomTurn + over; q.turn = this.T[3] * m; q.loose = this.off; q.wait = this.mode === 'guard' || this.mode === 'ready'; q.m = m; q.k = this.rig.scale;
     const sw = this.swing, gone = sw && this.mode === 'stroke' ? this.t - sw.tContact : -1;
     q.long = sw && gone > 0 && this.stage < 3 && sw.spec.soft > 0.9 ? (this.end?.long ?? 1) * smooth(0.45, 0.85, sw.power) * smooth(0, 0.04, gone) * smooth(0.24, 0.13, gone) : 0;
+    // a dead bat is held there, its face to the bowler, until he has seen where the ball went
+    q.still = sw && this.mode === 'stroke' && this.stage < 3 && sw.spec.soft < 0.6 && gone > 0 ? 1 : 0;
+    q.pace = this.mode === 'stroke' && this.stage === 3 ? 0.32 : 1;
     // once the bat is on its way down it goes where it is swung; by the end of the follow-through it is his again
-    q.own = sw && this.mode === 'stroke' && this.stage > 0 && this.stage < 3 ? (gone < 0 ? lerp(1, 0.22, smooth(this.tTop - 0.05, sw.tContact - 0.1, this.t)) : lerp(0.22, 0.6, smooth(0.12, 0.4, gone))) : 1;
+    q.own = sw && this.mode === 'stroke' && this.stage > 0 && this.stage < 3 ? (gone < 0 ? lerp(1, 0.22, smooth(this.tTop - 0.05, sw.tContact - 0.1, this.t)) : lerp(0.22, q.still ? 0.22 : 0.6, smooth(0.12, 0.4, gone))) : 1;
     q.sure = gone > 0 && this.stage < 3 ? (this.known ? 1 : 1 - 0.95 * smooth(0, 0.05, gone)) : this.stage === 1 && sw ? 0.5 : 1;
     boneDir(frame, B.SPINE2, 1, 0, 0, q.chest[0]); boneDir(frame, B.SPINE2, 0, 1, 0, q.chest[1]); boneDir(frame, B.SPINE2, 0, 0, -1, q.chest[2]);
     // the shoulders go with the hands, as these were led a moment ago

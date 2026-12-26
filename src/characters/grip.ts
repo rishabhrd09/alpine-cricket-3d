@@ -142,6 +142,8 @@ export interface Hold2 {
   /** he is waiting for the ball: the bat stays as he took it, whatever the other hand is off to do */ wait: boolean;
   /** how much it matters to him which way the face looks: 1 as he was told, near 0 with the ball gone and only his wrists to please */ sure: number;
   /** how far the elbows are where they were found to be easiest for the whole of the swing, and best left there, 0..1 */ told: number;
+  /** how much he means the face to stay as it is, about the handle: 1 while he holds a dead bat to the bowler */ still?: number;
+  /** how quick his arms are about it: 1 in a stroke, less when it is over and there is no hurry */ pace?: number;
   /** how much of a say his hands have in where the bat goes and how it lies: 1 with it held up and waiting, little once it is on its way */ own: number;
   /** how much he wants his arms long: 1 reaching out after the ball he has just hit as hard as he can */ long: number;
   /** 1 for a right-hander, -1 for the other */ m: number; /** size of the man */ k: number;
@@ -231,7 +233,7 @@ export class Arms {
       phi = clamp(G[0] + clamp(go, -1.2, 1.2) * k, -GIVES[0].most, GIVES[0].most); x[0] = phi;
     }
     // (where it was all worked out beforehand they add little to it)
-    const firm = (1 + 1.5 * q.told) / (GIVES[0].ease * (1 + 5 * (1 - q.sure)));
+    const firm = (1 + 1.5 * q.told + 4 * (q.still ?? 0)) / (GIVES[0].ease * (1 + 5 * (1 - q.sure)));
     const calm = !fresh && this.last < 3 && q.told === 0; this.beat = fresh ? 0 : 1 - this.beat;
     const plan = [0, 0]; let led = 9;
     let worst = 0;
@@ -306,9 +308,9 @@ export class Arms {
         }
       }
     }
-    const f = fresh ? 1 : 1 - Math.exp(-60 * dt), rate = fresh ? 9 : 6 * dt, swing = fresh ? 9 : (26 + 14 * q.told) * dt;
+    const f = fresh ? 1 : 1 - Math.exp(-60 * dt), pace = q.pace ?? 1, rate = fresh ? 9 : 6 * dt, swing = fresh ? 9 : (26 + 14 * q.told) * pace * dt;
     G[0] = phi;
-    for (let i = 0; i < 6; i++) { const most = fresh ? 9 : GIVES[i].rate * dt; G[i] += clamp((x[i] - G[i]) * f, -most, most); }
+    for (let i = 0; i < 6; i++) { const most = fresh ? 9 : GIVES[i].rate * (i ? 1 : pace) * dt; G[i] += clamp((x[i] - G[i]) * f, -most, most); }
     this.led(q, free, G);
     worst = 0;
     for (let h = 0; h < 2; h++) {
