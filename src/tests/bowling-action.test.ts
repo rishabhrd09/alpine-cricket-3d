@@ -154,6 +154,102 @@ test('each has his own front knee, front arm and head, and nobody stands still o
   t.diagnostic(Object.entries(seen).map(([k, v]) => `${k} ${v.knee.toFixed(0)}/${v.elbow.toFixed(0)}/${v.head.toFixed(0)}/${v.hang.toFixed(0)}/${(v.pause * 100).toFixed(1)}`).join('; '));
 });
 
+/** Turn of a bone about its own length since `was`, deg. */
+function spun(r: Rig, bone: number, was: readonly number[]): number {
+  const o = bone * 4, q = r.wq, [x, y, z, w] = was, b = w * q[o + 1] - y * q[o + 3] + x * q[o + 2] - z * q[o], a = w * q[o + 3] + x * q[o] + y * q[o + 1] + z * q[o + 2], d = (2 * Math.atan2(b, a) * 180) / Math.PI;
+  return d - 360 * Math.round(d / 360);
+}
+/** A hand against its forearm, as a doctor would measure it, deg: bent towards the palm (+) or laid back (-), towards the thumb (+) or the little finger (-). */
+function wrist(r: Rig, right: boolean): [number, number] {
+  const h = (right ? B.HAND_R : B.HAND_L) * 4, x = r.lq[h], y = r.lq[h + 1], z = r.lq[h + 2], w = r.lq[h + 3], turn = 2 * Math.atan2(y, w), m = right ? 1 : -1, deg = 180 / Math.PI;
+  // where the fingers go, seen from the forearm turned as far as the hand is
+  const fx = -2 * (x * y - z * w), fy = -(1 - 2 * (x * x + z * z)), fz = -2 * (y * z + x * w), c = Math.cos(turn), n = Math.sin(turn);
+  return [Math.atan2(-m * (fx * c - fz * n), -fy) * deg, Math.asin(Math.max(-1, Math.min(1, -(fx * n + fz * c)))) * deg];
+}
+
+test('first the hips come round, then the shoulders, then the arm, and all of it before the ball has gone', (t) => {
+  let widest = 0, latest = -1, who = '';
+  for (const [name, b, scale] of everybody) {
+    const act = planAction(b, 'over', 0, 0, scale), { tBackFoot: tB, tRelease: tR } = act.run, m = b.arm === 'left' ? -1 : 1, H = b.arm === 'left' ? B.HAND_L : B.HAND_R, peak = { hips: [0, 0], chest: [0, 0], hand: [0, 0] };
+    let was: number[][] = [], hand: Vec3 | null = null, apart = 0;
+    play(act, (r, time) => {
+      const now = [B.HIPS, B.SPINE2].map((j) => Array.from(r.wq.subarray(j * 4, j * 4 + 4))), h = at(r, H), k = time - tR;
+      if (was.length && time > tB && k < 0.12) {
+        const seen = { hips: k < 0 ? spun(r, B.HIPS, was[0]) * m : 0, chest: spun(r, B.SPINE2, was[1]) * m, hand: far(h, hand!) };
+        for (const n of ['hips', 'chest', 'hand'] as const) if (seen[n] > peak[n][0]) peak[n] = [seen[n], k];
+      }
+      if (time > tB && k < 0) { const [q, p, u, v] = [B.UARM_L, B.UARM_R, B.THIGH_L, B.THIGH_R].map((j) => at(r, j)), d = Math.atan2(q[1] - p[1], q[0] - p[0]) - Math.atan2(u[1] - v[1], u[0] - v[0]); apart = Math.max(apart, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * (180 / Math.PI)); }
+      was = now; hand = h;
+    });
+    const [a, c, d] = [peak.hips[1], peak.chest[1], peak.hand[1]], says = `hips ${(a * 1000).toFixed(0)}, shoulders ${(c * 1000).toFixed(0)}, hand ${(d * 1000).toFixed(0)} ms`;
+    assert.ok(a < c - 0.02 && c < d - 0.01, `${name}: ${says}`);
+    assert.ok(d < 0.012, `${name}: the hand is still getting faster when the ball has gone, ${says}`);
+    assert.ok(apart > 25 && apart < 72, `${name}: shoulders ${apart.toFixed(0)} degrees behind the hips`);
+    widest = Math.max(widest, apart); if (d > latest) { latest = d; who = name; }
+  }
+  t.diagnostic(`shoulders behind the hips by ${widest.toFixed(0)} degrees at most; the hand is at its fastest ${(latest * 1000).toFixed(0)} ms from release at the latest (${who})`);
+});
+
+test('no wrist does what a wrist cannot, and neither hand is ever dead', (t) => {
+  const seen = [0, 0, 0, 0];
+  for (const [name, b, scale] of everybody) for (const side of ['over', 'round'] as const) {
+    if (side === 'round' && b.signature && SIGNATURE_ACTIONS[b.signature]) continue;
+    const act = planAction(b, side, 0, 0, scale), tR = act.run.tRelease, most = [[0, 0], [0, 0]];
+    play(act, (r, time) => {
+      for (const right of [false, true]) {
+        const [bent, aside] = wrist(r, right), when = `${name}, ${side}: ${(right === (b.arm === 'right')) ? 'bowling' : 'other'} hand at ${(time - tR).toFixed(2)}`, o = most[right ? 1 : 0];
+        assert.ok(bent > -70 && bent < 75, `${when} is bent by ${bent.toFixed(0)}`);
+        assert.ok(aside > -34 && aside < 21, `${when} is ${aside.toFixed(0)} to the side`);
+        if (time > act.run.tBackFoot - 0.3 && time < tR + 0.3) { o[0] = Math.min(o[0], bent); o[1] = Math.max(o[1], bent); }
+        seen[0] = Math.min(seen[0], bent); seen[1] = Math.max(seen[1], bent); seen[2] = Math.min(seen[2], aside); seen[3] = Math.max(seen[3], aside);
+      }
+    });
+    for (const [low, high] of most) assert.ok(high - low > 20, `${name}, ${side}: a hand hardly moves on its arm, ${(high - low).toFixed(0)} degrees`);
+  }
+  t.diagnostic(`bent from ${seen[0].toFixed(0)} to ${seen[1].toFixed(0)}, aside from ${seen[2].toFixed(0)} to ${seen[3].toFixed(0)} degrees`);
+});
+
+test('the ball is held in the fingers, off the palm, and does not slip about in the hand', () => {
+  for (const [name, b, scale] of signatures) {
+    const act = planAction(b, 'over', 0, 0, scale), right = b.arm === 'right', H = right ? B.HAND_R : B.HAND_L, m = right ? -1 : 1, h: Vec3 = [0, 0, 0];
+    let last: Vec3 | null = null;
+    play(act, (r, time) => {
+      if (time > act.run.tRelease + 0.001) return;
+      ballInHand(r, b.arm, h);
+      // as the hand sees it: out of the palm, along the fingers, towards the thumb
+      const o = at(r, H), d = h.map((x, i) => x - o[i]), axis = (x: number, y: number, z: number): number => { const e = at(r, H, x, y, z); return d.reduce((n, v, i) => n + v * (e[i] - o[i]), 0) / far(e, o); }, now: Vec3 = [axis(m, 0, 0), axis(0, -1, 0), axis(0, 0, -1)];
+      assert.ok(now[0] > 0.058 * scale && now[1] > 0.06 * scale && now[1] < 0.11 * scale && now[2] > 0.02 * scale, `${name}: ${now.map((x) => (x * 100).toFixed(1))} cm at ${(time - act.run.tRelease).toFixed(2)}`);
+      // it rolls up to the tips of his fingers in the last few hundredths of a second, and nowhere before that
+      if (last) assert.ok(far(now, last) < (time > act.run.tRelease - 0.03 ? 0.016 : 0.004), `${name}: the ball moves ${(far(now, last) * 1000).toFixed(0)} mm in the hand at ${(time - act.run.tRelease).toFixed(2)}`);
+      last = now;
+    });
+  }
+});
+
+test('the follow-through starts as the ball goes and runs on without a break', (t) => {
+  let slack = 9, who = '';
+  for (const [name, b, scale] of everybody) {
+    const act = planAction(b, 'over', 0, 0, scale), tR = act.run.tRelease, S = b.arm === 'left' ? B.UARM_L : B.UARM_R, up: number[] = [], pace: number[] = [], round: number[] = [];
+    let hand: Vec3 | null = null, was: number[] | null = null;
+    play(act, (r, time) => {
+      const k = time - tR; if (k < -0.02 || k > 0.3) return;
+      const p = at(r, S + 2), n = at(r, B.SPINE2), h: Vec3 = [p[0] - n[0], p[1] - n[1], p[2] - n[2]];
+      if (hand && was) { pace.push(far(h, hand) * HZ); round.push(spun(r, B.SPINE2, was) * HZ * (b.arm === 'left' ? -1 : 1)); up.push(p[2]); }
+      hand = h; was = Array.from(r.wq.subarray(B.SPINE2 * 4, B.SPINE2 * 4 + 4));
+    });
+    const i = 2, j = i + Math.round(0.05 * HZ);
+    // within a twentieth of a second the hand is on its way down and slowing, and the shoulders are still going round
+    assert.ok(up[j] < up[i] - 0.15, `${name}: the hand is ${((up[i] - up[j]) * 100).toFixed(0)} cm lower 50 ms after release`);
+    assert.ok(pace[j] < pace[i] * 0.97 && pace[j] > pace[i] * 0.35, `${name}: the hand goes at ${pace[i].toFixed(1)} and then ${pace[j].toFixed(1)} m/s`);
+    assert.ok(Math.min(...round.slice(i, j)) > 60, `${name}: the shoulders stop at ${Math.min(...round.slice(i, j)).toFixed(0)} degrees a second`);
+    // and it does not stop anywhere on its way down and across him
+    const least = Math.min(...pace.slice(i, i + Math.round(0.16 * HZ)));
+    assert.ok(least > 1.5, `${name}: the arm stops in the follow-through, ${least.toFixed(1)} m/s`);
+    if (least < slack) { slack = least; who = name; }
+  }
+  t.diagnostic(`the hand never goes slower than ${slack.toFixed(1)} m/s in the first sixth of a second (${who})`);
+});
+
 test('no two balls are bowled quite alike, and every one of them comes from the hand', () => {
   for (const [name, b, scale] of signatures) {
     const seen = [1, 2, 3].map((ball) => {
