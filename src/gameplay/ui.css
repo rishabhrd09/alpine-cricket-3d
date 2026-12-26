@@ -164,6 +164,8 @@ body { margin: 0; overflow: hidden; color: var(--ink); font: 400 1rem/1.4 var(--
 .strokepad span { display: flex; align-items: center; gap: .4rem; padding: .3rem .4rem; border-radius: 6px; background: rgba(9, 15, 21, .62); border: 1px solid rgba(255, 255, 255, .1); font: 500 1.04rem/1.1 var(--display); white-space: nowrap; transition: background .08s, color .08s; }
 .strokepad span.on { background: var(--gold); border-color: var(--gold); color: #17120a; text-shadow: none; }
 .strokepad span.on kbd { border-color: rgba(23, 18, 10, .5); }
+/* what is said stands above the keys, not on them */
+.hud:has(.strokes.on:not(.bare)) .banner { bottom: 14.8rem; }
 .strokes .more { margin-top: .45rem; font: 500 .98rem/1.3 var(--display); color: var(--soft); white-space: nowrap; }
 .strokes.bare :is(.strokepad, .more) { display: none; }
 .strokes.bare { left: 50%; bottom: 6.4rem; transform: translateX(-50%); width: auto; text-align: center; } .strokes.bare .mind { font-size: 1.9rem; }
