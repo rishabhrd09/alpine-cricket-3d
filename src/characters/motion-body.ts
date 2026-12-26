@@ -151,6 +151,7 @@ export class Motion {
   private readonly scratch: Rig = makeRig(1);
   /** seconds since the person came to rest */ still = 0;
   /** the same as a weight that comes and goes smoothly, for idle hands */ calm = 0; private calmV = 0;
+  /** 1 while he waits close to the bat with his hands together, and going down to 0 once he does something else */ hands = 0;
   /** seconds for which what he looks at has stayed where it is */ settled = 0; private seenX = 0; private seenY = 0;
   /** keeps account of that */ sees(x: number, y: number): void { this.settled = Math.hypot(x - this.seenX, y - this.seenY) < 0.03 ? this.settled + this.dt : 0; this.seenX = x; this.seenY = y; }
   /** cycles a second as the recording is asked for them: they change gradually, or a foot in the air hops */ private beat = 0;

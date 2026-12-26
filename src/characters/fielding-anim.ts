@@ -10,7 +10,7 @@ import { EASY, curve, ease1, hash, motionOf, overlay, pathOf, poise, wander } fr
 import type { Motion, Playing, Stance } from './motion-body.ts';
 import { clipAt, makeMoment } from './recorded.ts';
 import type { ClipName, Moment } from './recorded.ts';
-import { aimKnee, SLANT } from './skeleton.ts';
+import { FARM, PALM, UARM, aimKnee, SLANT } from './skeleton.ts';
 import type { BodyPose, Rig } from './skeleton.ts';
 
 export { strideLength } from './motion-body.ts';
@@ -113,7 +113,7 @@ export function movingPose(pose: BodyPose, who: Mover, now: number): BodyPose {
       arm(1, k, 0.2, -0.05, 1.56, 0.3, -1, -0.5, 0.75); P.headPitch = -0.3 * k;
       break;
     }
-    default: if (m.role === 'batter') batsman(); else { upright(9); habits(M.calm); }
+    default: if (m.role === 'batter') batsman(); else { upright(9); waiting(); if (M.hands <= 0) habits(M.calm * (m.act === 'move' ? smooth(0.7, 1.5, m.t) : 1)); } // (nobody who has just set off touches his cap)
   }
   M.fresh = false;
   return P;
@@ -226,7 +226,7 @@ function ready(): void {
     M.play(P, m, O, playing('low', 1.95 + 0.28 * rock, hash(s * 17) > 0.5));
     onKnees(first * (1 - smooth(0, 0.45, down)));
     low(smooth(0.25, 1, down), 0.31, lerp(0.42, 0.33, near) + 0.05 * s, 0.05);
-    look();
+    look(); M.hands = down;
     return;
   }
   // Walking in with the bowler, loose at first and lower with every step; a small hop as the ball is let go, so that he
@@ -253,6 +253,9 @@ function low(w: number, f: number, z: number, apart = 0.1): void {
   const x = M.joint.neck[0] + f;
   for (const i of [0, 1] as const) { const s = i ? -1 : 1; arm(i, w, x, s * apart, z, -0.35, s, -0.35, 0.1); palm(i, w, 0.55, -s * 0.3, -0.8, 0.8, -s * 0.35, 0.5); }
 }
+
+/** Off to a ball out of the crouch: for the first steps the hands stay together in front, ready for it, instead of swinging. */
+function waiting(): void { const w = smooth(0, 0.55, M.hands); if (w > 0) { M.hands = Math.max(0, M.hands - M.dt / 0.5); low(w, 0.32, M.joint.neck[2] - 0.56, 0.07); } }
 
 /** The keeper: right down on his haunches on the balls of his feet, gloves together on the turf between them. */
 function crouch(): void {
@@ -438,6 +441,8 @@ function lie(o: Moment, e: number, roll: number): void {
 const LYING = 0.135, FALLS = 1.1; /** a batter goes down a little slower: his hands have nothing to be in time for */ const BATTING = 0.75;
 /** The hips of a diver as he gets to the ball at that height, m, and how fast they are going up then, m/s. */
 const flies = (z: number): number => clamp(0.34 + (z - 0.15) * 0.62, 0.34, 1.02 + 0.17 * smooth(1.45, 1.9, z)), falls = (z: number): number => -FALLS * (1 - smooth(0.25, 0.9, z));
+/** From the shoulder to the palm of an arm at full stretch, a little less than all of it, m. */
+const REACHES = (UARM + FARM + PALM) * 1.4;
 /** Seconds into a dive at which he is down on the ground. */
 export function landsAt(who: Mover): number { const bat = who.act === 'diveIn', z = bat ? 0.15 : who.tz / who.scale, v = falls(z); return (0.27 + (v + Math.sqrt(v * v + 19.6 * (flies(z) - LYING - 0.03))) / 9.8) / (bat ? BATTING : 1); }
 /** A dive that gets to the ball at t = 0.27: driven off the near leg, long and level in the air with the chest turned to where the ball comes from, down on forearm, chest and hip, a slide on them, and up again. */
@@ -448,13 +453,15 @@ function dive(): void {
   if (M.memo === 0) { const b = wrapAngle(Math.atan2(m.ly - m.ty, m.lx - m.tx) - m.hd), q = Math.sin(b); M.memo = bat ? 0.001 : clamp(q * 1.25, -1, 1) * 0.95 || 0.001; }
   const turn = M.memo, flank = Math.abs(Math.sin(turn)), rests = LYING + 0.07 * flank, wide = Math.abs(turn) > 0.35, main: 0 | 1 = (wide ? turn > 0 : m.side > 0) ? 1 : 0, off = (1 - main) as 0 | 1, s = main ? 1 : -1, z0 = bat ? 0.1 : clamp(m.tz / m.scale, 0.05, 1.9);
   const tall = bat ? 0 : smooth(1.1, 1.9, z0);
+  // both hands go to the ball when it is in reach of both, always when the upper one is the one he throws with, which has the ball afterwards
+  const own = !bat && off === (m.side > 0 ? 1 : 0), both = bat ? 0 : own ? 1 : 0.95 * (1 - smooth(0.4, 0.62, Math.abs(turn)));
   // the hips at the moment of the catch, and falling from there
   const top = bat ? 0.36 : flies(z0), vz = bat ? -FALLS : falls(z0), fall = Math.max(0, t - 0.27), on = smooth(lands - 0.05, lands + 0.08, t), up = smooth(rise - 0.2, rise, t);
   const drop = t < 0.27 ? ease1([[0, 0.93], [0.07, 0.81], [0.14, lerp(0.63, 0.86, smooth(0.3, 1.2, z0))], [0.27, top]], t) : Math.max(rests, top + vz * fall - 4.9 * fall * fall);
   const e = Math.max(0.05, ease1([[0, 1.3], [0.07, 1.05], [0.15, 0.58 + 0.25 * tall], [0.27, 0.16 + 0.16 * smooth(0.3, 1.2, z0) + 0.42 * tall], [lands, 0.07 + 0.04 * flank], [lands + 0.12, 0.1 + 0.05 * flank]], t)), roll = turn * (1 - 0.35 * smooth(lands + 0.1, rise + 0.1, t));
   lie(O, e, roll);
-  // long in the air, arched as he slides, the head up
-  O.px = lerp(0, -0.08, smooth(0.1, 0.27, t)); O.py = 0; O.pz = drop + 0.012 * Math.sin(Math.PI * clamp01((t - lands) / 0.14));
+  // long in the air, arched as he slides, the head up; the hips stay back so far that he gets to the ball with the arm, or both of them, at full stretch
+  O.px = bat ? lerp(0, -0.08, smooth(0.1, 0.27, t)) : lerp(-(0.22 + 0.06 * flank - 0.16 * tall - (own ? 0.1 * flank : 0)) * smooth(0.05, 0.27, t), -0.08, smooth(lands - 0.05, rise, t)); O.py = 0; O.pz = drop + 0.012 * Math.sin(Math.PI * clamp01((t - lands) / 0.14));
   O.chestYaw = 0; O.chestLean = -0.1 - 0.16 * smooth(0.12, 0.27, t) - 0.12 * on; O.chestBend = -s * (wide ? 0.1 : 0.04) * (1 - on);
   // legs in line behind him, one a little bent; they whip up as the chest lands and come down again
   const ce = Math.cos(e), se = Math.sin(e), ff = Math.cos(roll) * se, fl = Math.sin(roll), fz = -Math.cos(roll) * ce, rf = fl * se, rl = -Math.cos(roll), rz = -fl * ce, kick = Math.sin(Math.PI * clamp01((t - lands + 0.03) / 0.36)) * (0.75 + 0.5 * m.seed);
@@ -468,17 +475,20 @@ function dive(): void {
     if (i === push[0] && t < 0.13) F.pitch = -9;
   }
   M.thrown(P, m, O); P.level = 0.5;
-  M.swingArms(P, m);
-  const J = M.joint, S = J.neck, g = local(m.tx, m.ty, z0 * m.scale, _c), go = smooth(0.02, 0.21, t), held = smooth(0.29, lands + 0.06, t), low = bat ? 0.09 : 0.095;
-  const f = lerp(clamp(g[0], S[0] + 0.2, S[0] + 0.68), S[0] + lerp(0.47, 0.6, flank), held), l = lerp(clamp(g[1], S[1] - 0.32, S[1] + 0.32), S[1] - s * 0.13, held), z = lerp(Math.max(low, g[2]), low + 0.03, held);
+  M.swingArms(P, m); waiting();
+  const J = M.joint, S = J.neck, g = M.lag; if (t <= 0.27 || M.fresh) local(m.tx, m.ty, z0 * m.scale, g); // (once caught the ball flies on with him)
+  const go = smooth(0.02, 0.21, t), held = smooth(0.29, lands + 0.06, t), low = bat ? 0.09 : 0.095;
+  let f = lerp(clamp(g[0], S[0] + 0.2, S[0] + (bat ? 0.68 : 0.86)), S[0] + lerp(0.47, 0.6, flank), held), l = lerp(clamp(g[1], S[1] - 0.32, S[1] + 0.32), S[1] - s * 0.13, held), z = lerp(Math.max(low, g[2]), low + 0.03, held);
+  if (own) { const U = off ? J.shR : J.shL, a = f - U[0], b = l - U[1], c = z + 0.045 - U[2], k = Math.min(1, REACHES / Math.hypot(a, b, c)); f = U[0] + a * k; l = U[1] + b * k; z = U[2] + c * k - 0.045; } // (no further than the upper hand can go with it)
   M.armRound(P, m, main, go, bat ? S[0] + 0.52 : f, bat ? -0.14 : l, bat ? low : z, 0.1, wide ? -0.6 * s : -s, lerp(-0.5, 0.45, Math.max(on, flank * smooth(0.7, 0.3, z0))), bat ? 0.95 : 0.12 + 0.65 * smooth(0.25, 0.31, t));
   if (!bat && up > 0) { const g1 = main ? -1 : 1; arm(main, up, S[0] + 0.24, g1 * 0.27, 0.085, -0.6, g1, 0.5, 0.5); }
   if (bat) carryBat(go, 0.96, -0.02, -0.12); else palm(main, go * (1 - 0.4 * held), 0.92, 0, 0.12, 0.1 - 0.1 * held, wide ? s * 0.5 : -s * 0.2, lerp(0.95, 0.86, smooth(0.2, 0.6, z0)));
-  // the other hand helps with the ball when it is in reach, and then breaks the fall
-  // (always when it is the one he throws with, which has the ball afterwards)
-  const own = !bat && off === (m.side > 0 ? 1 : 0), both = bat ? 0 : own ? 0.95 : 0.7 * (1 - smooth(0.7, 1.05, Math.abs(turn))), side = off ? -1 : 1, sh = off ? J.shR : J.shL;
+  // the other hand helps with the ball, or breaks the fall
+  const side = off ? -1 : 1, sh = off ? J.shR : J.shL;
+  // one-handed: this arm is left loosely bent in front of the body, its elbow back towards the hip
+  const x1 = bat ? sh[0] + 0.42 : S[0] - 0.36 * ce + 0.27 * ff, y1 = bat ? sh[1] + side * 0.08 : S[1] + 0.27 * fl, z1 = bat ? Math.max(0.12, sh[2] + 0.02) : Math.max(0.1, S[2] - 0.36 * se + 0.27 * fz), loose = bat ? 0 : 1 - both;
   const out = own ? 0.25 * smooth(lands, rise, t) : on;
-  M.armRound(P, m, off, go, lerp(lerp(sh[0] + 0.42, f - 0.02, both), sh[0] + 0.24, out), lerp(lerp(sh[1] + side * 0.08, l + side * 0.055, both), S[1] + side * 0.3, out), lerp(lerp(Math.max(0.12, sh[2] + 0.02), z + 0.04, both), 0.05, out), -0.1, side, lerp(-0.2, 0.4, on), own ? 0.12 + 0.6 * smooth(0.25, 0.31, t) : 0.08);
+  M.armRound(P, m, off, go, lerp(lerp(x1, f - 0.01, both), sh[0] + 0.24, out), lerp(lerp(y1, l + side * 0.035, both), S[1] + side * 0.3, out), lerp(lerp(z1, z + 0.045, both), 0.05, out), -0.1 - 0.7 * loose * (1 - out), side * (1 - 0.4 * loose) - 0.5 * fl * loose * (1 - out), lerp(-0.2, bat ? 0.4 : 0.75, Math.max(on, loose, bat ? 0 : flank)), own ? 0.12 + 0.6 * smooth(0.25, 0.31, t) : 0.08);
   if (!bat && up > 0) arm(off, up, S[0] + 0.24, side * 0.27, own ? 0.085 : 0.06, -0.6, side, 0.5, own ? 0.7 : 0);
   palm(off, go * (own ? 0.8 : on), 0.92, side * 0.35, -0.05, 0, own ? -side * 0.6 : 0, -1);
   P.stretch = 0.14 * smooth(0.12, 0.25, t) * (1 - on);
