@@ -152,7 +152,7 @@ export class Game {
     this.menus.close(); this.leaveRoam(); this.menus.landing = plan.settings.scenario && plan.settings.format === 'test' ? 'challenge' : null;
     const s = plan.settings, humans: [boolean, boolean] = plan.part === 'watch' ? [false, false] : [true, plan.part === 'two'];
     if (plan.part === 'bat' && s.format !== 'nets' && !from) s.first = 0;
-    const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, assist: this.profile.settings.assist, difficulty: this.profile.settings.difficulty, seed: s.seed && (this.fixedSeed || from) ? s.seed : Math.floor(Math.random() * 1e9) });
+    const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, attack: this.profile.settings.attack, assist: this.profile.settings.assist, difficulty: this.profile.settings.difficulty, seed: s.seed && (this.fixedSeed || from) ? s.seed : Math.floor(Math.random() * 1e9) });
     this.world.setTime(m.settings.tod, m.settings.sky);
     // a side that only bowls bowls first; anything else is up to the toss
     if (from) m.resume(from.state);
@@ -220,7 +220,7 @@ export class Game {
     this.director.television = s.television; this.director.replays = s.replays; this.controls.hints = s.hints;
     this.batCamera = s.batCamera; this.bowlCamera = s.bowlCamera;
     this.view.streaks = s.trail;
-    if (this.m && !this.demo) { const t = this.m.settings; t.assist = s.assist; t.autoRun = s.autoRun; t.difficulty = s.difficulty; this.point(); }
+    if (this.m && !this.demo) { const t = this.m.settings; t.assist = s.assist; t.autoRun = s.autoRun; t.difficulty = s.difficulty; this.m.setAttack(s.attack); this.point(); }
     this.webcam?.setAssist(s.assist);
     saveProfile(this.profile);
   }
@@ -501,6 +501,12 @@ export class Game {
       case 'KeyM': if (!m.humanBats || this.director.busy) return true; break;
       case 'KeyB': this.openCard(); return true;
       case 'KeyH': this.profile.settings.hints = this.controls.hints = this.controls.always = !this.profile.settings.hints; saveProfile(this.profile); return true;
+      case 'KeyG': {
+        if (!m.humanBats) return true;
+        if (!m.mayAttack) { this.hud.say('Not in a Test', 'The attacking mode is for the shorter games', 2); return true; }
+        const on = m.setAttack(!m.settings.attack); this.profile.settings.attack = on; saveProfile(this.profile); this.audio.ui('select');
+        this.hud.say(on ? 'Attacking' : 'By the book', on ? 'He moves about his crease with your aim, and any stroke is on' : 'Textbook stance and strokes', 2); return true;
+      }
       case 'KeyR': if (m.requestReview()) this.audio.ui('confirm'); return true;
       case 'KeyF': if (m.humanBowls && (m.phase === 'setup' || m.phase === 'over')) { this.paused = true; this.editor.open(m, this.controls.flipped(m)); this.audio.ui('select'); } return true;
       case 'Enter': case 'NumpadEnter': this.skip(); return true;

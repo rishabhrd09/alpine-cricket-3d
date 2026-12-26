@@ -24,6 +24,7 @@ export interface BatContext {
   /** what the ball will do, and what it looks like doing: the difference is the late movement */ path: BallPath; ghost: BallPath;
   /** fielders, pitch frame */ field: readonly Spot[];
   keeperUp: boolean; freeHit: boolean;
+  /** he is out to hit this one whatever it is, and has moved so far to leg (+) as it was bowled */ bold?: boolean; moved?: number;
   /** the last few strokes he has played, latest last */ lately?: readonly Stroke['kind'][];
   rng: Rng;
 }
@@ -179,8 +180,9 @@ export function cleanStrike(skill: number, threat: number, hard: number, mode: 0
 
 export function decideBat(c: BatContext): BatDecision {
   const { player, hand, sit, delivery, rng } = c, own = player.signature ? SIGNATURE_BATTING[player.signature] : undefined, set = setness(c.faced), skill = clamp01(player.bat * lerp(0.86, 1.04, set)), spin = delivery.spin;
-  const read = readBall(c.ghost, hand, spin, lerp(0.075, 0.02, skill), rng), fast = smooth(95, 150, delivery.kmh);
-  const tempo = c.freeHit ? 1 : clamp01(sit.tempo + (player.attack - 0.58) * 0.45 - (1 - set) * 0.14 * (1 - sit.tempo)), cost = c.freeHit ? 1.2 : sit.wicketCost * lerp(0.55, 1.12, skill);
+  const read = readBall(c.ghost, hand, spin, lerp(0.075, 0.02, skill), rng), wideOf = read.line, bold = c.bold ?? false, fast = smooth(95, 150, delivery.kmh);
+  read.line += c.moved ?? 0;
+  const tempo = c.freeHit ? 1 : bold ? Math.max(0.9, sit.tempo) : clamp01(sit.tempo + (player.attack - 0.58) * 0.45 - (1 - set) * 0.14 * (1 - sit.tempo)), cost = c.freeHit ? 1.2 : sit.wicketCost * lerp(0.55, 1.12, skill);
   const o = read.line, h = read.height, short = read.bounceX > 8 || (!spin && h > 1.05) || (spin && read.bounceX > 5.6), fullToss = !(read.bounceX > 0.4);
   const nat = natural(o, short);
 
@@ -199,7 +201,7 @@ export function decideBat(c: BatContext): BatDecision {
   interface Option { stroke: Stroke | null; duck?: boolean; u: number; clean: number }
   const options: Option[] = [];
   // leaving it alone
-  const safe = end > 0.26 || end < -0.24 || over > 0.98, wide = o > 0.95 || o < -0.42 || h > 2;
+  const safe = end > 0.26 || end < -0.24 || over > 0.98, wide = wideOf > 0.95 || wideOf < -0.42 || h > 2;
   // nobody lifts his bat out of the way of one that need only move a little to take the off stump
   if (end > 0.38 || end < -0.32 || over > 1.04) options.push({ stroke: null, clean: 1, duck: h > 1.3 && Math.abs(o) < 0.32, u: (wide ? 1.1 : 0.02) + urge.leave - (Math.abs(o) < 0.3 ? 0.1 : 0) + (own?.leaves ?? 0) });
   // a named batter looks for his own strokes, and more so when runs are what is wanted
@@ -214,11 +216,11 @@ export function decideBat(c: BatContext): BatDecision {
   const strength = lerp(0.2, 1, player.power), inSpeed = (delivery.kmh / 3.6) * 0.86;
   for (const aim of own?.likes?.reverseramp ? [...AIMS, 164] : AIMS) for (const [mode, soft] of [[0, 0.05], [0, 0.12], [0, 0.19], [1, 1], [2, 1]] as const) {
     const power = mode === 0 ? soft : mode === 1 ? lerp(0.27, 0.54, strength) + 0.13 * tempo : lerp(0, 0.7, strength);
-    const s = chooseStroke({ aim, mode: mode === 2 ? 'loft' : 'ground', foot: 'auto', power }, read, own?.likes);
+    const s = chooseStroke({ aim, mode: mode === 2 ? 'loft' : 'ground', foot: 'auto', power }, read, own?.likes, bold);
     if (Math.abs(s.aim - aim) > 14) continue;                                        // it cannot be hit there
-    if ((s.kind === 'scoop' || s.kind === 'reverseramp') && (tempo < (fond(s.kind) > 0.15 ? 0.45 : 0.75) || skill < 0.75)) continue;
-    if (s.kind === 'switchhit' && tempo < (spin ? 0.4 : 0.62)) continue;
-    if ((s.kind === 'reversesweep' || s.kind === 'sweep' || s.kind === 'paddle') && !spin) continue;
+    if ((s.kind === 'scoop' || s.kind === 'reverseramp') && !bold && (tempo < (fond(s.kind) > 0.15 ? 0.45 : 0.75) || skill < 0.75)) continue;
+    if (s.kind === 'switchhit' && !bold && tempo < (spin ? 0.4 : 0.62)) continue;
+    if ((s.kind === 'reversesweep' || s.kind === 'sweep' || s.kind === 'paddle') && !spin && !bold) continue;
     const spec = STROKES[s.kind as SwungKind], ease = 1 - clamp(fond(s.kind) * 2, 0, 0.6), ill = awkward(s.kind, read, s.power, fast) * (1 - clamp(fond(s.kind) * 1.7, 0, 0.7)) * (aim < -15 ? 1 - 0.85 * (own?.toLeg ?? 0) : 1), bend = against(aim, nat, o, short, spin, mode === 2, tempo) * Math.min(ease, aim < -15 && aim > -130 ? 1 - 0.55 * (own?.toLeg ?? 0) : 1), cross = isCross(s.kind);
     const clean = clamp(cleanStrike(skill, threat, HARD[s.kind] ?? 1, mode, bend) - ill * lerp(0.2, 0.1, tempo), 0.05, 0.97), exit = exitSpeed(lerp(spec.v0, spec.v1, s.power), inSpeed);
     // a bad stroke that does not find the bat can find the stumps, or the edge

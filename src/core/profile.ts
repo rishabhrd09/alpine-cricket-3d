@@ -7,7 +7,7 @@ import type { AssistLevel, MatchSettings } from '../gameplay/match-controller.ts
 export interface Settings {
   quality: QualityName | 'auto';
   volume: { master: number; sfx: number; crowd: number; ambience: number; ui: number };
-  assist: AssistLevel; difficulty: number; autoRun: boolean;
+  assist: AssistLevel; difficulty: number; autoRun: boolean; /** batters out to hit everything, in anything but a Test */ attack: boolean;
   batCamera: 'broadcast' | 'chase' | 'helmet' | 'stump'; bowlCamera: 'broadcast' | 'bowler' | 'stump';
   /** cuts to the umpire, the huddle and slow motion when the ball is dead */ television: boolean; replays: boolean;
   trail: boolean; hints: boolean; /** a sentence on every ball: written, read aloud by a voice of this computer, or not at all */ commentary: 'written' | 'spoken' | 'off';
@@ -24,7 +24,7 @@ export interface ChallengeBook { us: string; them: string; stars: Record<string,
 export interface Profile { version: 1; settings: Settings; setup: Partial<MatchSettings>; career: Career; challenge: ChallengeBook }
 
 export const DEFAULTS: Settings = {
-  quality: 'auto', volume: { master: 0.9, sfx: 1, crowd: 0.85, ambience: 0.8, ui: 0.7 }, assist: 'arcade', difficulty: 0.5, autoRun: true,
+  quality: 'auto', volume: { master: 0.9, sfx: 1, crowd: 0.85, ambience: 0.8, ui: 0.7 }, assist: 'arcade', difficulty: 0.5, autoRun: true, attack: false,
   batCamera: 'chase', bowlCamera: 'bowler', television: true, replays: true, trail: true, hints: true, commentary: 'written', scale: 1,
 };
 const NO_CAREER: Career = { matches: 0, won: 0, lost: 0, tied: 0, runs: 0, balls: 0, outs: 0, fours: 0, sixes: 0, best: 0, fifties: 0, hundreds: 0, overs: 0, conceded: 0, wickets: 0, bestBowling: [0, 0], history: [] };
@@ -52,7 +52,7 @@ export function readProfile(text: string | null): Profile {
     version: 1,
     settings: {
       quality: isQuality(s.quality) ? s.quality : 'auto', volume: { master: num(vol.master, D.volume.master, 0, 1), sfx: num(vol.sfx, D.volume.sfx, 0, 1), crowd: num(vol.crowd, D.volume.crowd, 0, 1), ambience: num(vol.ambience, D.volume.ambience, 0, 1), ui: num(vol.ui, D.volume.ui, 0, 1) },
-      assist: one(s.assist, ['arcade', 'authentic', 'raw'], D.assist), difficulty: num(s.difficulty, D.difficulty, 0, 1), autoRun: bool(s.autoRun, D.autoRun),
+      assist: one(s.assist, ['arcade', 'authentic', 'raw'], D.assist), difficulty: num(s.difficulty, D.difficulty, 0, 1), autoRun: bool(s.autoRun, D.autoRun), attack: bool(s.attack, D.attack),
       batCamera: one(s.batCamera, ['broadcast', 'chase', 'helmet', 'stump'], D.batCamera), bowlCamera: one(s.bowlCamera, ['broadcast', 'bowler', 'stump'], D.bowlCamera),
       television: bool(s.television, D.television), replays: bool(s.replays, D.replays), trail: bool(s.trail, D.trail), hints: bool(s.hints, D.hints), commentary: one(s.commentary, ['written', 'spoken', 'off'], D.commentary), scale: num(s.scale, 1, 0.75, 1.4),
     },

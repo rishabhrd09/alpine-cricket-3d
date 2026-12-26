@@ -101,8 +101,8 @@ export class Masterclass {
     // the greats bowl at everybody else, and Australia at the greats
     const them = NATIONS.find((t) => t.id === (team.id === 'grt' ? 'aus' : 'grt')) as Team, able = them.players.filter((p) => p.bowl && (p.bowl.style !== 'pace') === (b.by === 'spin') && p.bowl.accuracy > 0.8 && p.bowl.repertoire.includes(b.kind)), bowler = able[seed % able.length];
     // from the hand straight to the bat: where that line comes down on the pitch
-    const x = b.x + (s.advance ?? 0) * 0.6 + [0, 0.3, -0.3, 0.5, -0.5][n % 5], x0 = L - 1.5, y0 = releaseY(bowler.bowl?.arm ?? 'right', 'over'), y = y0 + ((b.off * os - y0) * (x0 - x)) / (x0 - 1.3), spec = s.stroke === 'leave' || s.stroke === 'duck' ? null : STROKES[s.stroke];
-    return { teams: [team.id, them.id], seed, set: { batter: player.id, bowler: bowler.id, advance: s.advance, plan: { kind: b.kind, side: 'over', x, y, seam: 0, effort: 1, wide: 0 }, stroke: { kind: s.stroke, aim: s.aim ?? b.aims?.[n % 5] ?? spec?.aim ?? 0, power: s.power ?? b.power ?? 0.85, loft: s.loft ?? b.loft ?? 0 } } };
+    const x = (s.x ?? b.x) + (s.advance ?? 0) * 0.6 + [0, 0.3, -0.3, 0.5, -0.5][n % 5], x0 = L - 1.5, y0 = releaseY(bowler.bowl?.arm ?? 'right', 'over'), y = y0 + (((s.off ?? b.off) * os - y0) * (x0 - x)) / (x0 - 1.3), spec = s.stroke === 'leave' || s.stroke === 'duck' ? null : STROKES[s.stroke];
+    return { teams: [team.id, them.id], seed, set: { batter: player.id, bowler: bowler.id, advance: s.advance, move: s.move, plan: { kind: b.kind, side: 'over', x, y, seam: 0, effort: 1, wide: 0 }, stroke: { kind: s.stroke, aim: s.aim ?? b.aims?.[n % 5] ?? spec?.aim ?? 0, power: s.power ?? b.power ?? 0.85, loft: s.loft ?? b.loft ?? 0 } } };
   }
 
   /** Has the ball bowled and the stroke played until it comes off, keeps it on tape and starts to show it. `rest` lets the page breathe; `note` hears everything as it happens. False when something else was chosen meanwhile. */

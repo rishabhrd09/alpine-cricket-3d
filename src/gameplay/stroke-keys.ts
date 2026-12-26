@@ -35,7 +35,7 @@ const FULL = 0.92, SOFT = 0.16;
 const LOW = 0.48, HIGH = 1.12;
 
 /** The stroke for the keys that are down, or null when none of them is a stroke. */
-export function callStroke(keys: ReadonlySet<StrokeKey>, w: Wish, b: BallRead, own?: Partial<Record<StrokeKind, number>>): Called | null {
+export function callStroke(keys: ReadonlySet<StrokeKey>, w: Wish, b: BallRead, own?: Partial<Record<StrokeKind, number>>, bold = false): Called | null {
   const on = (...k: StrokeKey[]): boolean => k.every((x) => keys.has(x)), loft = on('loft'), soft = on('soft') && !loft;
   const short = b.bounceX > (b.spin ? 5.2 : 7.6), back = w.foot === 'back' || (w.foot === 'auto' && short);
   let instead = '';
@@ -44,7 +44,7 @@ export function callStroke(keys: ReadonlySet<StrokeKey>, w: Wish, b: BallRead, o
     const s = STROKES[kind], a = kind === 'scoop' && w.aim > 0 ? w.aim - 360 : w.aim, inside = a >= s.aimMin - 8 && a <= s.aimMax + 8;
     return { stroke: { kind, aim: clamp(inside ? a : natural ?? s.aim, s.aimMin, s.aimMax), power, loft: up, foot: s.foot === 'back' || (back && s.foot === 'front' && s.plane === 'vertical') ? 'back' : 'front' }, name, instead };
   };
-  const plain = (mode: 'ground' | 'loft' | 'defend', power: number, name?: (k: StrokeKind) => string): Called => { const s = chooseStroke({ aim: w.aim, mode, foot: w.foot, power }, b, own); return { stroke: s, name: name ? name(s.kind) : nameOf(s), instead }; };
+  const plain = (mode: 'ground' | 'loft' | 'defend', power: number, name?: (k: StrokeKind) => string): Called => { const s = chooseStroke({ aim: w.aim, mode, foot: w.foot, power }, b, own, bold); return { stroke: s, name: name ? name(s.kind) : nameOf(s), instead }; };
 
   // across the line, on one knee
   if (on('sweep')) {

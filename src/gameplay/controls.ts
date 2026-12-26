@@ -103,7 +103,7 @@ export class Controls {
     if (i.padHeld('A')) k.add(i.lt > 0.5 ? 'push' : 'ground'); if (i.padHeld('B')) k.add('loft'); if (i.padHeld('X')) k.add('soft');
     return k;
   }
-  private call(keys: ReadonlySet<StrokeKey>, m: MatchController): Called | null { const b = m.reads(); return b && callStroke(keys, { aim: this.aim, foot: m.foot }, b, m.fondness()); }
+  private call(keys: ReadonlySet<StrokeKey>, m: MatchController): Called | null { const b = m.reads(); return b && callStroke(keys, { aim: this.aim, foot: m.foot }, b, m.fondness(), m.attacking); }
   /**
    * A stroke key goes down. Close to the ball it is played there and then; pressed early the batter shapes up for it and
    * plays it when the key is let go. A second key makes it another stroke for as long as the bat is still going up.
@@ -239,7 +239,7 @@ export class Controls {
     if (m.humanBats) {
       if (m.live && m.play) return [['KeyE', 'Dive'], ['KeyS', 'Wait'], ['Space', 'Run', 'main']];
       if (m.phase === 'dead' || m.phase === 'over' || this.camera1to1) return [];
-      return [['ShiftLeft', 'Advance'], ['KeyQ', 'Leave'], ['KeyN', 'Sweep'], ['KeyU', 'Pull'], ['KeyO', 'Cover'], ['Comma', 'Cut'], ['KeyI', 'Push'], ['KeyL', 'Defend'], ['KeyK', 'Loft'], ['KeyJ', 'Hit', 'main']];
+      return [...(m.mayAttack ? [['KeyG', m.attacking ? 'By the book' : 'Attack'] as TouchButton] : []), ['ShiftLeft', 'Advance'], ['KeyQ', 'Leave'], ['KeyN', 'Sweep'], ['KeyU', 'Pull'], ['KeyO', 'Cover'], ['Comma', 'Cut'], ['KeyI', 'Push'], ['KeyL', 'Defend'], ['KeyK', 'Loft'], ['KeyJ', 'Hit', 'main']];
     }
     if (m.humanBowls && !m.choosing) {
       if (m.phase === 'setup') return [['KeyF', 'Field'], ['KeyE', 'Seam right'], ['KeyQ', 'Seam left'], ['KeyX', 'Harder'], ['KeyZ', 'Softer'], ['Space', 'Run in', 'main']];

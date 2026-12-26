@@ -27,9 +27,10 @@ const PAGES: Record<Doing, readonly [string, (o: GuideFor) => Child[]]> = {
   bat: ['Batting', () => [
     h('div.two', {},
       h('div', {}, h('h3', {}, 'One key, one stroke'), strokePad(),
-        list([['A D', 'Aim, or use the mouse. A tap moves to the next gap'], ['W S', 'Hold for front foot or back foot'], ['Shift', 'Down the pitch to it'], ['Q', 'Leave it, or duck'], ['Space', 'After the stroke: run. S sends him back']])),
+        list([['A D', 'Aim, or use the mouse. A tap moves to the next gap'], ['W S', 'Hold for front foot or back foot'], ['Z X', 'Across the crease before the ball'], ['Shift', 'Down the pitch to it'], ['Q', 'Leave it, or duck'], ['G', 'Attacking mode, in anything but a Test'], ['Space', 'After the stroke: run. S sends him back']])),
       h('div', {}, h('h3', {}, 'Two together'), list(PAIRS, true))),
     h('p.note', {}, 'Press as the ball reaches the batter. Or press early and hold: he shapes up for it, you can still add a second key, and he plays it when you let go.'),
+    h('p.note', {}, 'In attacking mode he moves with your aim as the ball is bowled: across his stumps when you aim to leg, away to leg when you aim to the off side, back in his crease if you hold S. Then no stroke is out of the book: K goes over square leg from outside off, down on one knee, or over the keeper if you aim behind you.'),
   ]],
   bowl: ['Bowling', (o) => [
     h('div.two', {},

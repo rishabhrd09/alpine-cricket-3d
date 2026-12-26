@@ -1,6 +1,6 @@
 // What the Masterclass shows of each batter: a handful of strokes and, for each, the one thing to look at.
 // Data only: masterclass.ts finds the ball that asks for the stroke and has it bowled.
-import type { FinishId } from '../characters/batting-style.ts';
+import type { FinishId, Move } from '../characters/batting-style.ts';
 import type { StrokeKind } from '../physics/cricket-swing.ts';
 
 export interface StrokeNote {
@@ -11,6 +11,7 @@ export interface StrokeNote {
   power?: number; loft?: number;
   /** bowled by a spinner or by a quick, where either would do */ to?: 'pace' | 'spin';
   /** metres down the pitch to meet it */ advance?: number;
+  /** where he goes about his crease as it is bowled, and where the ball is then: metres outside off, and from the stumps */ move?: Move; off?: number; x?: number;
   /** the finish the line is about: he plays the stroke until it ends like that */ end?: FinishId;
 }
 

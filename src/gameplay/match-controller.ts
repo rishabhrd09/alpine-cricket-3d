@@ -29,7 +29,7 @@ import type { BowlingAction } from '../characters/bowling-anim.ts';
 import { BatterBody, batFromHand } from '../characters/batting-anim.ts';
 import { formOf, styleOf } from '../characters/batting-style.ts';
 import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
-import type { BattingStyle } from '../characters/batting-style.ts';
+import type { BattingStyle, Move } from '../characters/batting-style.ts';
 import type { Signal } from '../characters/fielding-anim.ts';
 import { makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
 import type { Rig } from '../characters/skeleton.ts';
@@ -65,6 +65,7 @@ export interface MatchSettings {
   /** which sides a person plays */ humans: [boolean, boolean];
   assist: AssistLevel;
   /** batters run for themselves on a safe single */ autoRun: boolean;
+  /** the player's batters are out to hit everything, by any means; never in a Test */ attack: boolean;
   /** 0 gentle to 1 merciless, for the computer's side */ difficulty: number;
   pitch: PitchType; tod: TimeOfDay; /** weather over the light of the hour */ sky: Sky;
   /** age of the ball at the start, overs */ ballOvers: number;
@@ -72,7 +73,7 @@ export interface MatchSettings {
   /** a moment of the Test challenge to start from (scenarios.ts): the player is always the home side */ scenario?: string; /** a Test of one innings each, of so many overs */ sitting?: number;
   /** a wicket in the nets costs nothing */ seed: number;
 }
-export const DEFAULT_SETTINGS: MatchSettings = { format: 't5', teams: ['kea', 'falcons'], first: 0, humans: [true, false], assist: 'arcade', autoRun: true, difficulty: 0.5, pitch: 'true', tod: 'golden', sky: 'fair', ballOvers: 0, seed: 7 };
+export const DEFAULT_SETTINGS: MatchSettings = { format: 't5', teams: ['kea', 'falcons'], first: 0, humans: [true, false], assist: 'arcade', autoRun: true, attack: false, difficulty: 0.5, pitch: 'true', tod: 'golden', sky: 'fair', ballOvers: 0, seed: 7 };
 
 /** What each level of help does: how much the bat is drawn to the ball, how fast the ball comes, how much late movement gets through. */
 export const HELP: Record<AssistLevel, { assist: number; scale: number; movement: number }> = {
@@ -86,7 +87,7 @@ const GATHER_WINDOW = 0.34, RELEASE_WINDOW = 0.25;
 
 interface Appeal { kind: 'lbw' | 'caught' | 'stumped'; at: number; decideAt: number; asked: boolean; out: boolean; given: boolean | null; touched: boolean; thin: number; facts: LbwFacts | null; by: Person | null }
 /** One ball arranged beforehand, with nothing left to chance, and the stroke that meets it (masterclass.ts). */
-export interface SetPiece { /** places in the two orders */ batter: number; bowler: number; plan: DeliveryPlan; stroke: Stroke; /** metres down the pitch to it */ advance?: number; /** the field it is played to */ field?: string }
+export interface SetPiece { /** places in the two orders */ batter: number; bowler: number; plan: DeliveryPlan; stroke: Stroke; /** metres down the pitch to it */ advance?: number; /** the field it is played to */ field?: string; /** where he goes as the ball is let go */ move?: Move }
 export interface LastBall {
   kind: DeliveryKind; label: string; kmh: number; noBall: boolean; wide: boolean;
   shot: ShotName | null; grade: TimingGrade | null; /** ms, + late */ timing: number;
@@ -391,7 +392,7 @@ export class MatchController implements PlayHost {
     st.place(1.2, 0.4 * -os, 0); ns.place(CREASE[1] + 0.35, lane, Math.PI); ns.do('lean', 0.3); ns.watch(8, 0, 1);
     st.do('idle', 0.01);
     this.body = this.bodies.get(st) as BatterBody; this.atCrease = true; this.facing = st;
-    this.body.guardX = 0; this.body.guardY = 0; this.body.style = this.styles(this.striker.player); this.body.reset(this.hand, this.now);
+    this.body.guardX = 0; this.body.guardY = 0; this.body.style = this.styles(this.striker.player); this.daring = false; this.body.bold = this.attacking; this.body.reset(this.hand, this.now);
     this.umpires[0].place(L + 1.75, 0.14, Math.PI); this.umpires[0].do('idle', 0.3); this.umpires[0].watch(0, 0, 0.6);
     this.umpires[1].place(0.9, -os * 21.5, os > 0 ? Math.PI / 2 : -Math.PI / 2); this.umpires[1].do('idle', 0.3); this.umpires[1].watch(1, 0, 0.6);
     // the ball
@@ -453,6 +454,24 @@ export class MatchController implements PlayHost {
 
   // ---- the player's bat ----------------------------------------------------------------------------------------------
 
+  /** Whether it can be switched on at all: not in whites. */
+  get mayAttack(): boolean { return this.match.format.id !== 'test'; }
+  /** The player's batter is out to hit. */
+  get attacking(): boolean { return this.settings.attack && this.mayAttack && this.humanBats; }
+  setAttack(on: boolean): boolean { this.settings.attack = on && this.mayAttack; if (this.humanBats && this.phase === 'setup' && this.body.bold !== this.attacking) { this.body.bold = this.attacking; this.body.reset(this.hand, this.now); } return this.settings.attack; }
+  /** a computer's batter who has made up his mind to take this one on */ private daring = false;
+  /** Out to hit, where he goes depends on where he means to hit it: across his stumps to swing it to leg, away to leg to have room for the off side, and otherwise he plants his feet. */
+  private wander(): Move {
+    if (this.set) return this.set.move ?? 'no';
+    if (this.attacking) return this.advanced > 0 ? 'no' : this.foot === 'back' ? 'back' : this.aim < -22 || Math.abs(this.aim) > 150 ? 'across' : this.aim > 22 ? 'away' : 'set';
+    if (this.humanBats || !this.sit.limited || !this.mayAttack) return 'no';
+    const own = SIGNATURE_BATTING[this.striker.player?.signature ?? '']?.bold ?? 0;
+    this.daring = own > 0 && this.rng() < own * smooth(0.35, 0.95, this.sit.tempo);
+    if (!this.daring) return 'no';
+    const u = this.rng(); return u < 0.48 ? 'across' : u < 0.74 ? 'away' : u < 0.88 ? 'back' : 'set';
+  }
+  /** The line of a ball as it is to him, wherever he has gone to meet it. */
+  private toHim(b: BallRead): BallRead { return this.body.bold ? { ...b, line: b.line + this.body.guardY } : b; }
   /** Shuffles across the crease before the ball. */
   guard(dx: number, dy: number): void { if (this.humanBats && (this.phase === 'setup' || this.phase === 'runup')) this.body.moveGuard(dx, dy); }
   /** The strokes the man on strike is known for: the player who bats as him has them too. */
@@ -460,10 +479,10 @@ export class MatchController implements PlayHost {
   /** The stroke a player would get if he pressed now: for the HUD. */
   preview(mode: ShotIntent['mode'], power = 0.92): Stroke | null {
     if (this.phase !== 'flight') return null;
-    return chooseStroke({ aim: this.aim, mode, foot: this.foot, power }, readBall(this.path, this.hand, this.delivery?.spin ?? false), this.likes());
+    return chooseStroke({ aim: this.aim, mode, foot: this.foot, power }, this.toHim(readBall(this.path, this.hand, this.delivery?.spin ?? false)), this.likes(), this.attacking);
   }
   /** The ball on its way as the batter reads it, or null when there is none. */
-  reads(): BallRead | null { return this.phase === 'flight' ? readBall(this.path, this.hand, this.delivery?.spin ?? false) : null; }
+  reads(): BallRead | null { return this.phase === 'flight' ? this.toHim(readBall(this.path, this.hand, this.delivery?.spin ?? false)) : null; }
   /** Seconds of ball time until it is where bat and ball usually meet. */
   get arrival(): number { return this.phase === 'flight' ? this.path.timeAtX(1.5 + this.advanced) - this.now : NaN; }
   /** A stroke he has in mind and has not started yet: feet and shoulders already go with it. */
@@ -498,8 +517,10 @@ export class MatchController implements PlayHost {
     if (this.phase !== 'flight' || this.swung) return false;
     this.swung = true;
     if (stroke.kind === 'leave') { this.leaveIt(); return true; }
-    const h = HELP[this.settings.assist], adv = this.advanced, dev = this.lateMovement(1.4 + adv);
-    const sw = planSwing(stroke, this.hand, this.now + lead, this.path, { assist: h.assist, form: formOf(this.body.style, stroke.kind), advance: adv, lateralError: -dev[0] * h.movement, heightError: -dev[1] * h.movement, edgeBias: this.rng() < 0.62 ? 0.8 : -0.8 });
+    const h = HELP[this.settings.assist], adv = this.advanced, dev = this.lateMovement(1.4 + adv), all = this.attacking && stroke.loft > 0.4 && stroke.power > 0.6;
+    // (everything he has goes into it, and it forgives him a little less)
+    if (all) stroke = { ...stroke, power: Math.min(1, stroke.power * 1.09) };
+    const sw = planSwing(stroke, this.hand, this.now + lead, this.path, { assist: h.assist * (all ? 0.93 : 1), form: formOf(this.body.style, stroke.kind), advance: adv, lateralError: -dev[0] * h.movement, heightError: -dev[1] * h.movement, edgeBias: this.rng() < 0.62 ? 0.8 : -0.8 });
     if (!sw) return false;
     this.commit(sw, this.now);
     return true;
@@ -609,7 +630,7 @@ export class MatchController implements PlayHost {
     if (this.set) { this.perform(this.set); return; }
     const p = this.striker.player as Player, line = innings(this.match).batters[innings(this.match).striker], d = this.delivery as Delivery, hard = this.settings.humans[0] === this.settings.humans[1] ? 0.5 : this.settings.difficulty;
     const skill = clamp(p.bat + (hard - 0.5) * 0.22, 0.08, 0.99);
-    const c = this.decision = decideBat({ player: skill === p.bat ? p : { ...p, bat: skill }, hand: this.hand, faced: line.balls, sit: this.sit, delivery: d, path: this.path, ghost: this.ghost, field: [...this.posts.values(), [this.keeper.x, this.keeper.y], [16.2, this.bowler.y * 0.5]], keeperUp: this.keeper.x > -3, freeHit: innings(this.match).freeHit, lately: this.lately.get(p.name), rng: this.rng });
+    const c = this.decision = decideBat({ bold: this.daring, moved: this.body.guardY, player: skill === p.bat ? p : { ...p, bat: skill }, hand: this.hand, faced: line.balls, sit: this.sit, delivery: d, path: this.path, ghost: this.ghost, field: [...this.posts.values(), [this.keeper.x, this.keeper.y], [16.2, this.bowler.y * 0.5]], keeperUp: this.keeper.x > -3, freeHit: innings(this.match).freeHit, lately: this.lately.get(p.name), rng: this.rng });
     if (c.stroke) { const l = this.lately.get(p.name) ?? []; l.push(c.stroke.kind); if (l.length > 4) l.shift(); this.lately.set(p.name, l); }
     const seen = Math.max(this.now, this.rel + (d.spin ? 0.26 : 0.13));
     if (c.kind === 'leave') { const r = readBall(this.path, this.hand, d.spin); this.later = { at: seen, run: () => this.body.leave(this.now, r.line, r.height) }; return; }
@@ -1022,9 +1043,10 @@ export class MatchController implements PlayHost {
     s *= slow; this.timeScale = 1;
     this.now += s; this.runT += s;
     for (const f of a.falls) if (f.on > before && f.on <= this.runT && f.on > 0) this.emit({ type: 'footfall', who: this.bowler, heavy: f.kind !== 'run' });
-    const pace = this.profile.style === 'pace', trigger = r.tRelease - (pace ? 0.26 : 0.34);
+    const pace = this.profile.style === 'pace', trigger = r.tRelease - (pace ? 0.26 : 0.34), early = r.tRelease - 0.36;
     // nobody let go in time and the stride is too long: only the arcade setting forgives that
     if (this.humanBowls && this.beats < 2 && this.settings.assist !== 'arcade' && this.runT > this.beatTimes().release + OVERSTEP * RELEASE_WINDOW) { this.rhythm.release = OVERSTEP + 0.08; this.beats = 2; this.overstep(); }
+    if (before < early && this.runT >= early && this.body.mode === 'guard') { const go = this.wander(); if (go !== 'no') { this.body.bold = true; this.body.ready(this.now, go); } }
     if (before < trigger && this.runT >= trigger && this.body.mode === 'guard') this.body.ready(this.now, pace ? 'back-and-across' : 'press');
     // the ring walks in with the bowler
     if (before < r.tRelease - 2.2 && this.runT >= r.tRelease - 2.2) for (const [m, [x, y]] of this.posts) { const d = Math.hypot(x, y); if (d >= 19) { const k = Math.min(3, d * 0.09) / d; m.do('ready', 0.5); m.go(x * (1 - k), y * (1 - k), 2); m.watch(1, 0, 0.8); } }
