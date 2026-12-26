@@ -41,7 +41,7 @@ interface StrokeSpec {
   /** multiplier on restitution: soft hands */ soft: number;
   /** lowest and highest contact */ zMin: number; zMax: number;
   /** body: 0 upright to 1 down on one knee */ crouch: number;
-  /** cross bat: how far the blade slopes down from level, degrees; unset, it depends on the height of the ball */ slope: number;
+  /** cross bat: how far the blade slopes down from level, degrees; unset, it depends on the height of the ball. Straight bat: how far the toe hangs out to the off */ slope: number;
 }
 
 const S = (label: string, plane: Plane, foot: 'front' | 'back', full: number, short: number, aim: number, aimMin: number, aimMax: number, v0: number, v1: number, o: Partial<StrokeSpec> = {}): StrokeSpec => ({
@@ -50,25 +50,25 @@ const S = (label: string, plane: Plane, foot: 'front' | 'back', full: number, sh
 });
 
 export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> = {
-  defence: S('Forward defence', 'vertical', 'front', 1.9, 1.5, 0, -35, 40, 1.4, 3.2, { r: 0.86, back: -0.8, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.3 }),
-  backdefence: S('Back-foot defence', 'vertical', 'back', 1.05, 0.82, 5, -40, 45, 1.2, 2.8, { r: 0.84, back: -0.7, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.02 }),
-  drive: S('Straight drive', 'vertical', 'front', 1.86, 1.3, 0, -14, 26, 4.5, 26, { crouch: 0.26 }),
-  ondrive: S('On drive', 'vertical', 'front', 1.86, 1.28, -24, -50, -8, 4.2, 24, { crouch: 0.26 }),
-  coverdrive: S('Cover drive', 'vertical', 'front', 1.86, 1.3, 48, 18, 72, 4.5, 26, { crouch: 0.3 }),
+  defence: S('Forward defence', 'vertical', 'front', 1.9, 1.5, 0, -35, 40, 1.4, 3.2, { r: 0.86, back: -0.8, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.3, slope: 5 }),
+  backdefence: S('Back-foot defence', 'vertical', 'back', 1.05, 0.82, 5, -40, 45, 1.2, 2.8, { r: 0.84, back: -0.7, through: 0.07, soft: 0.42, e0: -14, e1: -6, crouch: 0.02, slope: 12 }),
+  drive: S('Straight drive', 'vertical', 'front', 1.86, 1.3, 0, -14, 26, 4.5, 26, { crouch: 0.26, slope: 8 }),
+  ondrive: S('On drive', 'vertical', 'front', 1.86, 1.28, -24, -50, -8, 4.2, 24, { crouch: 0.26, slope: 11 }),
+  coverdrive: S('Cover drive', 'vertical', 'front', 1.86, 1.3, 48, 18, 72, 4.5, 26, { crouch: 0.3, slope: 7 }),
   squaredrive: S('Square drive', 'vertical', 'front', 1.45, 1.0, 80, 60, 105, 4.5, 23, { crouch: 0.3 }),
-  latecut: S('Late cut', 'cross', 'back', 0.5, 0.42, 142, 112, 168, 3, 8, { back: -1.4, through: 0.9, soft: 0.85, r: 0.86, slope: 48 }),
+  latecut: S('Late cut', 'cross', 'back', 0.5, 0.42, 142, 112, 168, 3, 8, { back: -1.4, through: 0.9, soft: 0.85, r: 0.86, slope: 34 }),
   cut: S('Square cut', 'cross', 'back', 0.72, 0.62, 88, 48, 118, 5, 25, { back: -2.1, through: 1.9 }),
   pull: S('Pull', 'cross', 'back', 1.74, 1.64, -84, -122, -38, 6, 26, { back: -2.0, through: 2.5 }),
   hook: S('Hook', 'cross', 'back', 1.66, 1.58, -122, -158, -92, 7, 24, { back: -1.9, through: 2.5, e0: 2 }),
-  glance: S('Leg glance', 'vertical', 'front', 1.35, 0.95, -142, -170, -112, 2.5, 7, { r: 0.86, back: -1.0, through: 0.8, soft: 0.85, crouch: 0.16 }),
+  glance: S('Leg glance', 'vertical', 'front', 1.35, 0.95, -142, -170, -112, 2.5, 7, { r: 0.86, back: -1.0, through: 0.8, soft: 0.85, crouch: 0.16, slope: 24 }),
   flick: S('Flick off the pads', 'vertical', 'front', 1.5, 1.05, -66, -115, -34, 4, 21, { r: 0.92, back: -1.9, through: 2.0, crouch: 0.2 }),
   sweep: S('Sweep', 'cross', 'front', 1.85, 1.6, -98, -140, -58, 6, 18, { back: -1.8, through: 2.1, zMin: 0.16, zMax: 1.1, crouch: 0.92, slope: 26 }),
   reversesweep: S('Reverse sweep', 'cross', 'front', 1.8, 1.55, 106, 72, 150, 6, 17, { back: -1.6, through: 1.9, zMin: 0.16, zMax: 1.1, crouch: 0.92, slope: 26 }),
-  scoop: S('Scoop', 'under', 'front', 1.35, 1.15, -172, -215, -130, 4, 8, { r: 0.8, back: -0.8, through: 1.1, soft: 0.95, e0: 40, e1: 54, zMin: 0.2, zMax: 1.3, crouch: 0.7 }),
-  loft: S('Lofted drive', 'vertical', 'front', 1.75, 1.2, 0, -45, 45, 15.2, 30, { e0: 24, e1: 40, through: 2.6, crouch: 0.18 }),
+  scoop: S('Scoop', 'under', 'front', 1.62, 1.4, -172, -215, -130, 4, 8, { r: 0.8, back: -0.8, through: 1.1, soft: 0.95, e0: 40, e1: 54, zMin: 0.2, zMax: 1.3, crouch: 0.7 }),
+  loft: S('Lofted drive', 'vertical', 'front', 1.75, 1.2, 0, -45, 45, 15.2, 30, { e0: 24, e1: 40, through: 2.6, crouch: 0.18, slope: 12 }),
   slogsweep: S('Slog sweep', 'cross', 'front', 1.9, 1.6, -62, -92, -36, 14.7, 27, { e0: 22, e1: 40, back: -2.0, through: 2.6, zMin: 0.2, zMax: 1.2, crouch: 0.86, slope: 26 }),
-  insideout: S('Inside-out drive', 'vertical', 'front', 1.72, 1.2, 52, 28, 76, 14.7, 28, { e0: 20, e1: 38, through: 2.5, crouch: 0.22 }),
-  punch: S('Back-foot punch', 'vertical', 'back', 1.1, 0.95, 22, -16, 64, 4.5, 22, { r: 0.94, back: -1.9, through: 1.7, crouch: 0.04 }),
+  insideout: S('Inside-out drive', 'vertical', 'front', 1.72, 1.2, 52, 28, 76, 14.7, 28, { e0: 20, e1: 38, through: 2.5, crouch: 0.22, slope: 10 }),
+  punch: S('Back-foot punch', 'vertical', 'back', 1.1, 0.95, 22, -16, 64, 4.5, 22, { r: 0.94, back: -1.9, through: 1.7, crouch: 0.04, slope: 10 }),
   steer: S('Steer to third', 'vertical', 'front', 1.15, 0.86, 138, 114, 164, 2, 6, { r: 0.86, back: -0.9, through: 0.5, soft: 0.8, crouch: 0.16 }),
   uppercut: S('Upper cut', 'cross', 'back', 0.72, 0.6, 130, 104, 168, 6, 14, { back: -1.7, through: 1.7, e0: 16, e1: 36, zMin: 0.8, zMax: 2.1, crouch: 0 }),
   pickup: S('Pick-up over mid-wicket', 'vertical', 'front', 1.5, 1.1, -64, -112, -30, 14.2, 27, { r: 0.95, e0: 22, e1: 38, back: -2.1, through: 2.6, crouch: 0.16 }),
@@ -83,7 +83,7 @@ export const STROKES: Record<Exclude<StrokeKind, 'leave' | 'duck'>, StrokeSpec> 
   // hands and feet changed over, and a slog sweep played as if he batted the other way round
   switchhit: S('Switch hit', 'cross', 'front', 1.8, 1.6, 98, 62, 138, 13, 27, { back: -2.0, through: 2.4, e0: 16, e1: 38, zMin: 0.18, zMax: 1.3, crouch: 0.36, slope: 34 }),
   // the scoop with the bat turned over: fine of slip instead of over the keeper's other shoulder
-  reverseramp: S('Reverse ramp', 'under', 'front', 1.35, 1.15, 166, 140, 200, 4, 8, { r: 0.8, back: -0.8, through: 1.1, soft: 0.95, e0: 34, e1: 50, zMin: 0.2, zMax: 1.3, crouch: 0.66 }),
+  reverseramp: S('Reverse ramp', 'under', 'front', 1.6, 1.38, 166, 140, 200, 4, 8, { r: 0.8, back: -0.8, through: 1.1, soft: 0.95, e0: 34, e1: 50, zMin: 0.2, zMax: 1.3, crouch: 0.66 }),
 };
 /** Played with the hands changed over: the blade points at the bowler, not to the off side. */
 export const isReverse = (k: StrokeKind): boolean => k === 'reversesweep' || k === 'switchhit' || k === 'reverseramp';
@@ -111,7 +111,7 @@ export interface BallRead {
  * Chooses the stroke for where the player points, the length and the line: the textbook one, or, where `own` says that this
  * batter likes it, the one he is known for.
  */
-export function chooseStroke(i: ShotIntent, b: BallRead, own?: Partial<Record<StrokeKind, number>>): Stroke {
+export function chooseStroke(i: ShotIntent, b: BallRead, own?: Partial<Record<StrokeKind, number>>, bold = false): Stroke {
   // a spinner's ball is short, and played off the back foot, from much nearer the bat
   const full = !(b.bounceX > (b.spin ? 4.9 : 6.4)), short = b.bounceX > (b.spin ? 5.5 : 8), high = b.height > 1.25;
   let foot: 'front' | 'back' = i.foot === 'auto' ? (short || (!full && b.height > 0.95) ? 'back' : 'front') : i.foot;
@@ -135,7 +135,15 @@ export function chooseStroke(i: ShotIntent, b: BallRead, own?: Partial<Record<St
     // off the pads it is lifted with the wrists; from outside off it has to be dragged across
     else kind = loft ? (b.line < 0.06 || a > 82 ? 'pickup' : 'slog') : 'flick';
   } else kind = high ? 'hook' : b.spin && foot === 'front' ? (a > 140 ? 'paddle' : 'sweep') : 'glance';
-  const fond = (k: StrokeKind): boolean => (own?.[k] ?? 0) > 0.05, hip = b.height > 0.62 && b.height < 1.22;
+  // Out to hit, he does not ask whether it is in the book: nothing he can reach is out of bounds, and down on one knee a
+  // good length on or outside off goes over square leg, whoever bowled it.
+  if (bold && !high && foot === 'front' && b.height < 0.95 && b.bounceX < 7.4) {
+    if (!off && loft && a > 36 && a <= 128) kind = b.line > -0.1 ? 'slogsweep' : 'pickup';
+    else if (!off && loft && a > 128) kind = 'scoop';
+    else if (off && a > 112) kind = loft && a <= 140 ? 'switchhit' : loft ? 'reverseramp' : 'reversesweep';
+    else if (off && loft && a > 66) kind = 'switchhit';
+  }
+  const fond = (k: StrokeKind): boolean => bold || (own?.[k] ?? 0) > 0.05, hip = b.height > 0.62 && b.height < 1.22;
   if (kind === 'pull' && !b.spin && hip) {
     // on the rise off the front foot: asked for, or his habit, to a ball that is not really short
     if (i.foot === 'front' || (i.foot === 'auto' && b.bounceX > 6 && b.bounceX < 8.8 && fond('frontpull'))) { kind = 'frontpull'; foot = 'front'; }
@@ -211,7 +219,7 @@ export interface Swing {
   pivot: Vec3; r: number;
   /** unit vectors at contact: grip to toe, and direction of travel */ rv: Vec3; tv: Vec3;
   w: number; alphaB: number; Td: number; k: number; alphaF: number; tau: number; t0: number;
-  soft: number;
+  soft: number; /** how much of the blade's turning the hands have at contact */ share: number;
   frontFoot: boolean;
   form: Form;
 }
@@ -303,10 +311,13 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
     const cosMax = (top - C[2]) / (spec.r - choke);
     if (Math.cos(beta) > cosMax) beta = Math.acos(clamp(cosMax, 0.15, 1));
     const l = Math.hypot(tv[0], tv[1]) || 1;
-    rv = [(-tv[0] / l) * Math.sin(beta), (-tv[1] / l) * Math.sin(beta), -Math.cos(beta)];
+    // seen from in front the bat does not hang plumb: his hands are nearer to him than the ball is, the toe out to the off
+    const aside = (Number.isFinite(spec.slope) ? spec.slope : 0) * DEG, sa = Math.sin(aside), ca = Math.cos(aside), out = -tv[0] * os > 0 ? 1 : -1;
+    rv = [(-tv[0] / l) * Math.sin(beta) * ca + (tv[1] / l) * out * sa, (-tv[1] / l) * Math.sin(beta) * ca - (tv[0] / l) * out * sa, -Math.cos(beta) * ca];
   } else if (spec.plane === 'cross') {
     // across the line: the blade reaches away from the body, which stands to the leg side of the ball
-    const tilt = (Number.isFinite(spec.slope) ? spec.slope : clamp(38 - 22 * C[2], 6, 34)) * DEG;
+    // (level at the chest; to a ball at his face the hands stay under it and the toe goes up)
+    const tilt = (Number.isFinite(spec.slope) ? spec.slope : clamp(38 - 22 * C[2], 6, 34) - 30 * smooth(1.42, 1.85, C[2])) * DEG;
     let hx = tv[1], hy = -tv[0];
     const reverse = isReverse(stroke.kind);
     // toward the off side for cuts and pulls; the reversed grip of a reverse sweep points it at the bowler
@@ -331,11 +342,11 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
     C[2] - tv[2] * g - rv[2] * (r + along) - az * across,
   ];
   // a push needs little backlift, a big hit all of it
-  const w = speed / r, alphaB = spec.back * (spec.soft < 0.6 ? 1 : lerp(0.42, 1, Math.pow(power, 0.7))), Td = clamp((1.35 * -alphaB) / w, 0.16, 0.34) * form.tempo;
+  const share = handShare(spec, form), w = speed / (share * (r - BAT.sweet) + BAT.sweet), alphaB = spec.back * (spec.soft < 0.6 ? 1 : lerp(0.42, 1, Math.pow(power, 0.7))), Td = clamp((1.35 * -alphaB) / w, 0.16, 0.34) * form.tempo;
   return {
     stroke, kind: stroke.kind, spec, hand, aim, loft, power, early, grade, reachable: Math.abs(yRel - reachY) < 0.02,
     tArr, tContact: tHit, C, vin: [_v[0], _v[1], _v[2]], pivot, r, rv, tv, w, alphaB, Td, k: Math.max(1, (w * Td) / -alphaB), alphaF: spec.through, tau: Math.max(0.04, spec.through / w), t0: tHit - Td,
-    soft: spec.soft, frontFoot: spec.foot === 'front' && stroke.foot !== 'back', form,
+    soft: spec.soft, share, frontFoot: spec.foot === 'front' && stroke.foot !== 'back', form,
   };
 }
 
@@ -347,15 +358,21 @@ export function swingAngle(sw: Swing, t: number): number {
 }
 
 const _sy: Vec3 = [0, 0, 0], _sz: Vec3 = [0, 0, 0];
-/** How far the hands have gone round when the bat is at `alpha`: together through the ball, the wrists cocked at the top
- *  of the backlift, so that they come down low past the back hip and not over the shoulder, and rolling over in the follow-through. */
-function handAngle(alpha: number, f: Form): number {
+/**
+ * How much of the blade's turning the hands have as it meets the ball. Arms and bat are two rods with a hinge in the wrists:
+ * the hands lead on the way down and are fastest a moment before the ball, then they all but wait while the blade comes past
+ * them. Only a dead bat goes through in one piece with the arms.
+ */
+function handShare(spec: StrokeSpec, f: Form): number { return lerp(1, lerp(0.6, 0.34, f.lag), smooth(0.5, 0.85, spec.soft)); }
+/** How far the hands have gone round when the bat is at `alpha`: low past the back hip and not over the shoulder on the way down, and rolling over in the follow-through. */
+function handAngle(alpha: number, f: Form, h: number): number {
   const a = Math.abs(alpha), k = a < 0.35 ? 0 : a < 0.85 ? (a - 0.35) * (a - 0.35) : a - 0.6;
-  return alpha < 0 ? -(a - f.lag * k) : a - f.roll * k;
+  if (h > 0.99) return alpha < 0 ? -(a - f.lag * k) : a - f.roll * k;
+  return alpha < 0 ? -(h * a + 0.3 * smooth(0.25, 1.9, a)) : h * a + (1 - f.roll - h) * k;
 }
 /** Bat pose at a swing angle: +y along the bat away from the hands, +z (the face) along the direction of travel. */
 export function swingPoseAt(sw: Swing, alpha: number, pose: Pose): Pose {
-  const c = Math.cos(alpha), s = Math.sin(alpha), beta = handAngle(alpha, sw.form), ch = Math.cos(beta), sh = Math.sin(beta), g = sw.r - BAT.sweet;
+  const c = Math.cos(alpha), s = Math.sin(alpha), beta = handAngle(alpha, sw.form, sw.share), ch = Math.cos(beta), sh = Math.sin(beta), g = sw.r - BAT.sweet;
   // the hands rise and the arc opens after contact: a high front elbow rather than a compass needle
   // and on the way down they travel flatter than the blade: the arms are already long as the hands pass the back hip
   const lift = alpha > 0 ? (sw.spec.crouch > 0.6 ? 0.34 : 0.16) * smooth(0.3, 2.2, alpha) : 0, flat = alpha < 0 ? ch + (1 - ch) * sw.form.flat * smooth(0.35, 1.1, -alpha) : ch;

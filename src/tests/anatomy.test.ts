@@ -1,0 +1,119 @@
+// Every joint of a batter against what a human being can do, measured on the finished figure and not on what the code meant to
+// do: which way the elbows bend, how far shoulders, wrists, hips and knees have turned, stroke by stroke and batter by batter.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BatterBody } from '../characters/batting-anim.ts';
+import { FINISH, formOf, waysOf } from '../characters/batting-style.ts';
+import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
+import { B, boneDir, jointAt } from '../characters/skeleton.ts';
+import type { Rig } from '../characters/skeleton.ts';
+import { DEG } from '../core/math.ts';
+import type { Vec3 } from '../core/math.ts';
+import { STROKES, planSwing } from '../physics/cricket-swing.ts';
+import type { StrokeKind } from '../physics/cricket-swing.ts';
+import { deliver } from './helpers.ts';
+
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const less = (a: Vec3, n: Vec3): Vec3 => { const k = dot(a, n); return [a[0] - n[0] * k, a[1] - n[1] * k, a[2] - n[2] * k]; };
+const J = (r: Rig, b: number): Vec3 => jointAt(r, b, [0, 0, 0]), along = (r: Rig, b: number, x: number, y: number, z: number): Vec3 => boneDir(r, b, x, y, z, [0, 0, 0]);
+const angle = (a: Vec3, b: Vec3): number => Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b))))) / DEG;
+
+/** elbow: 180 straight. turn: of the upper arm in the shoulder, 0 in the middle of its range, + inwards. fold and side: of the wrist, + towards the palm and the little finger. */
+function arm(r: Rig, right: boolean): { elbow: number; turn: number; fold: number; side: number } {
+  const X = along(r, B.SPINE2, right ? 1 : -1, 0, 0), Y = along(r, B.SPINE2, 0, 1, 0), Z = along(r, B.SPINE2, 0, 0, -1), H = right ? B.HAND_R : B.HAND_L;
+  const sh = J(r, right ? B.UARM_R : B.UARM_L), el = J(r, right ? B.FARM_R : B.FARM_L), wr = J(r, H), up = unit(sub(el, sh)), fore = unit(sub(wr, el));
+  const a: Vec3 = [dot(up, X), dot(up, Y), dot(up, Z)], f: Vec3 = [dot(fore, X), dot(fore, Y), dot(fore, Z)];
+  // where the forearm points when the shoulder is in the middle of its range, for an upper arm in that direction
+  const m = unit(less([-0.69 - 0.31 * a[1] - 0.18 * a[2], 0.26 * a[0] + 0.5 * a[2], 0.36 + 0.61 * a[0] - 0.57 * a[1]], a));
+  const palm = along(r, H, right ? -1 : 1, 0, 0), fingers = along(r, H, 0, -1, 0), thumb = along(r, H, 0, 0, -1);
+  return { elbow: 180 - angle(up, fore), turn: Math.atan2(dot(f, cross(a, m)), dot(f, m)) / DEG, fold: Math.atan2(-dot(fore, palm), dot(fore, fingers)) / DEG, side: Math.asin(Math.max(-1, Math.min(1, dot(fore, thumb)))) / DEG };
+}
+/** knee: 180 straight. toe: how far the knee points away from where the foot does. bend: how far it is off the line from hip to ankle, metres. */
+function leg(r: Rig, right: boolean): { knee: number; toe: number; bend: number; low: boolean } {
+  const h = J(r, right ? B.THIGH_R : B.THIGH_L), k = J(r, right ? B.SHIN_R : B.SHIN_L), a = J(r, right ? B.FOOT_R : B.FOOT_L), F = along(r, right ? B.FOOT_R : B.FOOT_L, 0, 0, -1), p = less(sub(k, h), unit(sub(a, h)));
+  let toe = (Math.atan2(p[1], p[0]) - Math.atan2(F[1], F[0])) / DEG; toe -= 360 * Math.round(toe / 360);
+  return { knee: 180 - angle(sub(k, h), sub(a, k)), toe, bend: Math.hypot(...p), low: h[2] < 0.72 };
+}
+
+/** time enough before the ball for him to have done with his helmet and his pads */ const LONG = 3.7;
+const DT = 1 / 120;
+/** The ball each stroke is for: where it pitches, how far outside off, how fast. */
+const BALL_FOR: Record<string, [number, number, number, number?]> = {
+  defence: [4.2, 0.03, 134], backdefence: [7.6, 0.05, 134], drive: [3.4, 0.08, 134], coverdrive: [3.4, 0.36, 134], ondrive: [3.4, -0.06, 134], punch: [7.4, 0.2, 134], cut: [8.6, 0.55, 134], pull: [10, 0.05, 134], frontpull: [9, 0.1, 134], hook: [11, 0, 138],
+  glance: [4.6, -0.2, 134], flick: [4.2, -0.12, 134], sweep: [3.7, 0.12, 84], slogsweep: [3.7, 0.1, 84, 0.8], loft: [4.1, 0.08, 134, 0.75], insideout: [4.1, 0.2, 134, 0.75], pickup: [4.4, -0.04, 134, 0.75], slog: [4.4, 0.08, 134, 0.75], latecut: [7.8, 0.4, 134],
+};
+interface Frame { s: number; top: ReturnType<typeof arm>; low: ReturnType<typeof arm>; front: ReturnType<typeof leg>; back: ReturnType<typeof leg> }
+function play(who: string, kind: string, end?: string): Frame[] {
+  const [x, off, v, loft] = BALL_FOR[kind], y0 = -0.25, y = y0 + ((-off - y0) * (18.6 - x)) / 17.3, path = deliver([x, y], v, [18.6, y0, 2.1]).path, style = { ...SIGNATURE_BATTING[who], seed: 0.4 }, spec = STROKES[kind as keyof typeof STROKES], form = formOf(style, kind as StrokeKind);
+  const st = { kind: kind as StrokeKind, aim: spec.aim, power: kind.endsWith('defence') ? 0.3 : 0.88, loft: loft ?? 0 }, first = planSwing(st, 'right', 0.4, path, { assist: 1, form }); assert.ok(first);
+  const sw = planSwing(st, 'right', first.tArr, path, { assist: 0.6, form }); assert.ok(sw);
+  const body = new BatterBody(1); body.style = style; body.reset('right', sw.tContact - LONG);
+  const out: Frame[] = [], at: Vec3 = [0, 0, 0]; let went = 0;
+  for (let n = 1; ; n++) {
+    const t = sw.tContact - LONG + n * DT, s = t - sw.tContact; if (s > 1) break;
+    if (went === 0 && s > -0.85) { went = 1; body.ready(t, v < 100 ? 'press' : 'back-and-across'); }
+    if (went === 1 && s > -0.47) { went = 2; body.prime(sw, t); }
+    if (went === 2 && s > -0.46) { went = 3; body.play(sw, t); if (end) (body as unknown as { end: unknown }).end = FINISH[end as keyof typeof FINISH]; }
+    if (s < 0.02) path.at(t, at); else for (let i = 0; i < 3; i++) at[i] += sw.tv[i] * 25 * DT;
+    for (let i = 0; i < 3; i++) body.watch[i] = at[i];
+    body.update(t, DT);
+    if (s > -0.9) out.push({ s, top: arm(body.rig, false), low: arm(body.rig, true), front: leg(body.rig, false), back: leg(body.rig, true) });
+  }
+  return out;
+}
+/** how much one person's joints differ from the next one's, degrees */ const SPREAD = 9;
+const over = (x: number, lo: number, hi: number): number => (x < lo ? lo - x : x > hi ? x - hi : 0);
+const WHO = ['gokhale', 'khurana', 'deshmukh', 'kirwan', 'dhariwal', 'cilliers', 'steenkamp', 'hollis'];
+
+test('elbows bend the way elbows do: no upper arm is turned further in its shoulder than one can be, in any stroke with any ending', () => {
+  const bad: string[] = [];
+  Object.keys(BALL_FOR).forEach((kind, i) => {
+    const ends: (string | undefined)[] = kind.endsWith('defence') ? [undefined] : [...new Set(waysOf(kind as StrokeKind) as string[])];
+    ends.forEach((end, j) => {
+      const who = WHO[(i + j) % WHO.length];
+      const F = play(who, kind, end);
+      for (const [name, get, middle] of [['top', (f: Frame) => f.top, 14], ['bottom', (f: Frame) => f.low, -14]] as const) {
+        // (92 degrees either way is all of it; in the hurry of a downswing the shoulder blade gives a little more, for a blink)
+        let blink = 0;
+        for (const f of F) {
+          const a = get(f), far = a.elbow < 160 ? Math.abs(a.turn - middle) : 0;
+          assert.ok(a.elbow > 40 && a.elbow < 179.9, `${who} ${kind} ${end}: ${name} elbow ${a.elbow.toFixed(0)} at ${f.s.toFixed(2)} s`);
+          if (far > 92) blink++;
+          if (far > 102) bad.push(`${who} ${kind} ${end ?? ''} ${name} ${a.turn.toFixed(0)} at ${f.s.toFixed(3)}`);
+        }
+        if (blink * DT > 0.045) bad.push(`${who} ${kind} ${end ?? ''} ${name} past its range for ${(blink * DT).toFixed(3)} s`);
+      }
+    });
+  });
+  assert.ok(bad.length === 0, `${bad.length}: ${bad.slice(0, 12).join('; ')}`);
+});
+
+test('wrists: at rest, at the top and at the finish well inside their range, and past it only for the blink in which the blade comes through', () => {
+  for (const [i, kind] of Object.keys(BALL_FOR).entries()) {
+    const who = WHO[i % WHO.length], F = play(who, kind);
+    for (const [name, get] of [['top', (f: Frame) => f.top], ['bottom', (f: Frame) => f.low]] as const) {
+      const out = (f: Frame): number => Math.max(over(get(f).fold, -76, 80), over(get(f).side, -28, 42)), n = F.filter((f) => out(f) > SPREAD).length, worst = F.reduce((m, f) => Math.max(m, out(f)), 0);
+      for (const f of F) if (f.s < -0.3 || f.s > 0.4) assert.ok(out(f) < SPREAD, `${who} ${kind}, ${name} wrist ${out(f).toFixed(0)} degrees too far at ${f.s.toFixed(2)} s`);
+      assert.ok(n * DT < 0.16, `${who} ${kind}: ${name} wrist past its range for ${(n * DT).toFixed(2)} s, by up to ${worst.toFixed(0)}`);
+    }
+  }
+});
+
+test('knees fold backwards and point where the toes do', () => {
+  for (const [i, kind] of Object.keys(BALL_FOR).entries()) {
+    const who = WHO[(i + 3) % WHO.length];
+    for (const f of play(who, kind)) for (const [name, l] of [['front', f.front], ['back', f.back]] as const) {
+      assert.ok(l.knee > 34 && l.knee < 179.6, `${who} ${kind}: ${name} knee ${l.knee.toFixed(0)} at ${f.s.toFixed(2)} s`);
+      if (l.bend > 0.045) assert.ok(Math.abs(l.toe) < (l.low ? 62 : 46), `${who} ${kind}: ${name} knee ${l.toe.toFixed(0)} degrees off the toes at ${f.s.toFixed(2)} s`);
+    }
+  }
+});
+
+test('after a big hit both arms run out long before the bat wraps round', () => {
+  for (const [who, kind] of [['cilliers', 'slog'], ['hollis', 'pull'], ['cilliers', 'loft'], ['deshmukh', 'pull']] as const) {
+    const F = play(who, kind).filter((f) => f.s > 0 && f.s < 0.1), long = Math.max(...F.map((f) => Math.min(f.top.elbow, f.low.elbow)));
+    assert.ok(long > 132, `${who} ${kind}: arms never straighter than ${long.toFixed(0)} degrees`);
+  }
+});

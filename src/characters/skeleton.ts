@@ -436,7 +436,9 @@ function elbowDepth(r: Rig, a: number, along: Vec3, pol: Vec3, cA: number, sA: n
 }
 /** Swings the elbow away from the ribs, about the line from shoulder to hand, by no more than it has to. */
 function clearElbow(r: Rig, side: number, along: Vec3, pol: Vec3, cA: number, sA: number, D: number): void {
-  if (sA < 0.02) return;
+  // (turned about itself a straight arm gets no further from them)
+  const most = 1.75 * smooth(0.05, 0.24, sA);
+  if (most < 0.01) return;
   cross(along, pol, _w);
   _pole[0] = pol[0]; _pole[1] = pol[1]; _pole[2] = pol[2];
   if (elbowDepth(r, 0, along, pol, cA, sA, D) <= 0) return;
@@ -444,7 +446,7 @@ function clearElbow(r: Rig, side: number, along: Vec3, pol: Vec3, cA: number, sA
   rotateInv(r.wq, B.SPINE1 * 4, _w, _m);
   const way = _m[0] * side >= 0 ? 1 : -1;
   let lo = 0, hi = 0;
-  while (hi < 1.75) { hi += 0.35; if (elbowDepth(r, way * hi, along, pol, cA, sA, D) <= 0) break; lo = hi; }
+  while (hi < most) { hi = Math.min(most, hi + 0.35); if (elbowDepth(r, way * hi, along, pol, cA, sA, D) <= 0) break; lo = hi; }
   for (let i = 0; i < 5; i++) { const mid = (lo + hi) / 2; if (elbowDepth(r, way * mid, along, pol, cA, sA, D) <= 0) hi = mid; else lo = mid; }
   elbowDepth(r, way * hi, along, pol, cA, sA, D);
 }
@@ -470,9 +472,26 @@ function bring(r: Rig, s: 0 | 1, bent: number): void {
   const g = r.elbows, o = s * 3, b = B.SPINE2 * 4;
   if (legDt > 0 && g[o] * g[o] + g[o + 1] * g[o + 1] + g[o + 2] * g[o + 2] > 0.5) {
     rotate(r.wq, b, g[o], g[o + 1], g[o + 2], X);
-    turnTo(X, (ELBOW_SWING / Math.max(bent, 0.2)) * legDt);
+    turnTo(X, (ELBOW_SWING / Math.max(bent, 0.45)) * legDt);
   }
   rotateInv(r.wq, b, v3, X); g[o] = X[0]; g[o + 1] = X[1]; g[o + 2] = X[2];
+}
+/** The shoulder blade lifts with an arm that goes up and slides forward with one that reaches out. */
+function girdle(r: Rig, s: 0 | 1, high: number, out: number): void {
+  const cl = s ? B.CLAV_R : B.CLAV_L, side = s ? 1 : -1;
+  euler(r.lq, cl * 4, 0, side * clamp(out, -0.6, 1) * 0.28, side * smooth(-0.35, 1, high) * 0.42);
+  fk(r, cl); fk(r, cl + 1);
+}
+/** Where the shoulder joint of a solved trunk goes for a wrist at `x y z`, pitch frame: what an arm solved by itself has to start from. */
+export function shoulderFor(r: Rig, s: 0 | 1, x: number, y: number, z: number, out: Vec3): Vec3 {
+  const ua = s ? B.UARM_R : B.UARM_L, k = ua * 3;
+  toRig(r, x, y, z, v1);
+  const o = ua - 1; r.lq[o * 4] = r.lq[o * 4 + 1] = r.lq[o * 4 + 2] = 0; r.lq[o * 4 + 3] = 1; fk(r, o); fk(r, ua);
+  for (let i = 0; i < 3; i++) v1[i] -= r.wp[k + i];
+  const reach = len(v1) / (UARM + FARM + PALM);
+  unit(v1); rotateInv(r.wq, B.SPINE2 * 4, v1, v2);
+  girdle(r, s, v2[1], -v2[2] * reach);
+  return jointAt(r, ua, out);
 }
 function armIkHeld(r: Rig, s: 0 | 1, A: ArmPose): void {
   const { lq, wq, wp } = r, cl = s ? B.CLAV_R : B.CLAV_L, ua = cl + 1, fa = cl + 2, hd = cl + 3, side = s ? 1 : -1;
@@ -491,9 +510,7 @@ function armIkHeld(r: Rig, s: 0 | 1, A: ArmPose): void {
   const reach = len(v1) / (UARM + FARM + PALM);
   unit(v1);
   rotateInv(wq, B.SPINE2 * 4, v1, v2);
-  const up = smooth(-0.35, 1, v2[1]) * 0.42, fwd = clamp(-v2[2] * reach, -0.6, 1) * 0.28;
-  euler(lq, cl * 4, 0, side * fwd, side * up);
-  fk(r, cl); fk(r, ua);
+  girdle(r, s, v2[1], -v2[2] * reach);
   shoulder[0] = wp[ua * 3]; shoulder[1] = wp[ua * 3 + 1]; shoulder[2] = wp[ua * 3 + 2];
   const L2 = handTarget(r, s, A, shoulder);
   v2[0] = target[0] - shoulder[0]; v2[1] = target[1] - shoulder[1]; v2[2] = target[2] - shoulder[2];
@@ -579,6 +596,8 @@ const SINKS = 1.8;
 const RISES = 3.6;
 /** and the fastest a hand reaching for the ball draws the trunk after it, m/s */
 const DRAWS = 2.6;
+/** and the fastest the body is pulled along by hands that have a ball to meet, m/s */
+const RUSHES = 4.8;
 /** Planted feet must stay within reach: the pelvis sinks if the stride is too long for it, though never faster than a body can. */
 function sink(r: Rig, feet: readonly FootPose[], at: Vec3): void {
   for (let s = 0; s < 2; s++) {
@@ -640,7 +659,14 @@ export function solveRig(P: BodyPose, r: Rig): Rig {
         shoulder[0] = r.wp[ua]; shoulder[1] = r.wp[ua + 1]; shoulder[2] = r.wp[ua + 2];
         const L2 = handTarget(r, s as 0 | 1, A, shoulder);
         v2[0] = target[0] - shoulder[0]; v2[1] = target[1] - shoulder[1]; v2[2] = target[2] - shoulder[2];
-        const over = len(v2) - (UARM + L2) * 0.975;
+        // (arms thought through beforehand have counted on their shoulder blades: those go first, the body after them)
+        if (A.fixed) {
+          const cl = ua / 3 - 1, X = v2[0], Y = v2[1], Z = v2[2], reach = len(v2) / (UARM + FARM + PALM);
+          unit(v2); rotateInv(r.wq, B.SPINE2 * 4, v2, v3); girdle(r, s as 0 | 1, v3[1], -v3[2] * reach);
+          v2[0] = X + shoulder[0] - r.wp[ua]; v2[1] = Y + shoulder[1] - r.wp[ua + 1]; v2[2] = Z + shoulder[2] - r.wp[ua + 2];
+          r.lq[cl * 4] = r.lq[cl * 4 + 1] = r.lq[cl * 4 + 2] = 0; r.lq[cl * 4 + 3] = 1; fk(r, cl); fk(r, cl + 1);
+        }
+        const over = len(v2) - (UARM + L2) * (A.fixed ? 0.99 : 0.975);
         if (over <= 0) continue;
         unit(v2);
         sx += v2[0] * over * 0.62; sy += v2[1] * over * 0.62; sz += v2[2] * over * 0.62;
@@ -657,8 +683,8 @@ export function solveRig(P: BodyPose, r: Rig): Rig {
   }
   // the body follows a reaching hand, and comes back from it, in its own time: slower for someone already running
   const d = r.drawn;
-  if (moving && !P.rush) {
-    const ex = hip[0] - hx - d[0], ey = hip[1] - hy - d[1], ez = hip[2] - hz - d[2], far = Math.hypot(ex, ey, ez), most = (((P.arms[0].fixed || P.arms[1].fixed ? 1.6 : 1) * DRAWS - 0.3 * clamp(pace - 2, 0, 4)) * dt) / r.scale;
+  if (moving) {
+    const ex = hip[0] - hx - d[0], ey = hip[1] - hy - d[1], ez = hip[2] - hz - d[2], far = Math.hypot(ex, ey, ez), most = P.rush ? (RUSHES * dt) / r.scale : (((P.arms[0].fixed || P.arms[1].fixed ? 1.6 : 1) * DRAWS - 0.3 * clamp(pace - 2, 0, 4)) * dt) / r.scale;
     if (far > most) {
       const f = most / far;
       hip[0] = hx + d[0] + ex * f; hip[1] = hy + d[1] + ey * f; hip[2] = hz + d[2] + ez * f;

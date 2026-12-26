@@ -15,7 +15,7 @@ const ELEVENS: Record<string, string> = {
   nzl: 'calder loxley harrow bhandari pryce tully maddox beckwith holt drummond mccrae',
   grt: 'dhariwal gokhale shenoy kirwan wijeratne grewal hollis maynard sherwani hathaway kandasamy',
 };
-const LEFT = 'tandon thakkar vora kazmi tanner fairley keogh lockhart dunmore garrick holloway calder loxley bhandari beckwith wijeratne grewal sherwani'.split(' ');
+const LEFT = 'tandon thakkar vora kazmi tanner fairley keogh lockhart wyndham dunmore garrick holloway calder loxley bhandari beckwith wijeratne grewal sherwani'.split(' ');
 const LEFT_ARM = 'vora keogh botma naidoo bhandari beckwith grewal sherwani'.split(' ');
 const KEEPERS = 'thakkar fairley fenwick marais tully wijeratne'.split(' ');
 

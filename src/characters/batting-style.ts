@@ -51,7 +51,7 @@ export const LOADS = {
   // going down on one knee
   sweep: { yaw: -0.95, twist: -0.22, lean: 0.72, side: 0.08, hinge: 0.66, up: 0.02, low: hold([0.27, -0.14, -0.14], [0.1, -0.65, 0.6], [0.8, 0.45, 0.4], LF, LB), high: hold([0.24, -0.24, -0.05], [0.12, -0.5, 0.85], [0.85, 0.5, 0.1], LF, LB) },
   // hands over and the bat taken back past the front shoulder instead
-  reverse: { yaw: -0.7, twist: 0.3, lean: 0.7, side: 0.05, hinge: 0.66, up: 0.02, low: hold([0.36, 0.08, -0.26], [0.1, 0.9, 0.2], [0.6, -0.3, 0.6], [0, 0.85, -0.5], [0.5, -0.6, -0.65]), high: hold([0.34, 0.12, -0.22], [0, 0.88, 0.42], [0.6, -0.4, 0.6], [-0.1, 0.9, -0.4], [0.5, -0.6, -0.65]) },
+  reverse: { yaw: -0.7, twist: 0.3, lean: 0.7, side: 0.05, hinge: 0.66, up: 0.02, low: hold([0.36, 0.08, -0.26], [0.1, 0.9, 0.2], [0.6, -0.3, 0.6], [0, 0.85, -0.5], [0.5, -0.6, -0.65]), high: hold([0.33, -0.05, 0.22], [-0.13, -0.09, 0.99], [0.7, 0.69, 0.16], [0.59, 0.19, -0.79], [0.68, -0.2, -0.7]) },
   // no backlift to speak of
   short: { yaw: -1.05, twist: -0.12, lean: 0.62, side: 0.08, hinge: 0.7, up: 0, low: hold([0.26, -0.08, -0.33], [0.1, -0.72, 0.1], [0.8, 0.45, 0.4], LF, LB), high: hold([0.24, -0.16, -0.24], [0.12, -0.7, 0.62], [0.82, 0.5, 0.2], LF, LB) },
   // squatting with the blade already laid flat
@@ -67,45 +67,46 @@ export interface Shape {
   /** height he likes his shoulders at, and how far the hands may at least and at most be below them */ z: number; d0: number; d1: number;
   feet: Footwork; /** share of the way from back to front foot at which the hips are */ w: number;
   /** speeds through the ball at full power: hips towards it, m/s; chest coming round and coming up, rad/s */ on: number; open: number; rise: number;
+  /** the front foot this much further down the pitch, and to leg, than the ball alone would have it */ reach: number; wide: number;
   load: keyof typeof LOADS; elbows: { readonly ef: Local; readonly eb: Local };
 }
 /** Elbows while the bat comes down: the front one leads it, still below the shoulder, the back one drops in to the ribs under the hands. */
 export const DOWN: { readonly ef: Local; readonly eb: Local } = { ef: [0.75, 0.42, -0.4], eb: [-0.7, -0.3, -0.55] };
 // a high front elbow over a straight bat, the back one tucked in; long arms across the line
 const HIGH = { ef: [0.6, 0.7, 0.08], eb: [-0.1, -0.5, -0.85] } as const, BLOCK = { ef: [0.55, 0.62, 0.35], eb: [-0.1, -0.5, -0.85] } as const, FORWARD = { ef: [0.62, 0.5, 0.6], eb: [-0.35, -0.6, -0.7] } as const, LONG = { ef: [0.15, 0.75, -0.6], eb: [-0.1, -0.7, -0.7] } as const, OFFSIDE = { ef: [0.45, 0.7, -0.25], eb: [-0.1, -0.7, -0.7] } as const;
-const shape = (yaw: number, twist: number, lean: number, side: number, f: number, l: number, z: number, d0: number, d1: number, feet: Footwork, w: number, load: keyof typeof LOADS, elbows: Shape['elbows'], o: Partial<Shape> = {}): Shape => ({ yaw, twist, lean, side, hinge: 0.66, f, l, z, d0, d1, feet, w, on: 0.55, open: 4, rise: 0.9, load, elbows, ...o });
+const shape = (yaw: number, twist: number, lean: number, side: number, f: number, l: number, z: number, d0: number, d1: number, feet: Footwork, w: number, load: keyof typeof LOADS, elbows: Shape['elbows'], o: Partial<Shape> = {}): Shape => ({ yaw, twist, lean, side, hinge: 0.66, f, l, z, d0, d1, feet, w, on: 0.55, open: 4, rise: 0.9, reach: 0, wide: 0, load, elbows, ...o });
 export const BODY: Readonly<Record<string, Shape>> = {
   // chest over the front knee, hips a good half open, hands ahead of the eyes
-  drive: shape(-0.52, -0.1, 0.7, 0.02, 0.28, 0.03, 1.17, 0.22, 0.42, 'stride', 0.8, 'straight', HIGH, { hinge: 0.58 }),
-  ondrive: shape(-0.42, -0.08, 0.68, 0, 0.29, 0.04, 1.18, 0.22, 0.42, 'stride', 0.8, 'straight', HIGH),
-  coverdrive: shape(-0.76, -0.14, 0.72, 0.04, 0.27, 0.02, 1.16, 0.22, 0.42, 'stride', 0.8, 'wide', HIGH),
-  squaredrive: shape(-1.05, -0.18, 0.6, 0.04, 0.33, 0, 1.2, 0.24, 0.46, 'stride', 0.8, 'wide', HIGH, { open: 2.6 }),
-  defence: shape(-0.92, -0.14, 0.7, 0.06, 0.36, 0.02, 1.2, 0.36, 0.52, 'stride', 0.7, 'short', FORWARD, { on: 0.2, open: 0.3, rise: 0 }),
-  backdefence: shape(-1.12, -0.12, 0.3, 0.04, 0.29, 0.02, 1.36, 0.14, 0.4, 'back', 0.5, 'back', BLOCK, { on: 0.1, open: 0.3, rise: 0 }),
-  punch: shape(-0.95, -0.12, 0.24, 0.04, 0.34, 0.01, 1.4, 0.18, 0.42, 'back', 0.5, 'back', HIGH, { on: 0.35, open: 2.4, rise: 0.5 }),
-  cut: shape(-1.46, -0.12, 0.6, 0.05, 0.6, 0, 1.2, -0.1, 0.5, 'cut', 0.16, 'cut', OFFSIDE, { on: 0.2, open: 5.2, rise: 1 }),
-  latecut: shape(-1.7, -0.18, 0.56, 0, 0.47, -0.02, 1.17, 0, 0.5, 'cut', 0.24, 'cut', OFFSIDE, { on: 0, open: 0.4, rise: 0 }),
-  uppercut: shape(-1.42, -0.18, 0.02, -0.12, 0.46, 0, 1.33, -0.2, 0.4, 'cut', 0.16, 'cut', OFFSIDE, { on: 0, open: 1.2, rise: 0.8 }),
-  pull: shape(-0.14, 0.1, 0.2, -0.04, 0.56, 0, 1.33, -0.12, 0.5, 'open', 0.2, 'pull', LONG, { on: 0.1, open: 6.2, rise: 0.8, hinge: 0.56 }),
-  hook: shape(-0.1, 0.14, -0.04, -0.12, 0.54, 0, 1.46, -0.1, 0.4, 'open', 0.36, 'pull', LONG, { on: 0, open: 5.5, rise: 0.6, hinge: 0.5 }),
-  glance: shape(-0.55, 0.05, 0.46, 0.02, 0.33, 0.02, 1.28, 0.24, 0.42, 'press', 0.62, 'short', HIGH, { on: 0.2, open: 1.4, rise: 0.2 }),
-  flick: shape(-0.68, 0.02, 0.42, 0.02, 0.32, 0.03, 1.31, 0.24, 0.42, 'press', 0.64, 'straight', HIGH, { on: 0.3, open: 4 }),
-  pickup: shape(-0.62, 0.02, 0.32, 0, 0.32, 0.03, 1.35, 0.24, 0.48, 'press', 0.58, 'straight', HIGH, { on: 0.3, open: 4.6, rise: 1.6 }),
-  steer: shape(-1.2, -0.14, 0.42, 0.02, 0.34, 0, 1.24, 0.24, 0.42, 'press', 0.55, 'back', HIGH, { on: 0, open: 0.3, rise: 0 }),
-  loft: shape(-0.5, -0.06, 0.52, -0.02, 0.22, 0.02, 1.32, 0.3, 0.56, 'stride', 0.56, 'straight', HIGH, { rise: 2, open: 4.4 }),
-  insideout: shape(-0.76, -0.08, 0.5, -0.02, 0.22, 0, 1.32, 0.3, 0.56, 'stride', 0.54, 'wide', HIGH, { rise: 1.8 }),
-  slog: shape(-0.4, 0.04, 0.24, -0.03, 0.44, -0.2, 1.36, 0.24, 0.52, 'clear', 0.5, 'straight', LONG, { on: 0.3, open: 5.4, rise: 1.6 }),
-  sweep: shape(-0.42, -0.02, 0.66, 0.06, 0.42, 0, 0.97, 0.14, 0.46, 'kneel', 0.66, 'sweep', LONG, { on: 0.3, open: 4.4, rise: 0.3 }),
-  slogsweep: shape(-0.4, 0.02, 0.5, 0, 0.42, 0, 0.98, 0.14, 0.46, 'kneel', 0.6, 'sweep', LONG, { on: 0.3, open: 5.4, rise: 1.4 }),
-  paddle: shape(-0.4, 0, 0.6, 0.06, 0.36, 0.04, 0.98, 0.14, 0.46, 'kneel', 0.5, 'sweep', LONG, { on: 0.1, open: 1.4, rise: 0 }),
-  reversesweep: shape(-0.62, 0.02, 0.66, 0.06, 0.42, 0, 0.95, 0.14, 0.46, 'kneel', 0.66, 'reverse', LONG, { on: 0.2, open: -2.4, rise: 0.3 }),
-  scoop: shape(-0.3, 0, 0.4, 0, 0.36, 0.02, 1.02, 0.18, 0.5, 'crouch', 0.36, 'scoop', LONG, { on: 0.1, open: 0.4, rise: 0.6 }),
+  drive: shape(-0.842, 0.123, 0.465, -0.136, 0.34, 0.072, 1.208, 0.429, 0.607, 'stride', 0.925, 'straight', HIGH, { hinge: 0.557, open: 8.027, reach: -0.013, wide: 0.14 }),
+  ondrive: shape(-0.461, 0.087, 0.751, -0.108, 0.368, -0.012, 1.321, 0.261, 0.439, 'stride', 0.833, 'straight', HIGH, { hinge: 0.843, open: 8.18, reach: -0.047, wide: 0.076 }),
+  coverdrive: shape(-1.067, 0.153, 0.504, -0.104, 0.235, 0.018, 1.073, 0.371, 0.546, 'stride', 0.95, 'wide', HIGH, { hinge: 0.814, open: 4.007, reach: 0.07, wide: 0.045 }),
+  squaredrive: shape(-0.838, -0.003, 0.172, -0.061, 0.315, 0.025, 1.289, 0.351, 0.511, 'stride', 0.799, 'wide', HIGH, { hinge: 0.421, open: 1.519, reach: -0.008, wide: 0.024 }),
+  defence: shape(-1.043, 0.322, 0.459, 0.132, 0.382, 0.151, 1.291, 0.295, 0.487, 'stride', 0.552, 'short', FORWARD, { on: 0.2, rise: 0, hinge: 0.62, open: 0.342, reach: -0.078, wide: 0.069 }),
+  backdefence: shape(-0.645, 0.026, -0.076, -0.116, 0.441, 0.125, 1.481, 0.05, 0.37, 'back', 0.488, 'back', BLOCK, { on: 0.1, rise: 0, hinge: 0.881, open: 0.908, reach: -0.155, wide: -0.012 }),
+  punch: shape(-0.976, 0.311, -0.02, 0.151, 0.575, 0.136, 1.444, 0.372, 0.616, 'back', 0.558, 'back', HIGH, { on: 0.35, rise: 0.5, hinge: 0.44, open: 8.346, reach: -0.042, wide: 0.022 }),
+  cut: shape(-1.42, -0.138, 0.196, -0.178, 0.532, -0.129, 1.381, 0.06, 0.525, 'cut', 0.302, 'cut', OFFSIDE, { on: 0.2, rise: 1, hinge: 0.95, open: 7.94, reach: 0.064, wide: -0.125 }),
+  latecut: shape(-1.8, -0.251, 0.121, -0.153, 0.575, -0.074, 1.242, 0.051, 0.551, 'cut', 0.519, 'cut', OFFSIDE, { on: 0, rise: 0, hinge: 0.903, open: 1.2, reach: 0.126, wide: -0.115 }),
+  uppercut: shape(-1.454, -0.107, -0.078, -0.174, 0.507, -0.124, 1.465, -0.155, 0.379, 'cut', 0.111, 'cut', OFFSIDE, { on: 0, rise: 0.8, hinge: 0.871, open: 5.023, reach: 0.178, wide: -0.135 }),
+  pull: shape(-0.36, -0.312, -0.2, 0.103, 0.554, -0.138, 1.442, -0.086, 0.549, 'open', 0.64, 'pull', LONG, { on: 0.1, rise: 0.8, hinge: 0.561, open: 8.749, reach: -0.008, wide: -0.072 }),
+  hook: shape(-0.231, 0.228, 0.048, 0.054, 0.495, -0.135, 1.473, -0.125, 0.375, 'open', 0.595, 'pull', LONG, { on: 0, rise: 0.6, hinge: 0.493, open: 7.073, reach: 0.012, wide: 0.023 }),
+  glance: shape(-0.179, -0.096, 0.211, 0.013, 0.48, 0.135, 1.297, 0.356, 0.516, 'press', 0.938, 'short', HIGH, { on: 0.2, rise: 0.2, hinge: 0.416, open: 0.2, reach: -0.131, wide: 0.125 }),
+  flick: shape(-0.562, 0.227, 0.292, -0.085, 0.441, 0, 1.391, 0.392, 0.593, 'press', 0.89, 'straight', HIGH, { on: 0.3, hinge: 0.826, open: 6.527, reach: -0.062, wide: 0.14 }),
+  pickup: shape(-0.87, 0.049, 0.025, 0.304, 0.44, 0.137, 1.5, 0.347, 0.517, 'press', 0.719, 'straight', HIGH, { on: 0.3, rise: 1.6, hinge: 0.473, open: 9, reach: 0.04, wide: 0.129 }),
+  steer: shape(-1.175, 0.338, 0.054, -0.006, 0.616, -0.028, 1.291, 0.18, 0.36, 'press', 0.221, 'back', HIGH, { on: 0, rise: 0, hinge: 0.819, open: 0.67, reach: -0.18, wide: 0.06 }),
+  loft: shape(-0.81, 0.064, 0.416, -0.173, 0.336, 0.103, 1.485, 0.383, 0.643, 'stride', 0.478, 'straight', HIGH, { rise: 2, hinge: 0.647, open: 9, reach: 0.045, wide: 0.132 }),
+  insideout: shape(-0.96, 0.098, 0.364, -0.133, 0.398, 0.002, 1.442, 0.426, 0.686, 'stride', 0.64, 'wide', HIGH, { rise: 1.8, hinge: 0.934, open: 7.797, reach: 0.03, wide: 0 }),
+  slog: shape(-0.821, -0.049, 0.422, -0.146, 0.38, -0.015, 1.49, 0.323, 0.603, 'clear', 0.564, 'straight', LONG, { on: 0.3, rise: 1.6, hinge: 0.552, open: 8.514, reach: 0.048, wide: 0.01 }),
+  sweep: shape(-0.308, 0.239, 0.784, -0.048, 0.444, -0.091, 0.884, 0.282, 0.602, 'kneel', 0.557, 'sweep', LONG, { on: 0.3, rise: 0.3, hinge: 0.916, open: 7.007, reach: 0.088, wide: 0.14 }),
+  slogsweep: shape(0.2, 0.043, 0.202, -0.205, 0.406, -0.218, 0.893, 0.143, 0.463, 'kneel', 0.53, 'sweep', LONG, { on: 0.3, rise: 1.4, hinge: 0.791, open: 6.312, reach: 0.115, wide: -0.068 }),
+  paddle: shape(-0.455, -0.069, 0.714, -0.037, 0.082, 0.059, 1.134, 0.155, 0.475, 'kneel', 0.351, 'sweep', LONG, { on: 0.1, rise: 0, hinge: 0.655, open: 2.421, reach: 0.058, wide: -0.003 }),
+  reversesweep: shape(-0.918, -0.068, 0.178, -0.034, 0.615, 0.034, 0.945, 0.262, 0.582, 'kneel', 0.612, 'reverse', LONG, { on: 0.2, rise: 0.3, hinge: 0.859, open: 1.2, reach: 0.027, wide: -0.06 }),
+  scoop: shape(0.043, 0.008, 0.502, 0.055, 0.084, 0.101, 1.133, 0.089, 0.409, 'crouch', 0.232, 'scoop', LONG, { on: 0.1, rise: 0.6, hinge: 0.519, open: 0.441, reach: 0.005, wide: -0.103 }),
   // weight still going forward, the head out over the front knee, arms long in front of the chest
-  frontpull: shape(-0.2, 0.12, 0.26, 0.04, 0.56, 0, 1.4, 0.02, 0.5, 'press', 0.56, 'pull', LONG, { on: 0.35, open: 5.5, rise: 0.5, hinge: 0.54 }),
-  jab: shape(-0.3, 0.08, 0.1, -0.03, 0.44, 0.02, 1.45, 0.02, 0.44, 'open', 0.44, 'pull', LONG, { on: 0.1, open: 3.6, rise: 0.2, hinge: 0.5 }),
-  swat: shape(-0.36, 0.1, 0.1, -0.04, 0.5, 0, 1.44, 0, 0.5, 'open', 0.46, 'pull', LONG, { on: 0.1, open: 5, rise: 1.2, hinge: 0.5 }),
-  switchhit: shape(-0.5, 0.06, 0.36, 0.02, 0.44, 0, 1.2, 0.14, 0.5, 'clear', 0.55, 'reverse', LONG, { on: 0.2, open: -3.4, rise: 1.4 }),
-  reverseramp: shape(-0.36, 0, 0.42, 0.02, 0.36, 0, 1.03, 0.18, 0.5, 'crouch', 0.4, 'reverse', LONG, { on: 0.1, open: -0.8, rise: 0.6 }),
+  frontpull: shape(-0.886, 0.254, 0.063, 0.273, 0.217, -0.117, 1.5, 0, 0.48, 'press', 0.888, 'pull', LONG, { on: 0.35, rise: 0.5, hinge: 0.484, open: 6.291, reach: -0.022, wide: 0.008 }),
+  jab: shape(-0.731, 0.213, 0.027, -0.176, 0.571, -0.12, 1.464, 0.036, 0.456, 'open', 0.426, 'pull', LONG, { on: 0.1, rise: 0.2, hinge: 0.489, open: 3.976, reach: -0.073, wide: -0.054 }),
+  swat: shape(-0.817, -0.129, -0.141, -0.194, 0.518, -0.071, 1.448, 0.036, 0.543, 'open', 0.541, 'pull', LONG, { on: 0.1, rise: 1.2, hinge: 0.441, open: 8.151, reach: 0.043, wide: -0.114 }),
+  switchhit: shape(-0.415, -0.6, 0.163, 0.332, 0.65, -0.25, 1.306, 0.154, 0.514, 'clear', 0.131, 'reverse', LONG, { on: 0.2, rise: 1.4, hinge: 0.788, open: 1.007, reach: 0.143, wide: -0.031 }),
+  reverseramp: shape(0.2, 0.35, 0.582, 0.217, 0.553, -0.25, 1.036, 0.201, 0.521, 'crouch', 0.319, 'reverse', LONG, { on: 0.1, rise: 0.6, hinge: 0.937, open: 1.044, reach: -0.027, wide: -0.127 }),
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -115,21 +116,25 @@ const EB: Local = [-0.35, -0.62, -0.7], EF: Local = [0.45, 0.62, -0.62];
 export const REST = {
   /** tapping the crease behind the toes of the back foot */ tap: hold([0.15, -0.05, -0.67], [-0.02, -0.33, -0.94], [0.62, 0.75, -0.2], EF, EB),
   /** elbows while the bat is held up */ wait: { ef: [0.55, 0.45, -0.6], eb: [-0.45, -0.75, -0.35] },
-  /** hands high and tucked in, the ball let go under them */ inside: hold([0.24, -0.02, -0.02], [-0.05, -0.2, 0.97], [0.8, 0.5, 0.2], [0.6, 0.55, -0.4], [0.1, -0.85, -0.4]),
-  /** the bat dropped under the line of it */ under: hold([0.25, 0.04, -0.4], [-0.2, 0.4, -0.88], [0.8, 0.4, -0.1], [0.5, 0.6, -0.55], [-0.2, -0.7, -0.65]),
+  /** hands high and tucked in, the ball let go under them */ inside: hold([0.35, 0, 0], [0.13, -0.26, 0.96], [0.73, 0.68, 0.09], [0.22, 0.43, -0.88], [0.08, 0.09, -0.99]),
+  /** the bat dropped under the line of it */ under: hold([0.29, 0.07, -0.46], [-0.11, 0.2, -0.97], [0.9, -0.2, -0.15], [0.5, 0.6, -0.55], [-0.2, -0.7, -0.65]),
   /** both arms lifted out of its way, blade upright beside the helmet, face to the bowler */ high: hold([0.27, 0.05, 0.13], [-0.02, -0.06, 1], [0.35, 0.92, 0], [0.5, 0.7, 0], [0.2, -0.85, -0.25]),
-  /** the bat beside the front pad as if to play */ feint: hold([0.3, 0.06, -0.34], [0.12, 0.1, -0.98], [0.45, 0.85, 0.15], [0.5, 0.62, 0.3], [-0.1, -0.6, -0.8]),
-  /** swung up over the shoulder */ shoulder: hold([0.2, 0.05, 0.04], [-0.3, 0.4, 0.86], [-0.8, 0.2, -0.3], [0.55, 0.6, -0.3], [0.35, -0.7, -0.5]),
-  /** hands dropped as the head goes back from a short one */ sway: hold([0.3, -0.04, -0.42], [0.1, -0.6, -0.72], [0.7, 0.5, -0.3], [0.5, 0.6, -0.6], [-0.2, -0.75, -0.6]),
-  /** and the showy one, round over the ball and pointed after it */ flourish: hold([0.36, -0.12, 0.02], [0.35, -0.84, 0.36], [0.3, 0.45, 0.85], [0.7, 0.4, 0], [-0.1, -0.8, -0.5]),
-  /** under a bouncer, bat down out of its way */ duck: hold([0.36, -0.02, -0.3], [0.12, -0.86, -0.42], [0.6, 0.4, 0.5], [0.4, 0.7, -0.6], [0.1, -0.8, -0.6]),
+  /** the bat beside the front pad as if to play */ feint: hold([0.37, 0.06, -0.4], [0.17, -0.2, -0.96], [0.97, 0.12, 0.15], [0.5, 0.62, 0.3], [-0.1, -0.6, -0.8]),
+  /** swung up over the shoulder */ shoulder: hold([0.33, 0.04, 0.11], [-0.21, 0.31, 0.93], [0.34, 0.91, -0.22], [0.3, 0.2, -0.93], [0.59, -0.18, -0.79]),
+  /** hands dropped as the head goes back from a short one */ sway: hold([0.32, 0.01, -0.38], [0.44, -0.7, -0.56], [0.77, 0.62, -0.14], [0.3, 0.8, -0.5], [-0.3, -0.5, -0.8]),
+  /** and the showy one, round over the ball and pointed after it */ flourish: hold([0.42, -0.13, 0.01], [0.32, -0.76, 0.56], [0.7, 0.55, 0.45], [0.53, 0.69, -0.5], [0.06, -0.3, -0.95]),
+  /** under a bouncer, bat down out of its way */ duck: hold([0.39, -0.05, -0.35], [0.2, -0.74, -0.64], [0.9, 0, 0.43], [0.55, 0.75, -0.3], [0.1, -0.7, -0.7]),
   /** elbows, standing easy, and with a bat that is led by the player himself */ easy: { ef: [0.2, 0.72, -0.66], eb: [-0.1, -0.75, -0.66] }, play: { ef: [0.55, 0.6, 0.05], eb: [-0.2, -0.6, -0.75] },
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Standing at the crease
 
-export type Trigger = 'back-and-across' | 'press' | 'still' | 'close' | 'deep';
+/** Where a batter who is out to hit goes as the ball is let go: across his stumps, away to leg, back in his crease, or nowhere with his feet wide. */
+export type Move = 'no' | 'across' | 'away' | 'back' | 'set';
+export type Trigger = 'back-and-across' | 'press' | 'still' | 'close' | 'deep' | Exclude<Move, 'no'>;
+/** Metres down the pitch and to leg from his guard, and how much further apart his feet are at the end of it. */
+export const ROAM: Readonly<Record<Exclude<Move, 'no'>, readonly [number, number, number]>> = { across: [-0.06, -0.36, 0.1], away: [-0.04, 0.34, 0.12], back: [-0.3, -0.04, 0.12], set: [-0.05, 0, 0.18] };
 export interface StanceStyle {
   id: string;
   /** between the ankles, and how much further to leg the front one stands: an open stance */ gap: number; open: number;
@@ -165,6 +170,18 @@ export const STANCES: readonly StanceStyle[] = [
   stance('deep', { gap: 0.55, open: 0.03, yaw: -1.24, hip: 0.895, sit: 0.045, lean: 0.317, inside: 0, taps: 0, grip: [0.21, -0.23, -0.18], axis: [0.14, -0.46, 0.87], face: [0.8, 0.55, 0.05], wave: 0.034, tempo: 6.5, trigger: 'deep', weight: 0.42 }),
 ];
 
+/** The same man out to hit: both eyes on the bowler, a wider base, a little lower in his knees, the bat off the ground and moving. */
+export function boldOf(q: StanceStyle): StanceStyle {
+  const known = BOLD.get(q); if (known) return known;
+  const mix = (a: Local, b: Local, u: number): Local => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+  const o: StanceStyle = {
+    ...q, id: `${q.id}, out to hit`, gap: q.gap + 0.08, open: Math.max(q.open, 0.1), yaw: Math.max(q.yaw, -1.12), toe: Math.max(q.toe ?? -1.25, -1.02), hip: q.hip - 0.012, taps: 0,
+    grip: mix(q.grip, [0.22, -0.22, -0.17], 0.6), axis: mix(q.axis, [0.12, -0.44, 0.88], 0.6), face: mix(q.face, [0.8, 0.55, 0.08], 0.6), wave: Math.max(q.wave, 0.028), tempo: Math.min(q.tempo, 7),
+  };
+  BOLD.set(q, o); return o;
+}
+const BOLD = new WeakMap<StanceStyle, StanceStyle>();
+
 /** What a batter is like, 0..1 each, for choosing between the ways of playing a stroke. */
 export interface Flair { /** straight elbows and a still finish */ correct: number; /** all the way round, over the shoulder */ power: number; /** wrists, one hand off */ wrist: number }
 /** What his body does in every stroke, beside the textbook. */
@@ -178,16 +195,16 @@ export interface Manner {
  */
 export interface Hands {
   /** middle of the top and of the bottom fist along the handle, m, towards the toe */ top: number; bottom: number;
-  /** how far each hand is turned about the handle, rad: + round behind it, the strong grip that closes the face; - on top of it */ topTurn: number; bottomTurn: number;
+  /** where the V between thumb and first finger points, rad: 0 along the off edge of the bat, PI/2 down its back. The book has both between the two */ topTurn: number; bottomTurn: number;
 }
 export const GRIPS = {
-  /** hands together, high on the handle, the two V's in line down the back of the bat */ textbook: { top: -0.08, bottom: 0.018, topTurn: 0, bottomTurn: 0 },
-  /** both hands right down by the shoulders of the bat: short lever, a heavy blade under control */ low: { top: -0.022, bottom: 0.082, topTurn: 0.12, bottomTurn: 0.22 },
-  /** a finger's breadth of daylight between them, bottom hand firm */ firm: { top: -0.074, bottom: 0.046, topTurn: 0.05, bottomTurn: 0.26 },
-  /** the top hand over the end of the handle: all the leverage there is */ end: { top: -0.09, bottom: 0.008, topTurn: -0.08, bottomTurn: 0.1 },
-  /** hands well apart, to jab, ramp and turn the bat over */ apart: { top: -0.078, bottom: 0.074, topTurn: 0.1, bottomTurn: -0.12 },
-  /** both hands round behind the handle: the face closes early and everything goes to leg */ closed: { top: -0.07, bottom: 0.036, topTurn: 0.34, bottomTurn: 0.42 },
-  /** on top of it: an open face for the late cut and the dab */ open: { top: -0.076, bottom: 0.028, topTurn: -0.26, bottomTurn: -0.2 },
+  /** hands together, high on the handle, the two V's in line down the back of the bat */ textbook: { top: -0.08, bottom: 0.018, topTurn: 0.66, bottomTurn: 0.54 },
+  /** both hands right down by the shoulders of the bat: short lever, a heavy blade under control */ low: { top: -0.022, bottom: 0.082, topTurn: 0.72, bottomTurn: 0.66 },
+  /** a finger's breadth of daylight between them, bottom hand firm */ firm: { top: -0.074, bottom: 0.046, topTurn: 0.7, bottomTurn: 0.72 },
+  /** the top hand over the end of the handle: all the leverage there is */ end: { top: -0.09, bottom: 0.008, topTurn: 0.6, bottomTurn: 0.6 },
+  /** hands well apart, to jab, ramp and turn the bat over */ apart: { top: -0.078, bottom: 0.074, topTurn: 0.7, bottomTurn: 0.46 },
+  /** both hands round behind the handle: the face closes early and everything goes to leg */ closed: { top: -0.07, bottom: 0.036, topTurn: 0.92, bottomTurn: 0.86 },
+  /** on top of it: an open face for the late cut and the dab */ open: { top: -0.076, bottom: 0.028, topTurn: 0.44, bottomTurn: 0.38 },
 } as const satisfies Record<string, Hands>;
 
 /** The backlift: how high, which way, and in what rhythm. */
@@ -198,7 +215,7 @@ export interface Lift {
   /** the bat is at the top this much earlier than it need be, s: set and waiting; negative for a late, quick one */ early: number;
 }
 /** His own version of one stroke. */
-export interface Way { form?: Partial<Form>; shape?: Partial<Shape>; lift?: Partial<Lift>; ends?: Partial<Record<FinishId, number>> }
+export interface Way { form?: Partial<Form>; /** by how much his body differs from everybody's */ shape?: Partial<Shape>; lift?: Partial<Lift>; ends?: Partial<Record<FinishId, number>> }
 /** Where he holds it, how he picks it up, how he brings it down, and the strokes he plays like nobody else. */
 export interface Technique { hands?: Hands; lift?: Partial<Lift>; form?: Partial<Form>; ways?: Partial<Record<StrokeKind, Way>> }
 export interface BattingStyle extends Technique { stance: StanceStyle; flair: Flair; manner?: Manner; /** rest between balls: 0 the bat across him in both hands, 1 leaning on it */ lean: boolean; seed: number; /** ways of finishing he is known for: extra weight in the choice */ ends?: Partial<Record<FinishId, number>>; leave?: LeaveStyle; touch?: readonly Touch[] }
@@ -213,7 +230,14 @@ export function liftOf(s: Habits, kind: StrokeKind): Lift {
 const LIKE: Partial<Record<StrokeKind, StrokeKind>> = { frontpull: 'pull', jab: 'pull', swat: 'slog', switchhit: 'reversesweep', reverseramp: 'scoop' };
 const wayOf = (s: Habits, kind: StrokeKind): Way | undefined => s.ways?.[kind] ?? s.ways?.[LIKE[kind] ?? kind];
 export const formOf = (s: Habits, kind: StrokeKind): Form => ({ ...PLAIN, ...s.form, ...(isCross(kind) ? { late: 0, loop: 0 } : null), ...(kind === 'jab' ? null : wayOf(s, kind)?.form) });
-export const shapeOf = (s: Habits, kind: StrokeKind): Shape => { const own = s.ways?.[kind]?.shape; return own ? { ...BODY[kind], ...own } : BODY[kind]; };
+/** The shape of his body at contact: everybody's, and what is his own about it added on. */
+export function shapeOf(s: Habits, kind: StrokeKind): Shape {
+  const own = s.ways?.[kind]?.shape as Record<string, unknown> | undefined;
+  if (!own) return BODY[kind];
+  const out: Record<string, unknown> = { ...BODY[kind] };
+  for (const k in own) out[k] = typeof own[k] === 'number' ? (out[k] as number) + (own[k] as number) : own[k];
+  return out as unknown as Shape;
+}
 export const endsOf = (s: Habits, kind: StrokeKind): BattingStyle['ends'] => { const own = wayOf(s, kind)?.ends; return own ? { ...s.ends, ...own } : s.ends; };
 const ZERO: Local = [0, 0, 0];
 
@@ -250,6 +274,7 @@ export interface Finish {
   /** seconds it is held for */ hold: number;
   /** where the elbows end up */ ef: Local; eb: Local;
   keys: readonly FinishKey[];
+  /** how far the arms go out after the ball: 1 straight, 0 no further than they were; unset, all the way */ long?: number;
 }
 const key = (at: number, grip: Local, axis: Local, face: Local, off = 0): FinishKey => ({ at, grip, axis, face, off });
 // (the front elbow goes up after the hands, not before them: bent under the bat at the height of the shoulder, never over it)
@@ -258,69 +283,69 @@ const finish = (id: string, through: number, reach: number, [turn, lean, side, r
 
 export const FINISH = {
   // straight bats: a push that stops under the eyes, a punch checked with long arms, the full face held high, round the shoulder
-  push: finish('push', 1.35, 0.06, [0.06, 0.5, 0.02, 0, 0.72], 'stay', 0.3, UP, key(0.2, [0.44, 0.06, -0.22], [0.84, 0.3, -0.42], [0.4, 0.1, 0.9])),
-  check: finish('check', 2.1, 0.17, [0.16, 0.36, 0, 0.012, 0.78], 'stay', 0.34, UP, key(0.24, [0.47, 0.07, -0.18], [0.8, 0.4, 0.3], [-0.25, -0.15, 0.95])),
-  high: finish('high', 2.95, 0.2, [0.34, 0.2, 0, 0.03, 0.82], 'drag', 0.42, UP, key(0.34, [0.36, 0.1, 0.15], [0.2, 0.2, 0.95], [-0.9, -0.3, 0.25])),
+  push: finish('push', 1.35, 0.06, [0.06, 0.5, 0.02, 0, 0.72], 'stay', 0.3, UP, key(0.2, [0.46, 0.01, -0.28], [0.97, 0.22, -0.09], [0.4, 0.1, 0.9])),
+  check: finish('check', 2.1, 0.17, [0.16, 0.36, 0, 0.012, 0.78], 'stay', 0.34, UP, key(0.24, [0.46, 0.07, -0.2], [0.86, 0.34, 0.39], [-0.25, -0.15, 0.95])),
+  high: finish('high', 2.95, 0.2, [0.34, 0.2, 0, 0.03, 0.82], 'drag', 0.42, UP, key(0.34, [0.4, 0.1, 0.14], [0.2, 0.18, 0.96], [-0.9, -0.3, 0.25])),
   // the wrists roll over the ball late and carry the bat round in front of the front shoulder; or it is checked high before the face, elbows bent, still showing its face to cover
-  wrap: finish('wrap', 3.0, 0.17, [0.56, 0.24, 0, 0.0, 0.84], 'drag', 0.36, [[0.3, 0.8, -0.1], [0.5, -0.35, -0.55]], key(0.21, [0.45, 0.1, -0.06], [0.78, 0.24, 0.56], [-0.42, 0.62, 0.4]), key(0.41, [0.3, 0.2, 0.0], [0.05, 0.72, 0.68], [-0.8, 0.4, -0.4])),
-  poised: finish('poised', 2.6, 0.12, [0.12, 0.16, 0, 0.035, 0.8], 'stay', 0.44, [[0.5, 0.75, -0.2], [0.35, -0.7, -0.55]], key(0.3, [0.36, 0.06, 0.06], [0.3, -0.04, 0.95], [-0.72, -0.62, 0.2])),
-  shoulder: finish('shoulder', 3.7, 0.18, [0.5, 0.16, 0, 0.03, 0.82], 'drag', 0.34, UP, key(0.23, [0.4, 0.12, 0.08], [0.3, 0.3, 0.9], [-0.9, -0.25, 0.3]), key(0.42, [0.24, 0.17, 0.13], [-0.62, 0.42, 0.62], [-0.68, -0.2, -0.66])),
-  over: finish('over', 4.4, 0.15, [0.72, 0.1, -0.04, 0.045, 0.8], 'drag', 0.36, ROUND, key(0.24, [0.33, 0.16, 0.18], [-0.05, 0.34, 0.93], [-0.95, -0.2, 0]), key(0.44, [0.15, 0.2, 0.12], [-0.88, 0.42, 0.05], [0.05, 0.2, -0.98])),
-  onehand: finish('onehand', 3.3, 0.18, [0.6, 0.14, -0.06, 0.03, 0.8], 'drag', 0.32, [[0.45, 0.8, 0.1], [0.3, -0.7, -0.6]], key(0.24, [0.4, 0.2, 0.1], [0.3, 0.3, 0.9], [-0.95, 0.1, 0.3], 0.6), key(0.44, [0.28, 0.4, 0.2], [-0.2, 0.62, 0.76], [-0.88, 0.1, -0.3], 1)),
+  wrap: finish('wrap', 3.0, 0.17, [0.56, 0.24, 0, 0.0, 0.84], 'drag', 0.36, [[0.3, 0.8, -0.1], [0.5, -0.35, -0.55]], key(0.21, [0.47, 0.09, -0.07], [0.74, 0.23, 0.62], [-0.42, 0.62, 0.4]), key(0.41, [0.38, 0.17, 0.03], [0.11, 0.66, 0.75], [-0.8, 0.4, -0.4])),
+  poised: finish('poised', 2.6, 0.12, [0.12, 0.16, 0, 0.035, 0.8], 'stay', 0.44, [[0.5, 0.75, -0.2], [0.35, -0.7, -0.55]], key(0.3, [0.4, 0.05, 0.07], [0.29, -0.04, 0.96], [-0.72, -0.62, 0.2])),
+  shoulder: finish('shoulder', 3.7, 0.18, [0.5, 0.16, 0, 0.03, 0.82], 'drag', 0.34, UP, key(0.23, [0.43, 0.12, 0.1], [0.3, 0.3, 0.9], [-0.9, -0.25, 0.3]), key(0.42, [0.26, 0.15, 0.19], [-0.54, 0.41, 0.74], [-0.68, -0.2, -0.66])),
+  over: finish('over', 4.4, 0.15, [0.72, 0.1, -0.04, 0.045, 0.8], 'drag', 0.36, ROUND, key(0.24, [0.38, 0.11, 0.22], [-0.07, 0.29, 0.95], [-0.95, -0.2, 0]), key(0.44, [0.14, 0.13, 0.24], [-0.88, 0.36, 0.31], [0.05, 0.2, -0.98])),
+  onehand: finish('onehand', 3.3, 0.18, [0.6, 0.14, -0.06, 0.03, 0.8], 'drag', 0.32, [[0.45, 0.8, 0.1], [0.3, -0.7, -0.6]], key(0.24, [0.45, 0.17, 0.09], [0.38, 0.23, 0.89], [-0.95, 0.1, 0.3], 0.6), key(0.44, [0.33, 0.44, 0.2], [-0.27, 0.59, 0.76], [-0.88, 0.1, -0.3], 1)),
   helicopter: finish('helicopter', 3.4, 0.1, [0.75, 0.12, -0.04, 0.04, 0.8], 'through', 0.25, ROUND,
-    key(0.13, [0.34, 0.12, 0.24], [0.2, 0.3, 0.93], [-0.97, 0, 0.2]), key(0.25, [0.16, 0.1, 0.38], [-0.6, 0.72, 0.34], [-0.4, 0.05, -0.9]), key(0.36, [0.1, -0.02, 0.42], [-0.76, -0.58, 0.28], [0, -0.2, -0.96]),
-    key(0.48, [0.22, -0.08, 0.34], [0.05, -0.85, 0.52], [0.15, -0.4, -0.9]), key(0.62, [0.32, 0.02, 0.16], [0.3, -0.3, 0.9], [0.4, -0.85, -0.2])),
+    key(0.13, [0.39, 0.12, 0.24], [0.08, 0.18, 0.98], [-0.97, 0, 0.2]), key(0.25, [0.17, 0.11, 0.35], [-0.53, 0.68, 0.51], [-0.4, 0.05, -0.9]), key(0.36, [0.08, -0.02, 0.41], [-0.73, -0.52, 0.43], [0, -0.2, -0.96]),
+    key(0.48, [0.26, -0.1, 0.35], [-0.04, -0.84, 0.53], [0.15, -0.4, -0.9]), key(0.62, [0.36, -0.03, 0.18], [0.1, -0.33, 0.94], [0.4, -0.85, -0.2])),
   // over the leg side with the wrists
-  whip: finish('whip', 2.5, 0.08, [0.42, 0.28, 0, 0.02, 0.76], 'cross', 0.36, UP, key(0.26, [0.36, 0.2, 0.02], [0.08, 0.72, 0.68], [-0.95, 0, 0.1])),
-  roll: finish('roll', 2.1, 0.1, [0.3, 0.34, 0, 0.01, 0.72], 'stay', 0.34, UP, key(0.2, [0.4, 0.2, -0.14], [0.3, 0.9, 0.3], [-0.75, 0.1, 0.5])),
+  whip: finish('whip', 2.5, 0.08, [0.42, 0.28, 0, 0.02, 0.76], 'cross', 0.36, UP, key(0.26, [0.41, 0.19, 0.07], [0.18, 0.66, 0.73], [-0.95, 0, 0.1])),
+  roll: finish('roll', 2.1, 0.1, [0.3, 0.34, 0, 0.01, 0.72], 'stay', 0.34, UP, key(0.2, [0.41, 0.21, -0.17], [0.66, 0.64, 0.4], [-0.75, 0.1, 0.5])),
   // across the line to leg
-  pull: finish('pull', 2.9, 0.1, [0.5, 0.02, -0.02, 0.02, 0.45], 'pivot', 0.36, ROUND, key(0.17, [0.42, 0.24, 0.02], [0.1, 0.95, 0.28], [-0.95, 0.1, 0.1]), key(0.36, [0.24, 0.2, 0.12], [-0.68, 0.34, 0.64], [-0.4, -0.9, 0.1])),
-  pulldown: finish('pulldown', 2.4, 0.12, [0.44, 0.1, 0, 0, 0.5], 'pivot', 0.34, ROUND, key(0.24, [0.34, 0.27, -0.08], [-0.2, 0.97, -0.05], [-0.72, -0.1, -0.68])),
-  swivel: finish('swivel', 3.2, 0.08, [1.0, -0.02, -0.06, 0.02, 0.3], 'swivel', 0.32, ROUND, key(0.17, [0.4, 0.24, 0.05], [0, 0.95, 0.3], [-0.9, -0.1, 0.3]), key(0.38, [0.2, 0.2, 0.15], [-0.75, 0.3, 0.58], [-0.4, -0.9, 0.1])),
+  pull: finish('pull', 2.9, 0.1, [0.5, 0.02, -0.02, 0.02, 0.45], 'pivot', 0.36, ROUND, key(0.17, [0.46, 0.28, 0.02], [0.33, 0.85, 0.41], [-0.95, 0.1, 0.1]), key(0.36, [0.27, 0.17, 0.17], [-0.48, 0.35, 0.8], [-0.4, -0.9, 0.1])),
+  pulldown: finish('pulldown', 2.4, 0.12, [0.44, 0.1, 0, 0, 0.5], 'pivot', 0.34, ROUND, key(0.24, [0.42, 0.32, -0.07], [0.07, 0.97, 0.21], [-0.72, -0.1, -0.68])),
+  swivel: finish('swivel', 3.2, 0.08, [1.0, -0.02, -0.06, 0.02, 0.3], 'swivel', 0.32, ROUND, key(0.17, [0.43, 0.29, 0.1], [0.09, 0.92, 0.38], [-0.9, -0.1, 0.3]), key(0.38, [0.24, 0.17, 0.22], [-0.64, 0.37, 0.68], [-0.4, -0.9, 0.1])),
   // square on the off side: over the front shoulder, down across the pads, or thrown at with both feet off the ground
-  cut: finish('cut', 2.3, 0.14, [0.5, 0.3, 0, 0.02, 0.45], 'stay', 0.34, UP, key(0.17, [0.45, 0.16, 0], [0.55, 0.8, 0.25], [-0.6, 0.3, 0.7]), key(0.36, [0.32, 0.18, 0.13], [-0.15, 0.62, 0.77], [-0.95, 0, -0.1])),
-  cutdown: finish('cutdown', 1.8, 0.14, [0.34, 0.36, 0, 0, 0.45], 'stay', 0.34, OUT, key(0.22, [0.42, 0.18, -0.14], [0.35, 0.92, -0.12], [-0.62, 0.1, -0.7])),
-  slash: finish('slash', 2.7, 0.12, [0.62, 0.1, -0.06, 0.06, 0.42], 'toes', 0.34, UP, key(0.2, [0.4, 0.17, 0.14], [0.2, 0.7, 0.68], [-0.9, 0, 0.2]), key(0.4, [0.22, 0.2, 0.16], [-0.6, 0.45, 0.66], [-0.72, -0.5, -0.2])),
-  dab: finish('dab', 0.9, 0.05, [-0.04, 0.5, 0, 0, 0.42], 'stay', 0.3, OUT, key(0.22, [0.44, -0.03, -0.18], [0.86, 0.1, -0.5], [0.2, 0.6, 0.7])),
-  upper: finish('upper', 1.9, 0.08, [0.1, -0.06, -0.12, 0.05, 0.34], 'toes', 0.36, UP, key(0.22, [0.34, 0.04, 0.3], [0.3, 0.2, 0.93], [-0.6, 0.3, 0.6])),
+  cut: finish('cut', 2.3, 0.14, [0.5, 0.3, 0, 0.02, 0.45], 'stay', 0.34, UP, key(0.17, [0.46, 0.18, -0.03], [0.59, 0.66, 0.47], [-0.6, 0.3, 0.7]), key(0.36, [0.35, 0.19, 0.16], [-0.04, 0.61, 0.79], [-0.95, 0, -0.1])),
+  cutdown: finish('cutdown', 1.8, 0.14, [0.34, 0.36, 0, 0, 0.45], 'stay', 0.34, OUT, key(0.22, [0.43, 0.22, -0.16], [0.44, 0.88, 0.17], [-0.62, 0.1, -0.7])),
+  slash: finish('slash', 2.7, 0.12, [0.62, 0.1, -0.06, 0.06, 0.42], 'toes', 0.34, UP, key(0.2, [0.44, 0.16, 0.15], [0.35, 0.58, 0.74], [-0.9, 0, 0.2]), key(0.4, [0.27, 0.17, 0.18], [-0.46, 0.39, 0.8], [-0.72, -0.5, -0.2])),
+  dab: finish('dab', 0.9, 0.05, [-0.04, 0.5, 0, 0, 0.42], 'stay', 0.3, OUT, key(0.22, [0.48, -0.01, -0.26], [0.99, 0.11, -0.04], [0.2, 0.6, 0.7])),
+  upper: finish('upper', 1.9, 0.08, [0.1, -0.06, -0.12, 0.05, 0.34], 'toes', 0.36, UP, key(0.22, [0.36, 0.05, 0.32], [0.19, 0.19, 0.96], [-0.6, 0.3, 0.6])),
   // on one knee
-  sweep: finish('sweep', 2.6, 0.1, [0.56, 0.4, 0, 0.02, 0.7], 'stay', 0.42, ROUND, key(0.14, [0.42, 0.24, -0.08], [0.1, 0.98, 0.1], [-0.9, 0.1, 0.2]), key(0.28, [0.26, 0.22, 0.06], [-0.55, 0.55, 0.62], [-0.6, -0.75, 0.1])),
-  sweepdown: finish('sweepdown', 2.2, 0.12, [0.46, 0.5, 0, 0, 0.7], 'stay', 0.42, OUT, key(0.23, [0.36, 0.27, -0.14], [0.02, 0.98, -0.14], [-0.72, 0, -0.68])),
-  /** only laid in the way of the ball: the blade stays out in front of the front leg */ paddle: finish('paddle', 0.25, 0.03, [0.1, 0.5, 0, 0, 0.62], 'stay', 0.42, OUT, key(0.26, [0.5, -0.06, -0.24], [0.86, -0.12, -0.42], [-0.1, 0.7, 0.4])),
-  sweepover: finish('sweepover', 3.2, 0.1, [0.86, 0.22, -0.06, 0.05, 0.66], 'stay', 0.4, ROUND, key(0.17, [0.34, 0.24, 0.1], [-0.1, 0.7, 0.7], [-0.85, -0.2, 0.2]), key(0.34, [0.16, 0.2, 0.12], [-0.88, 0.32, 0.3], [-0.3, -0.9, -0.1])),
+  sweep: finish('sweep', 2.6, 0.1, [0.56, 0.4, 0, 0.02, 0.7], 'stay', 0.42, ROUND, key(0.14, [0.45, 0.25, -0.1], [0.45, 0.85, 0.26], [-0.9, 0.1, 0.2]), key(0.28, [0.31, 0.19, 0.09], [-0.34, 0.54, 0.77], [-0.6, -0.75, 0.1])),
+  sweepdown: finish('sweepdown', 2.2, 0.12, [0.46, 0.5, 0, 0, 0.7], 'stay', 0.42, OUT, key(0.23, [0.39, 0.31, -0.21], [0.36, 0.93, 0.1], [-0.72, 0, -0.68])),
+  /** only laid in the way of the ball: the blade stays out in front of the front leg */ paddle: finish('paddle', 0.25, 0.03, [0.1, 0.5, 0, 0, 0.62], 'stay', 0.42, OUT, key(0.26, [0.55, -0.02, -0.27], [0.95, -0.26, -0.19], [-0.1, 0.7, 0.4])),
+  sweepover: finish('sweepover', 3.2, 0.1, [0.86, 0.22, -0.06, 0.05, 0.66], 'stay', 0.4, ROUND, key(0.17, [0.41, 0.2, 0.15], [0.07, 0.59, 0.81], [-0.85, -0.2, 0.2]), key(0.34, [0.22, 0.11, 0.23], [-0.79, 0.19, 0.59], [-0.3, -0.9, -0.1])),
   // off the hip: hands stay close, the wrists turn the face after the ball
-  turn: finish('turn', 0.85, 0.03, [0.16, 0.36, 0, 0, 0.66], 'stay', 0.3, [[0.5, 0.75, -0.15], [0.2, -0.6, -0.75]], key(0.24, [0.38, 0.08, -0.22], [0.38, 0.72, -0.58], [-0.8, 0.5, 0.1])),
+  turn: finish('turn', 0.85, 0.03, [0.16, 0.36, 0, 0, 0.66], 'stay', 0.3, [[0.5, 0.75, -0.15], [0.2, -0.6, -0.75]], key(0.24, [0.38, 0.1, -0.32], [0.73, 0.6, -0.32], [-0.8, 0.5, 0.1])),
   // lifted over the front shoulder after a scooped ball
-  lift: finish('lift', 1.7, 0.03, [0.12, 0.3, -0.04, 0.05, 0.42], 'stay', 0.32, ROUND, key(0.26, [0.33, 0.08, 0.06], [0.02, 0.3, 0.95], [-0.95, -0.1, 0.1])),
+  lift: finish('lift', 1.7, 0.03, [0.12, 0.3, -0.04, 0.05, 0.42], 'stay', 0.32, ROUND, key(0.26, [0.38, 0.06, 0.08], [0.05, 0.18, 0.98], [-0.95, -0.1, 0.1])),
   // the maker's name shown to the bowler: hands stopped at the eyes, front elbow at the sky, blade still hanging down the line of the ball
-  maker: finish('maker', 1.5, 0.16, [0.08, 0.3, 0.01, 0.012, 0.8], 'stay', 0.5, [[0.6, 0.55, 0.2], [0.25, -0.62, -0.6]], key(0.22, [0.45, 0.06, 0.03], [0.82, 0.12, -0.5], [0.42, 0.0, 0.9])),
+  maker: finish('maker', 1.5, 0.16, [0.08, 0.3, 0.01, 0.012, 0.8], 'stay', 0.5, [[0.6, 0.55, 0.2], [0.25, -0.62, -0.6]], key(0.22, [0.51, 0.06, 0.05], [0.79, 0.03, -0.61], [0.42, 0.0, 0.9])),
   // pushed back past the bowler and left there, the full face up, the toe not above the eyes
-  present: finish('present', 2.25, 0.24, [0.1, 0.3, 0, 0.02, 0.84], 'stay', 0.6, [[0.72, 0.46, -0.1], [0.35, -0.6, -0.65]], key(0.25, [0.5, 0.03, -0.03], [0.7, 0.02, 0.72], [-0.72, 0, 0.7])),
+  present: finish('present', 2.25, 0.24, [0.1, 0.3, 0, 0.02, 0.84], 'stay', 0.6, [[0.72, 0.46, -0.1], [0.35, -0.6, -0.65]], key(0.25, [0.51, 0.04, -0.06], [0.73, 0.01, 0.68], [-0.72, 0, 0.7])),
   // the whole length of the swing, elbow first: up past the face, over the front shoulder, blade down his back
-  flow: finish('flow', 4.1, 0.24, [0.42, 0.2, 0, 0.035, 0.86], 'drag', 0.5, [[0.66, 0.55, -0.12], [0.6, -0.3, -0.45]], key(0.25, [0.42, 0.1, 0.17], [0.28, 0.16, 0.95], [-0.94, -0.2, 0.3]), key(0.48, [0.22, 0.17, 0.26], [-0.78, 0.38, 0.42], [-0.4, 0.1, -0.9])),
+  flow: finish('flow', 4.1, 0.24, [0.42, 0.2, 0, 0.035, 0.86], 'drag', 0.5, [[0.66, 0.55, -0.12], [0.6, -0.3, -0.45]], key(0.25, [0.44, 0.1, 0.18], [0.32, 0.21, 0.93], [-0.94, -0.2, 0.3]), key(0.48, [0.19, 0.13, 0.34], [-0.73, 0.37, 0.58], [-0.4, 0.1, -0.9])),
   // down on the back knee, hands high beyond the front shoulder, blade upright over cover
-  crane: finish('crane', 2.9, 0.22, [0.2, 0.34, 0.02, 0.02, 0.8], 'knee', 0.7, [[0.62, 0.6, -0.08], [0.45, -0.45, -0.6]], key(0.3, [0.36, 0.14, 0.24], [0.22, 0.2, 0.95], [-0.86, -0.42, 0.28])),
+  crane: finish('crane', 2.9, 0.22, [0.2, 0.34, 0.02, 0.02, 0.8], 'knee', 0.7, [[0.62, 0.6, -0.08], [0.45, -0.45, -0.6]], key(0.3, [0.41, 0.1, 0.2], [0.1, 0.24, 0.96], [-0.86, -0.42, 0.28])),
   // both arms flung up and round, hands above the helmet, blade behind his back
-  flourish: finish('flourish', 4.3, 0.24, [0.66, 0.04, -0.04, 0.06, 0.8], 'drag', 0.42, [[0.45, 0.75, -0.05], [0.7, 0, -0.1]], key(0.19, [0.46, 0.1, 0.2], [0.42, 0.12, 0.9], [-0.9, -0.1, 0.42]), key(0.36, [0.26, 0.16, 0.42], [-0.5, 0.3, 0.8], [-0.85, 0, -0.5]), key(0.56, [0.12, 0.16, 0.38], [-0.88, 0.2, -0.42], [0.4, 0.1, -0.9])),
+  flourish: finish('flourish', 4.3, 0.24, [0.66, 0.04, -0.04, 0.06, 0.8], 'drag', 0.42, [[0.45, 0.75, -0.05], [0.7, 0, -0.1]], key(0.19, [0.47, 0.09, 0.18], [0.38, 0.07, 0.93], [-0.9, -0.1, 0.42]), key(0.36, [0.25, 0.1, 0.38], [-0.43, 0.26, 0.86], [-0.85, 0, -0.5]), key(0.56, [0.06, 0.1, 0.34], [-0.97, 0.22, 0.06], [0.4, 0.1, -0.9])),
   // flat and level round a braced front leg, blade wrapped round his back at the height of the shoulders
-  baseball: finish('baseball', 3.6, 0.18, [1.15, -0.06, -0.06, 0.05, 0.42], 'open', 0.42, ROUND, key(0.14, [0.48, 0.24, 0.06], [0.42, 0.86, 0.3], [-0.85, 0.3, 0.4]), key(0.29, [0.28, 0.27, 0.16], [-0.68, 0.62, 0.38], [-0.5, -0.8, 0.2]), key(0.46, [0.14, 0.22, 0.14], [-0.93, -0.2, -0.3], [0.1, -0.95, 0.3])),
+  baseball: finish('baseball', 3.6, 0.18, [1.15, -0.06, -0.06, 0.05, 0.42], 'open', 0.42, ROUND, key(0.14, [0.48, 0.23, 0.05], [0.49, 0.72, 0.48], [-0.85, 0.3, 0.4]), key(0.29, [0.32, 0.25, 0.21], [-0.36, 0.67, 0.65], [-0.5, -0.8, 0.2]), key(0.46, [0.09, 0.17, 0.27], [-0.99, 0.16, 0.02], [0.1, -0.95, 0.3])),
   // rolled down off a swivelling back foot, blade ending low round the front hip
-  rolled: finish('rolled', 2.7, 0.12, [0.95, 0.06, -0.03, 0, 0.32], 'swivel', 0.34, ROUND, key(0.15, [0.45, 0.24, -0.04], [0.14, 0.98, 0.04], [-0.88, 0.1, -0.35]), key(0.34, [0.27, 0.27, -0.03], [-0.76, 0.6, -0.12], [-0.35, -0.55, -0.75])),
+  rolled: finish('rolled', 2.7, 0.12, [0.95, 0.06, -0.03, 0, 0.32], 'swivel', 0.34, ROUND, key(0.15, [0.49, 0.29, -0.03], [0.27, 0.92, 0.28], [-0.88, 0.1, -0.35]), key(0.34, [0.25, 0.25, 0.1], [-0.63, 0.61, 0.48], [-0.35, -0.55, -0.75])),
   // helped on its way with all the time in the world: hands up by the ear, front leg in the air
-  lazy: finish('lazy', 3.3, 0.1, [0.92, -0.05, -0.07, 0.04, 0.3], 'flamingo', 0.42, ROUND, key(0.17, [0.42, 0.22, 0.12], [0.06, 0.8, 0.6], [-0.92, 0, 0.2]), key(0.38, [0.2, 0.2, 0.27], [-0.78, 0.24, 0.55], [-0.45, -0.85, 0])),
+  lazy: finish('lazy', 3.3, 0.1, [0.92, -0.05, -0.07, 0.04, 0.3], 'flamingo', 0.42, ROUND, key(0.17, [0.44, 0.22, 0.14], [0.23, 0.73, 0.65], [-0.92, 0, 0.2]), key(0.38, [0.21, 0.16, 0.31], [-0.66, 0.41, 0.64], [-0.45, -0.85, 0])),
   // arms thrown at a wide one from where he stands, hands finishing high over the front shoulder
-  carve: finish('carve', 2.9, 0.2, [0.5, 0.06, -0.02, 0.03, 0.44], 'stay', 0.42, UP, key(0.15, [0.5, 0.12, 0.08], [0.58, 0.62, 0.52], [-0.6, 0.1, 0.78]), key(0.33, [0.32, 0.17, 0.27], [-0.18, 0.3, 0.94], [-0.95, -0.1, -0.15])),
+  carve: finish('carve', 2.9, 0.2, [0.5, 0.06, -0.02, 0.03, 0.44], 'stay', 0.42, UP, key(0.15, [0.51, 0.13, 0.06], [0.6, 0.52, 0.61], [-0.6, 0.1, 0.78]), key(0.33, [0.34, 0.13, 0.27], [-0.2, 0.3, 0.93], [-0.95, -0.1, -0.15])),
   // back arched like a bow, the ball run up over the slips off an open face, blade pointing after it
-  ramp: finish('ramp', 1.7, 0.08, [-0.06, -0.16, -0.18, 0.05, 0.28], 'toes', 0.5, UP, key(0.2, [0.3, -0.05, 0.36], [0.16, -0.3, 0.94], [0.1, 0.5, 0.85])),
+  ramp: finish('ramp', 1.7, 0.08, [-0.06, -0.16, -0.18, 0.05, 0.28], 'toes', 0.5, UP, key(0.2, [0.32, -0.04, 0.39], [-0.04, -0.24, 0.97], [0.1, 0.5, 0.85])),
   // chopped down on it at the last moment, the blade stopping on the way to third man
-  chop: finish('chop', 0.6, 0.02, [-0.08, 0.52, 0.02, -0.01, 0.4], 'stay', 0.45, OUT, key(0.2, [0.42, -0.12, -0.2], [0.5, -0.62, -0.6], [0.3, 0.75, 0.2])),
+  chop: finish('chop', 0.6, 0.02, [-0.08, 0.52, 0.02, -0.01, 0.4], 'stay', 0.45, OUT, key(0.2, [0.52, -0.11, -0.23], [0.48, -0.8, -0.36], [0.3, 0.75, 0.2])),
   // the bottom hand turns the bat right over: blade across the chest, toe to mid-wicket, weight spinning on the front heel
-  snap: finish('snap', 2.7, 0.06, [0.62, 0.22, -0.02, 0.01, 0.74], 'cross', 0.36, [[0.3, 0.85, -0.05], [0.6, -0.2, -0.45]], key(0.16, [0.4, 0.16, 0.0], [0.42, 0.72, 0.55], [-0.85, 0.35, 0.3]), key(0.34, [0.3, 0.22, 0.03], [-0.42, 0.85, 0.28], [-0.6, -0.4, -0.65])),
+  snap: finish('snap', 2.7, 0.06, [0.62, 0.22, -0.02, 0.01, 0.74], 'cross', 0.36, [[0.3, 0.85, -0.05], [0.6, -0.2, -0.45]], key(0.16, [0.44, 0.17, 0.01], [0.47, 0.57, 0.67], [-0.85, 0.35, 0.3]), key(0.34, [0.38, 0.25, 0.08], [-0.02, 0.84, 0.55], [-0.6, -0.4, -0.65])),
   // swung off his feet
-  fallaway: finish('fallaway', 3.4, 0.16, [0.85, 0.02, -0.26, -0.04, 0.4], 'fall', 0.3, ROUND, key(0.18, [0.42, 0.2, 0.14], [0.2, 0.55, 0.8], [-0.92, 0, 0.25]), key(0.4, [0.24, 0.24, 0.22], [-0.7, 0.45, 0.5], [-0.5, -0.8, -0.1])),
+  fallaway: finish('fallaway', 3.4, 0.16, [0.85, 0.02, -0.26, -0.04, 0.4], 'fall', 0.3, ROUND, key(0.18, [0.44, 0.19, 0.14], [0.29, 0.5, 0.81], [-0.92, 0, 0.25]), key(0.4, [0.33, 0.25, 0.28], [-0.34, 0.51, 0.79], [-0.5, -0.8, -0.1])),
   // and after a reversed bat, up over the back shoulder with all his weight round to the off side
-  reverseover: finish('reverseover', 3.0, 0.1, [-0.62, 0.2, 0.04, 0.05, 0.62], 'stay', 0.42, [[0.75, 0.1, 0], [0.1, -0.85, 0.1]], key(0.18, [0.38, -0.18, 0.08], [-0.05, -0.75, 0.66], [-0.95, 0, 0.1]), key(0.38, [0.2, -0.2, 0.18], [-0.82, -0.4, 0.4], [-0.35, 0.85, 0])),
-  reverse: finish('reverse', 2.0, 0.08, [-0.34, 0.46, 0.02, 0.02, 0.7], 'stay', 0.4, [[0.6, 0.4, -0.2], [0, -0.9, -0.3]], key(0.24, [0.36, -0.2, 0.0], [0.05, -0.86, 0.5], [-0.95, 0, 0.1])),
+  reverseover: finish('reverseover', 3.0, 0.1, [-0.62, 0.2, 0.04, 0.05, 0.62], 'stay', 0.42, [[0.75, 0.1, 0], [0.1, -0.85, 0.1]], key(0.18, [0.4, -0.18, 0.1], [0.06, -0.68, 0.73], [-0.95, 0, 0.1]), key(0.38, [0.24, -0.08, 0.29], [-0.67, -0.4, 0.63], [-0.35, 0.85, 0])),
+  reverse: finish('reverse', 2.0, 0.08, [-0.34, 0.46, 0.02, 0.02, 0.7], 'stay', 0.4, [[0.6, 0.4, -0.2], [0, -0.9, -0.3]], key(0.24, [0.42, -0.19, -0.01], [0.17, -0.78, 0.6], [-0.95, 0, 0.1])),
 } as const satisfies Record<string, Finish>;
 export type FinishId = keyof typeof FINISH;
 
@@ -334,8 +359,9 @@ const STRAIGHT: readonly Choice[] = [
   ['high', (p, _l, f) => smooth(0.3, 0.6, p) * (0.35 + f.correct)], ['shoulder', (p) => 0.9 * smooth(0.45, 0.8, p)], ['onehand', (p, _l, f) => 0.45 * smooth(0.5, 0.85, p) * f.wrist], ['over', (p, _l, f) => 0.5 * smooth(0.8, 1, p) * f.power],
   ['maker', (p, _l, f) => smooth(0.16, 0.42, p) * (0.12 + 0.55 * f.correct * f.correct) * (1 - 0.7 * smooth(0.8, 1, p))], ['present', (p, _l, f) => smooth(0.2, 0.5, p) * (0.1 + 0.3 * f.correct)], ['flow', (p, _l, f) => smooth(0.45, 0.75, p) * (0.12 + 0.4 * f.correct)], ['flourish', (p, _l, f) => smooth(0.35, 0.65, p) * 0.12 + 0.3 * f.power * smooth(0.75, 1, p)],
 ];
+// (over the top on timing alone, the face just held after it; or with everything he has, bat round behind him)
 const LOFTED: readonly Choice[] = [['high', (_p, _l, f) => 0.35 + 0.5 * f.correct], ['shoulder', () => 0.5], ['over', (p, _l, f) => (0.35 + 1.2 * f.power) * smooth(0.2, 0.7, p)], ['onehand', (_p, _l, f) => 0.25 + 0.6 * f.wrist], ['helicopter', (p, _l, f) => 0.5 * f.power * smooth(0.5, 0.9, p)],
-  ['flourish', (p, _l, f) => (0.15 + 0.6 * f.power) * smooth(0.4, 0.8, p)], ['flow', (_p, _l, f) => 0.15 + 0.4 * f.correct], ['present', RARE], ['baseball', RARE], ['fallaway', RARE]];
+  ['flourish', (p, _l, f) => (0.15 + 0.6 * f.power) * smooth(0.4, 0.8, p)], ['flow', (_p, _l, f) => 0.15 + 0.4 * f.correct], ['present', (p, _l, f) => 0.12 + 0.9 * f.correct * (1 - 0.8 * smooth(0.72, 0.98, p))], ['baseball', RARE], ['fallaway', RARE]];
 const WAYS: Partial<Record<StrokeKind, readonly Choice[]>> = {
   drive: STRAIGHT, coverdrive: [...STRAIGHT, ['wrap', (p, _l, f) => 0.4 * f.wrist * smooth(0.35, 0.7, p)], ['poised', (p, _l, f) => 0.3 * f.correct * smooth(0.3, 0.6, p)], ['crane', RARE]], loft: LOFTED, insideout: LOFTED,
   ondrive: [...STRAIGHT, ['roll', (p, _l, f) => 0.5 * f.wrist * smooth(0.3, 0.6, p)], ['snap', (p, _l, f) => 0.25 * f.wrist * smooth(0.4, 0.7, p)]],
