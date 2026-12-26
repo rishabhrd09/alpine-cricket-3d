@@ -11,7 +11,7 @@
 //
 // Everything here is written for a right-armer in his own frame: `a` metres along the run from the bowler's stumps
 // towards the striker, `l` to his right, z up; turns are positive to his left. A left-armer is the mirror image.
-import { DEG, TAU, clamp, clamp01, lerp, smooth } from '../core/math.ts';
+import { DEG, TAU, clamp, clamp01, lerp, smooth, wrapAngle } from '../core/math.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
 import { PITCH } from '../physics/cricket-ball.ts';
 import { planRunUp } from '../physics/cricket-bowling.ts';
@@ -21,7 +21,7 @@ import type { ActionStyle } from './bowling-style.ts';
 import { ease1 } from './motion-body.ts';
 import { cadenceOf, contactOf, gaitAt, makeMoment } from './recorded.ts';
 import type { Limb } from './recorded.ts';
-import { ARM, B, FARM, FIST, PALM, SHIN, THIGH, UARM, aimArm, aimKnee, jointAt, makeBodyPose, makeRig, orientHand, rollOver, setFoot, shortfall, solveRig } from './skeleton.ts';
+import { ARM, B, SHIN, THIGH, UARM, aimArm, aimKnee, jointAt, makeBodyPose, makeRig, orientHand, rollOver, setFoot, shortfall, solveRig } from './skeleton.ts';
 import type { ArmPose, BodyPose, Rig } from './skeleton.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -89,7 +89,7 @@ interface Curves {
   /** hips, then shoulders, degrees: tipped forward, tipped to the right, turned to the left */ hf: Curve; hs: Curve; ht: Curve; cf: Curve; cs: Curve; ct: Curve;
   /** the bowling arm until it is on its way, and the other one: angle of the upper arm (0 up, 90 ahead, 180 down, 270 behind), how far out to his right, bend of the elbow, and where that folds the forearm (0 ahead and up, 90 inwards) */ ball: ArmCurves; other: ArmCurves;
 }
-interface ArmCurves { up: Curve; out: Curve; bend: Curve; fold: Curve }
+interface ArmCurves { up: Curve; out: Curve; bend: Curve; fold: Curve; /** the hand at the end of it: turned palm down (+) or up (-), bent towards the palm (+) or laid back (-), and how far it is closed */ turn: Curve; flex: Curve; grip: Curve }
 
 /** metres from the bowler's stumps, towards the striker, to the pitch frame */
 const toX = (a: number): number => PITCH.length - a;
@@ -250,14 +250,15 @@ function shape(act: BowlingAction, up: Approaching): void {
   C.lead = curveOf(ts.map((t): Key => [t, clamp(faster(t) * 0.075, -0.13, 0.15) * k * (t < tR ? 1 - smooth(tJ - 0.5, tJ - 0.2, t) : smooth(tL - 0.2, tL + 0.1, t))]));
 
   // ---- the trunk
-  const { hips, shoulders, round, pivot, tilt, away } = w, fold = Math.max(w.fold, act.lean + 12), q = w.land;
+  // the hips are already on their way round as the front foot lands, the shoulders catch up with them and are past square when he lets go, and only then is it the arm's turn
+  const { hips, shoulders, round, pivot, tilt, away } = w, past = lerp(14, 24, smooth(1.5, 2.3, w.whip)) + 14 * (1 - smooth(50, 90, shoulders)), open = (12 + pivot * 0.12) * lerp(0.4, 1, smooth(36, 56, hips)), fold = Math.max(w.fold, act.lean + 12), q = w.land;
   // over the braced leg he folds right down, stays there until the back leg has come through and gets up over the next strides
   C.cf = curveOf([[0, 3], [tJ - 0.45, 6], [tJ - 0.15, 0], [tJ, -away * 0.45], [tJ + 0.55 * T, -away * 0.9], [tB, -away], [tB + 0.55 * D, -away * 0.7], [tF, lerp(-away * 0.1, act.lean, 0.18)], [tR, act.lean, (fold - act.lean) * 8], [tR + 0.1, fold * 0.9], [tR + 0.18, fold], [tR + 0.28, fold * 0.97], [tL - 0.05, fold * 0.89], [tL + 0.1, fold * 0.73], [tL + 0.3, fold * 0.47], [tL + 0.5, fold * 0.25], [tL + 0.8, 8], [tZ, 5], [tZ + 0.5, 2]]);
   C.cs = curveOf([[tJ - 0.1, 0], [tB, -3], [tB + 0.6 * D, -tilt * 0.16], [tF, -tilt * 0.55], [tR, -tilt], [tR + 0.15, -tilt * 0.7], [tL, -tilt * 0.3], [tL + 0.4, 0]]);
-  C.ct = curveOf([[tJ - 0.3, 0], [tJ, -shoulders * 0.36], [tJ + 0.5 * T, -shoulders * 0.8], [tB, -shoulders], [tB + 0.45 * D, -shoulders * 1.03], [tF, -shoulders * 0.76], [tR, 9], [tR + 0.08, lerp(9, round, 0.6)], [tR + 0.15, lerp(9, round, 0.9)], [tR + 0.23, round * 1.05], [tR + 0.33, round * 0.95], [tL, round * 0.68], [tL + 0.25, round * 0.28], [tL + 0.6, 4], [tZ, 0]]);
+  C.ct = curveOf([[tJ - 0.3, 0], [tJ, -shoulders * 0.36], [tJ + 0.5 * T, -shoulders * 0.8], [tB, -shoulders], [tB + 0.5 * D, -shoulders * 1.02], [tF, -shoulders * 0.66], [tR, past, Math.min((round - past) * 7, ((past + shoulders * 0.66) / Q) * 0.9)], [tR + 0.08, lerp(past, round, 0.43)], [tR + 0.15, lerp(past, round, 0.8)], [tR + 0.23, round * 1.05], [tR + 0.33, round * 0.95], [tL, round * 0.68], [tL + 0.25, round * 0.28], [tL + 0.6, 4], [tZ, 0]]);
   C.hf = curveOf([[0, 1], [tJ - 0.2, 4], [tJ, 1], [tB, -away * 0.4], [tF, 2], [tR, act.lean * 0.5], [tR + 0.17, fold * 0.6, 0], [tL - 0.08, fold * 0.62], [tL + 0.15, fold * 0.42], [tL + 0.45, fold * 0.16], [tL + 0.8, 4], [tZ, 1]]);
   C.hs = curveOf([[tJ - 0.1, 0], [tJ + 0.4 * T, 4], [tB, 3], [tB + 0.4 * D, -4], [tF, -tilt * 0.2], [tR, -tilt * 0.4], [tR + 0.15, -tilt * 0.28], [tL + 0.2, 0]]);
-  C.ht = curveOf([[tJ - 0.24, 0], [tJ, -hips * 0.22], [tJ + 0.5 * T, -hips * 0.7], [tB, -hips], [tB + 0.42 * D, -hips * 0.94], [tF, -hips * 0.4], [tR, 14], [tR + 0.08, 28 + pivot * 0.2], [tR + 0.17, 38 + pivot * 0.38], [tL - 0.05, 36 + pivot * 0.4], [tL + 0.25, 14], [tL + 0.6, 0]]);
+  C.ht = curveOf([[tJ - 0.24, 0], [tJ, -hips * 0.22], [tJ + 0.5 * T, -hips * 0.7], [tB, -hips], [tB + 0.42 * D, -hips * 0.88], [tF, -hips * 0.2], [tR, open, ((open + hips * 0.2) / Q) * 0.8], [tR + 0.08, 24 + pivot * 0.22], [tR + 0.17, 38 + pivot * 0.38], [tL - 0.05, 36 + pivot * 0.4], [tL + 0.25, 14], [tL + 0.6, 0]]);
 
   // ---- where the feet stand
   for (const f of falls) if (f.on > 0 && f !== back && f !== front && f !== last && f !== lastButOne) { recorded(act, f.on, f.left, _s1); f.a = _s1.a; f.l = _s1.l; f.h = _s1.h; f.v = at(C.v, f.on); }
@@ -325,16 +326,26 @@ function shape(act: BowlingAction, up: Approaching): void {
     up: curveOf([[up0, 172], [tJ - 0.12, lerp(mix(172, 156, 142), 122, w.stiff)], [tJ, lerp(mix(172, 136, 116), 116, w.stiff)], [mid, lerp(mix(lerp(176, 158, w.stiff), 142, 94), w.drop, 0.1)], [late, lerp(mix(180, 162, 150), w.drop, 0.5)], [t0, join, armRate]]),
     // turned side-on, in front of his chest is out to his side
     out: curveOf([[up0, 0.14], [tJ, mix(0.14, 0.24, 0.3) + 0.1 * side], [mid, mix(0.25, 0.42, 0.56) + 0.5 * side], [late, 0.42 + 0.4 * side], [t0, 0.36 + 0.1 * side]]),
-    bend: curveOf([[up0, 88], [tJ - 0.12, mix(44, 112, 122) * soft], [tJ, mix(40, 122, 134) * soft], [mid, mix(26, 126, 138) * soft], [late, mix(16, 84, 112) * soft], [t0 + 0.07, Math.max(w.crook, 24 * soft)], [tB + 0.55 * D, Math.max(w.crook, 12 * soft)], [tR, w.crook + 6 * soft], [tR + 0.06, w.crook + 6], [tR + 0.12, w.crook + 14], [tR + 0.2, w.crook + 34], [tR + 0.27, w.crook + 40], [tL - 0.02, w.crook + 26], [tL + 0.4, 50]]),
-    fold: curveOf([[up0, 24], [tJ, lerp(34, 10, side)], [mid, lerp(20, -30, side)], [late, lerp(28, -34, side)], [tB, lerp(34, 0, side)], [tB + 0.5 * D, 74], [tF, 90], [tR + 0.03, 90], [tR + 0.2, 30]]),
+    bend: curveOf([[up0, 88], [tJ - 0.12, mix(44, 112, 122) * soft], [tJ, mix(40, 122, 134) * soft], [mid, mix(26, 126, 138) * soft], [late, mix(16, 84, 112) * soft], [t0 + 0.07, Math.max(w.crook, 24 * soft)], [tB + 0.55 * D, Math.max(w.crook, 12 * soft)], [tR, w.crook + 6 * soft], [tR + 0.05, w.crook + 7], [tR + 0.11, w.crook + 15], [tR + 0.18, w.crook + 28], [tR + 0.28, w.crook + 38], [tL - 0.02, w.crook + 34], [tL + 0.4, 50]]),
+    // the shoulder stays turned in as the arm goes down and across him: the palm faces his legs and the elbow points outwards, never at the ground
+    fold: curveOf([[up0, 24], [tJ, lerp(34, 10, side)], [mid, lerp(20, -30, side)], [late, lerp(28, -34, side)], [tB, lerp(34, 0, side)], [tB + 0.5 * D, 74], [tF, 90], [tR + 0.06, 98], [tR + 0.16, 132], [tR + 0.28, 138], [tL, 96], [tL + 0.3, 30]]),
+    turn: curveOf([[up0, RESTS], [tJ, 12], [mid, 0], [t0, 0], [tR + 0.06, 38], [tR + 0.12, 62], [tR + 0.3, 66], [tL + 0.3, RESTS]]),
+    // what the wrist does about the release is worked out in hand()
+    flex: curveOf([[up0, HANGS], [tJ, 12], [mid, 6], [t0, -6], [tR + 0.1, 16], [tR + 0.2, 8], [tL, -4], [tL + 0.3, HANGS]]),
+    grip: curveOf([[tR - 0.024, HOLDS], [tR, -0.04], [tR + 0.02, -0.12], [tR + 0.05, -0.12], [tR + 0.18, 0], [tL, LOOSE]]),
   };
   // the other one reaches up, comes down like a lever into the ribs, and what is left of it flies on back and up behind him
   const top = lerp(95, 24, F), peak = lerp(238, 372, w.fling), loose = smooth(0.1, 0.45, w.fling), stiffly = lerp(1, 0.4, w.stiff), K = w.tuck, high0 = lerp(1, 0.16, w.long), shut = (open: number, tight: number): number => lerp(open, tight, K) * stiffly;
   C.other = {
     up: curveOf([[up0, 172], [tJ - 0.1, lerp(162, 132, F)], [tJ + 0.1 * T, lerp(140, 98, F)], [tJ + 0.6 * T, lerp(116, 62, F)], [tB, top + 6], [tB + 0.35 * D, top], [tB + 0.6 * D, lerp(top, 60, 0.5)], [tB + 0.85 * D, 96], [tF, 132], [tF + 0.45 * Q, 200], [tR, 234], [tR + 0.05, 242], [tR + 0.11, Math.min(252, peak)], [tR + 0.17, lerp(250, peak, 0.55)], [tR + 0.23, lerp(250, peak, 0.92)], [tR + 0.27, peak], [lerp(tR + 0.27, tL, 0.5), lerp(240, peak, 0.9)], [tL, lerp(232, peak, 0.62)], [tL + 0.16, lerp(222, peak, 0.26)], [tL + 0.36, 208], [tL + 0.62, 190]]),
     out: curveOf([[up0, -0.14], [tJ, -0.1 + 0.34 * I + 0.12 * F], [tJ + 0.5 * T, -0.06 + 0.5 * I + 0.14 * F], [tB, -0.06 + 0.5 * I], [tB + 0.7 * D, -0.1 + 0.2 * I], [tF, lerp(-0.34, -0.17, K)], [tR, lerp(-0.6, -0.34, K)], [tR + 0.08, lerp(-0.62, -0.42, K)], [tR + 0.17, -0.46], [tR + 0.3, -0.34], [tL + 0.3, -0.24]]),
-    bend: curveOf([[up0, 88], [tJ - 0.05, 112 * soft], [tJ + 0.5 * T, 104 * soft * lerp(1, 0.5, w.long)], [tB, 66 * soft * high0], [tB + 0.45 * D, 38 * soft * high0], [tB + 0.8 * D, 18 * soft * high0], [tF + 0.2 * Q, shut(8, 30)], [tR - 0.02, shut(16, 92)], [tR + 0.05, shut(34, 128)], [tR + 0.1, shut(36, 110)], [tR + 0.2, lerp(lerp(46, 82, K), 26, loose)], [tR + 0.28, lerp(lerp(48, 66, K), 12, loose)], [tL + 0.2, lerp(58, 14, loose)], [tL + 0.6, 60]]),
-    fold: curveOf([[up0, 22], [tJ, 46], [tJ + 0.5 * T, 34], [tB, 14], [tF, 16], [tR, 0], [tR + 0.05, -36], [tR + 0.12, -62], [tR + 0.22, -40], [tL + 0.3, 0]]),
+    bend: curveOf([[up0, 88], [tJ - 0.05, 112 * soft], [tJ + 0.5 * T, 104 * soft * lerp(1, 0.5, w.long)], [tB, 66 * soft * high0], [tB + 0.45 * D, 42 * soft * high0], [tB + 0.75 * D, shut(12, 38)], [tF, shut(10, 66)], [tR - 0.045, shut(16, 116)], [tR - 0.01, shut(22, 126)], [tR + 0.06, shut(32, 114)], [tR + 0.2, lerp(lerp(46, 82, K), 30, loose)], [tR + 0.28, lerp(lerp(48, 66, K), 18, loose)], [tL + 0.2, lerp(58, 22, loose)], [tL + 0.6, 60]]),
+    // up there it folds inwards over the brow, on the way down the elbow leads and the hand stays by the chest
+    fold: curveOf([[up0, 22], [tJ, 48], [tJ + 0.5 * T, 42], [tB, 34], [tB + 0.5 * D, 36], [tF, 24], [tR, 4], [tR + 0.05, -30], [tR + 0.12, -58], [tR + 0.22, -40], [tL + 0.3, 0]]),
+    turn: curveOf([[up0, RESTS], [tJ, 14], [tB, 8], [tB + 0.7 * D, 18], [tR, 30], [tR + 0.2, 14], [tL + 0.3, RESTS]]),
+    // an open hand at the top, the palm to the batter; it closes as he pulls it down, and hangs loose again behind him
+    flex: curveOf([[up0, HANGS], [tJ, 8], [tJ + 0.6 * T, -8], [tB + 0.1 * D, -20], [tB + 0.6 * D, -4], [tF, 16], [tR, 26 * lerp(0.5, 1, K)], [tR + 0.12, 12], [tR + 0.26, 4], [tL + 0.3, 2]]),
+    grip: curveOf([[up0, LOOSE], [tJ, 0], [tB, -0.1], [tB + 0.5 * D, -0.06], [tF, lerp(0.05, 0.3, K)], [tR - 0.02, lerp(0.1, 0.62, K)], [tR + 0.08, lerp(0.06, 0.4, K)], [tR + 0.2, -0.04], [tL + 0.3, LOOSE]]),
   };
 
   // ---- what lies between the recorded path of a foot and the places it really leaves and comes down on
@@ -383,15 +394,21 @@ let _low = new Float32Array(0);
 const armFrom = (act: BowlingAction): number => act.run.tBackFoot - 0.03;
 /** Seconds before he takes off in which his hands leave the run and come up for the gather. */ const GATHER = 0.34;
 /** how fast it was turning when last asked, deg/s */ let armRate = 0;
-/** and the most it ever turns, deg/s */ const FASTEST = 2150;
+/** and the most it turns as the ball goes, deg/s */ const FASTEST = 2070;
+/** share of its drive that is gone by then */ const SPENT = 0.32;
 /** Angle of the bowling arm once it is on its way: 0 straight up, growing as it comes over; released just past the vertical. */
 function armAngle(act: BowlingAction, t: number): number {
-  const r = act.run, w = act.style, t0 = armFrom(act) - 0.06, span = r.tRelease - t0, go = 360 + act.past, far = go - w.drop, late = Math.min(1 + 1.3 * w.whip, (FASTEST * span) / far);
-  if (t <= r.tRelease) { const u = Math.max(0, t - t0) / span; armRate = (far * late * Math.pow(u, late - 1)) / span; return w.drop + far * Math.pow(u, late); }
-  const rest = 206 + 0.6 * w.fold, x = ((t - r.tRelease) * far * late) / (span * rest), e = Math.exp(-x * (1 + 0.5 * x));
-  armRate = (far * late * e * (1 + x)) / span;
-  // down past the other knee, and then it hangs
-  return go + rest * (1 - e) - 88 * smooth(r.tRelease + 0.19, r.tRelease + w.land + 0.1, t);
+  const r = act.run, w = act.style, t0 = armFrom(act) - 0.06, span = r.tRelease - t0, go = 360 + act.past, far = go - w.drop, late = Math.min((1 + 1.3 * w.whip) / (1 - SPENT), (FASTEST * span) / (far * (1 - SPENT)));
+  if (t <= r.tRelease) {
+    const u = Math.max(0, t - t0) / span, p = Math.pow(u, late - 1), q = p * u;
+    armRate = (far * late * p * (1 + SPENT - 2 * SPENT * q)) / span;
+    return w.drop + far * q * (1 + SPENT - SPENT * q);
+  }
+  // it is at its fastest a moment before the ball goes, and nothing drives it any more
+  const rest = 554 + 0.46 * w.fold - go, fast = (far * late * (1 - SPENT)) / span, x = ((t - r.tRelease) * fast) / rest, e = Math.exp(-x * (1 + 0.3 * x));
+  armRate = fast * e * (1 + 0.6 * x);
+  // down past the other knee and round behind it, and then it swings back and hangs
+  return go + rest * (1 - e) - 58 * smooth(r.tRelease + 0.19, r.tRelease + w.land + 0.1, t);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -670,52 +687,107 @@ function blend(o: Reach, b: Reach, g: number): void {
   o.f = lerp(o.f, b.f, g); o.l = lerp(o.l, b.l, g); o.z = lerp(o.z, b.z, g); o.ef = lerp(o.ef, b.ef, g); o.el = lerp(o.el, b.el, g); o.ez = lerp(o.ez, b.ez, g);
 }
 
+/** The arm of the action itself, from the curves: the bowling arm, or the other. */
+function thrown(o: Reach, act: BowlingAction, t: number, right: boolean): Reach {
+  const N = right ? act.curves.ball : act.curves.other, tR = act.run.tRelease;
+  let up = at(N.up, t), out = at(N.out, t);
+  if (right && t >= armFrom(act)) {
+    // behind him it goes back along the line of the shoulders, over the top in its slot, and then across to the other hip
+    up = armAngle(act, t);
+    const top = 360 + act.past, slot = Math.sin(act.style.slot * DEG), behind = 0.18 - 0.14 * smooth(200, 260, up) + Math.cos(at(act.curves.ct, t) * DEG) * 0.42 * smooth(190, 250, up);
+    out = lerp(out, t < tR ? lerp(behind, slot, smooth(285, top, up)) : lerp(slot, -0.54, smooth(top, 585 + 90 * smooth(0.2, 0.5, slot), up)) - 0.16 * smooth(530, 610, up), smooth(0, 0.13, t - armFrom(act)));
+  }
+  return jointed(o, up, out, at(N.bend, t), at(N.fold, t), right ? 1 : -1);
+}
 function arms(P: BodyPose, act: BowlingAction, t: number, free: number, carry: number): void {
   const r = act.run, k = act.scale, w = act.style, C = act.curves, m = _m, tR = r.tRelease, tJ = r.tLeap, tL = tR + w.land, ball = P.arms[m > 0 ? 1 : 0], other = P.arms[m > 0 ? 0 : 1];
   turned(_bend[0], _bend[1], _bend[2], _h); turned(_bend[3], _bend[4], _bend[5], _q);
   const [a, b, c, d] = _h, [x, y, z, q] = _q; _chest[0] = d * x + a * q + b * z - c * y; _chest[1] = d * y - a * z + b * q + c * x; _chest[2] = d * z + a * y - b * x + c * q; _chest[3] = d * q - a * x - b * y - c * z;
   // how much of the bowling there is in the arms, and how far they have come out of the stand at the mark
   const g = t < tJ ? smooth(tJ - GATHER, tJ - 0.08, t) : 1 - smooth(tL + 0.02, tL + 0.66, t), rest = t < tJ ? 1 - smooth(0, 0.45, t) : smooth(tR + w.ease - 0.3, tR + w.ease + 0.3, t), both = carry * (1 - smooth(tJ * w.clasp * 0.6 + 0.12, tJ * w.clasp + 0.6, t));
-  let grip = 0;
   for (let i = 0; i < 2; i++) {
-    const right = i === 0, o = _a1, A = right ? ball : other, side = right ? 1 : -1;
+    const right = i === 0, o = _a1, A = right ? ball : other, side = right ? 1 : -1, N = right ? C.ball : C.other;
     if (g < 1) {
       if (free <= 0 && rest <= 0) runner(act, t);
       swung(o, right, w, right ? w.quiet : 0);
       if (rest > 0) blend(o, jointed(_a2, 176, 0.13 * side, 24, 20, side), rest);
       if (both > 0) held(P, o, both, right, k);
     }
-    if (g > 0) {
-      const N = right ? C.ball : C.other, arc = right && t >= armFrom(act);
-      let up = at(N.up, t), out = at(N.out, t);
-      if (arc) {
-        // behind him it goes back along the line of the shoulders, over the top in its slot, and then across to the other hip
-        up = armAngle(act, t);
-        const top = 360 + act.past, slot = Math.sin(act.slot * DEG), behind = 0.18 - 0.14 * smooth(200, 260, up) + Math.cos(at(C.ct, t) * DEG) * 0.42 * smooth(190, 250, up);
-        out = lerp(out, t < tR ? lerp(behind, slot, smooth(285, top, up)) : lerp(slot, -0.54, smooth(top, 530, up)) - 0.16 * smooth(530, 590, up), smooth(0, 0.13, t - armFrom(act)));
-      }
-      jointed(_a2, up, out, at(N.bend, t), at(N.fold, t), side);
-      blend(o, _a2, g);
-    }
-    grip = right ? lerp(0.75, 0.12, smooth(tR - 0.004, tR + 0.05, t)) : 0.28;
-    point(A, o.f, o.l, o.z, clamp(Math.hypot(o.f, o.l, o.z), 0.2, 0.998), o.ef, o.el, o.ez, grip);
-    if (right && g > 0) wrist(act, t, A);
+    if (g > 0) blend(o, thrown(_a2, act, t, right), g);
+    hand(A, act, t, o, right, g, both, lerp(right && t < tR ? HOLDS : LOOSE, at(N.grip, t), right && t < tR ? 1 : g));
   }
 }
-/** The wrist is laid back, goes through behind the ball and drops over the top of it; a spinner's palm turns as well. */
-function wrist(act: BowlingAction, t: number, A: ArmPose): void {
-  const tR = act.run.tRelease, m = _m, w = act.style;
-  if (t < armFrom(act) || t > tR + 0.3) return;
-  const phi = armAngle(act, t), set = smooth(215, 285, phi) * (1 - smooth(tR + 0.14, tR + 0.28, t));
-  if (set <= 0) return;
-  const q = phi * DEG, p = w.palm, turn = (t < tR ? lerp(p[0], p[1], smooth(tR - 0.09, tR, t)) : lerp(p[1], p[2], smooth(tR, tR + 0.09, t))) * DEG, e = q + lerp(-w.cock, w.flick, smooth(tR - 0.055, tR + 0.06, t));
-  const across = _a1.l / Math.max(0.2, Math.hypot(_a1.f, _a1.z)), h = Math.hypot(1, across), nf = Math.cos(e) * Math.cos(turn), nl = Math.sin(turn), F = Math.sin(e) / h, L = across / h;
-  orientHand(A, F * _c + L * m * _s, F * _s - L * m * _c, Math.cos(e) / h, nf * _c + nl * m * _s, nf * _s - nl * m * _c, -Math.sin(e) * Math.cos(turn), set);
+
+// ---- hands ---------------------------------------------------------------------------------------------------------
+
+/** How far a hand is closed that has nothing to do, and one with the ball in it: the first two fingers over the top, the thumb at its side, and light between the ball and the palm. */
+const LOOSE = 0.05, HOLDS = 0.17;
+/** a hand at the end of a swinging arm is laid back a little, and its thumb is turned in, deg */ const HANGS = -9, RESTS = 24, CUPS = -26;
+/** What a wrist can do, deg: towards the palm, laid back, towards the thumb, towards the little finger, the forearm turned either way before the shoulder has to help, and by how much that can. */
+const FLEX = 72, BACK = 66, THUMB = 18, LITTLE = 32, TURNS = 68, SHARE = 44;
+/** Seconds by which a loose hand is behind its forearm. */ const TRAILS = 0.03;
+/** Goes no further than `most`, and slows down before it gets there. */
+const within = (x: number, most: number): number => { const s = most * 0.75, a = Math.abs(x); return a <= s ? x : Math.sign(x) * (s + (most - s) * (1 - Math.exp((s - a) / (most - s)))); };
+/** Axes of a forearm in his own frame, as the skeleton will have them (right, up, back): x, y towards the elbow, z away from the fold; and how far the elbow is bent. */
+const _f = new Float64Array(9); let elbowBend = 0;
+function forearm(o: Reach): Float64Array {
+  const n = Math.hypot(o.f, o.l, o.z) || 1, d = clamp(n, 0.2, 0.998), x = o.l / n, y = o.z / n, z = -o.f / n, dot = o.el * x + o.ez * y - o.ef * z;
+  let ex = o.el - dot * x, ey = o.ez - dot * y, ez = -o.ef - dot * z; const e = 1 / Math.max(1e-6, Math.hypot(ex, ey, ez)); ex *= e; ey *= e; ez *= e;
+  const U = UARM / ARM, L = 1 - U, ca = clamp((U * U + d * d - L * L) / (2 * U * d), -1, 1), sa = Math.sqrt(1 - ca * ca), ux = x * ca + ex * sa, uy = y * ca + ey * sa, uz = z * ca + ez * sa, fx = (x * d - ux * U) / L, fy = (y * d - uy * U) / L, fz = (z * d - uz * U) / L;
+  const c = fx * ux + fy * uy + fz * uz; elbowBend = Math.acos(clamp(c, -1, 1));
+  // z is away from the fold, square to the upper arm; x is the hinge, y x z
+  let zx = c * ux - fx, zy = c * uy - fy, zz = c * uz - fz; const s = 1 / Math.max(1e-6, Math.hypot(zx, zy, zz)); zx *= s; zy *= s; zz *= s;
+  const F = _f, hx = -uy * zz + uz * zy, hy = -uz * zx + ux * zz, hz = -ux * zy + uy * zx;
+  F[0] = hx; F[1] = hy; F[2] = hz; F[3] = -fx; F[4] = -fy; F[5] = -fz; F[6] = hz * fy - hy * fz; F[7] = hx * fz - hz * fx; F[8] = hy * fx - hx * fy;
+  return F;
+}
+/**
+ * The hand on the end of an arm. Everything is said from its own forearm, as a doctor would: turned palm down, bent
+ * towards the palm, bent towards the thumb. So it never does what a wrist cannot, whatever the arm is doing. The forearm
+ * leads and a loose hand comes after it; about the release the wrist is laid back, comes through behind the ball and
+ * goes over the top of it, while the palm faces the way his style wants it.
+ */
+function hand(A: ArmPose, act: BowlingAction, t: number, o: Reach, right: boolean, g: number, both: number, grip: number): void {
+  const w = act.style, tR = act.run.tRelease, N = right ? act.curves.ball : act.curves.other, s = right ? 1 : -1, F = forearm(o);
+  // with both hands on the ball the palms look at each other and a little up
+  let turn = lerp(lerp(RESTS, CUPS, both), at(N.turn, t), g), flex = lerp(HANGS * (1 - both), at(N.flex, t), g), dev = 0;
+  if (g > 0) {
+    // where the forearm was a moment ago, seen from where it is now
+    const hx = F[0], hy = F[1], hz = F[2], yx = F[3], yy = F[4], yz = F[5], zx = F[6], zy = F[7], zz = F[8], bend = elbowBend;
+    forearm(thrown(_a2, act, t - TRAILS, right));
+    const px = -(F[3] * hx + F[4] * hy + F[5] * hz), py = -(F[3] * yx + F[4] * yy + F[5] * yz), pz = -(F[3] * zx + F[4] * zy + F[5] * zz), loose = g * (right && t < tR ? 0.35 : 0.6), r = Math.hypot(px, pz), a = r > 1e-6 ? (within(Math.atan2(r, -py) / DEG, 60) * loose) / r : 0;
+    F[0] = hx; F[1] = hy; F[2] = hz; F[3] = yx; F[4] = yy; F[5] = yz; F[6] = zx; F[7] = zy; F[8] = zz; elbowBend = bend;
+    flex -= s * px * a; dev -= pz * a;
+  }
+  const on = right && t >= armFrom(act) && t < tR + 0.3 ? smooth(195, 290, armAngle(act, t)) * (1 - smooth(tR + 0.12, tR + 0.28, t)) : 0;
+  if (on > 0) {
+    const q = armAngle(act, t) * DEG, p = w.palm, faces = (t < tR ? lerp(p[0], p[1], smooth(tR - 0.09, tR, t)) : lerp(p[1], p[2], smooth(tR, tR + 0.09, t))) * DEG;
+    // behind the ball, or turned to his head or away from it: how far is that from where the forearm has it
+    const f = Math.cos(q) * Math.cos(faces), l = Math.sin(faces), u = -Math.sin(q) * Math.cos(faces), want = Math.atan2(l * F[6] + u * F[7] - f * F[8], -(l * F[0] + u * F[1] - f * F[2])) / DEG;
+    // counted from the side it is turned to: a leg spinner's comes from so far round that it would otherwise flip over
+    const mid = faces / DEG / 2;
+    turn = lerp(turn, mid + wrapAngle((want - mid) * DEG) / DEG, on);
+    flex = lerp(flex, lerp(-w.cock, w.flick, smooth(tR - 0.045, tR + 0.075, t)) / DEG, on * 0.8);
+  }
+  // what the forearm cannot turn, the shoulder does: the elbow goes round the line of the arm, which hardly shows while it is straight
+  const most = within(turn, TURNS), spare = within(turn - most, SHARE) * (1 - smooth(0.35, 0.8, elbowBend));
+  if (Math.abs(spare) > 0.1) {
+    const n = 1 / (Math.hypot(o.f, o.l, o.z) || 1), a = s * spare * DEG, c = Math.cos(a), i = Math.sin(a), x = o.f * n, y = o.l * n, z = o.z * n, d = (o.ef * x + o.el * y + o.ez * z) * (1 - c), ef = o.ef, el = o.el, ez = o.ez;
+    o.ef = ef * c + (y * ez - z * el) * i + x * d; o.el = el * c + (z * ef - x * ez) * i + y * d; o.ez = ez * c + (x * el - y * ef) * i + z * d;
+    forearm(o);
+  }
+  point(A, o.f, o.l, o.z, clamp(Math.hypot(o.f, o.l, o.z), 0.2, 0.998), o.ef, o.el, o.ez, grip);
+  // fingers and palm: bent at the wrist the shortest way, then turned with the forearm
+  const fl = (flex > 0 ? within(flex, FLEX) : within(flex, BACK)) * DEG, dv = (dev > 0 ? within(dev, THUMB) : within(dev, LITTLE)) * DEG, th = s * most * DEG;
+  const dx = -s * Math.sin(fl) * Math.cos(dv), dy = -Math.cos(fl) * Math.cos(dv), dz = -Math.sin(dv), kx = -dz, kz = dx, c = -dy, j = (-s * kx) / (1 + c), nx = -s * c + kx * j, ny = -s * kz, nz = kz * j, ct = Math.cos(th), st = Math.sin(th);
+  const ax = dx * ct + dz * st, az = -dx * st + dz * ct, bx = nx * ct + nz * st, bz = -nx * st + nz * ct, m = _m;
+  const fl1 = F[0] * ax + F[3] * dy + F[6] * az, fz1 = F[1] * ax + F[4] * dy + F[7] * az, ff1 = -(F[2] * ax + F[5] * dy + F[8] * az), nl1 = F[0] * bx + F[3] * ny + F[6] * bz, nz1 = F[1] * bx + F[4] * ny + F[7] * bz, nf1 = -(F[2] * bx + F[5] * ny + F[8] * bz);
+  orientHand(A, ff1 * _c + fl1 * m * _s, ff1 * _s - fl1 * m * _c, fz1, nf1 * _c + nl1 * m * _s, nf1 * _s - nl1 * m * _c, nz1);
 }
 /** The ball in both hands in front of the chest while he sets off. */
 function held(P: BodyPose, o: Reach, g: number, right: boolean, k: number): void {
   const n = ARM * k, d = right ? 1 : -1;
-  _a2.f = (0.3 * k + 0.02) / n; _a2.l = (d * (0.05 - 0.2 * k)) / n; _a2.z = (1.08 * k - (P.pz + 0.45 * k)) / n; _a2.ef = -0.5; _a2.el = d; _a2.ez = -0.5;
+  _a2.f = (0.3 * k + 0.02) / n; _a2.l = (d * (0.066 - 0.2 * k)) / n; _a2.z = (1.08 * k - (P.pz + 0.45 * k)) / n; _a2.ef = -0.5; _a2.el = d; _a2.ez = -0.5;
   blend(o, _a2, g);
 }
 
@@ -724,10 +796,14 @@ export function breaksOff(act: BowlingAction, t: number): number {
   const next = act.falls.find((f) => f.on > t);
   return next && next.on < t + 0.25 ? next.on + 0.02 : t;
 }
+/** Where a ball touches the first two fingers, from the wrist, by how far the hand is closed: out of the palm, along the fingers, towards the thumb. As they open it rolls up to their tips, and off. */
+const HELD: readonly (readonly [number, number, number, number])[] = [[-0.08, 0.068, 0.111, 0.03], [0, 0.078, 0.104, 0.035], [0.17, 0.069, 0.082, 0.038], [0.26, 0.079, 0.075, 0.044], [0.5, 0.081, 0.107, 0.044], [0.75, 0.069, 0.103, 0.042]];
 /** Centre of the ball in the bowling hand. */
 export function ballInHand(r: Rig, arm: 'left' | 'right', out: Vec3): Vec3 {
-  const s = arm === 'right' ? 1 : 0;
-  return jointAt(r, s ? B.HAND_R : B.HAND_L, out, s ? -FIST - 0.012 : FIST + 0.012, -PALM - 0.035, -0.006);
+  const s = arm === 'right' ? 1 : 0, q = (s ? B.MID_R : B.MID_L) * 4, g = clamp((2 * Math.atan2(Math.hypot(r.lq[q], r.lq[q + 1], r.lq[q + 2]), Math.abs(r.lq[q + 3])) - 0.2) / 1.15, HELD[0][0], 0.75);
+  let i = 1; while (i < HELD.length - 1 && HELD[i][0] < g) i++;
+  const a = HELD[i - 1], b = HELD[i], u = clamp01((g - a[0]) / (b[0] - a[0])), x = lerp(a[1], b[1], u);
+  return jointAt(r, s ? B.HAND_R : B.HAND_L, out, s ? -x : x, -lerp(a[2], b[2], u), -lerp(a[3], b[3], u));
 }
 /** How the ball lies in it: the seam runs along the first two fingers of a seamer and across those of a spinner. Local x is the normal of the seam. */
 export function seamInHand(r: Rig, arm: 'left' | 'right', spin: boolean, out: Quat): void {
