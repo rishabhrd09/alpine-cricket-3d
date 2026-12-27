@@ -4,20 +4,20 @@ import { h, put, toggle } from '../core/dom.ts';
 import type { Input } from '../core/input.ts';
 import { clamp } from '../core/math.ts';
 
-/** The key it stands for, what it says, and how it looks. */
-export type TouchButton = readonly [key: string, label: string, look?: 'main' | 'wide'];
+/** The key it stands for, what it says, and how it looks: `lit` while what it stands for is on. */
+export type TouchButton = readonly [key: string, label: string, look?: 'main' | 'wide' | 'lit'];
 
 export class Touch {
   readonly root: HTMLElement;
   private readonly input: Input;
-  private readonly pads = h('div.pads'); private readonly tools = h('div.tools'); private readonly stick: HTMLElement; private readonly knob = h('i');
+  private readonly pads = h('div.pads'); private readonly tools = h('div.tools'); private readonly feet = h('div.feet'); private readonly stick: HTMLElement; private readonly knob = h('i');
   private shown = '';
   private finger = -1;
 
   constructor(input: Input) {
     this.input = input;
     this.stick = h('div.stick', { 'aria-label': 'Walk' }, this.knob);
-    this.root = h('div.touch', { hidden: true }, this.tools, this.stick, this.pads);
+    this.root = h('div.touch', { hidden: true }, this.tools, this.stick, this.feet, this.pads);
     const move = (e: PointerEvent): void => {
       const r = this.stick.getBoundingClientRect(), k = 2 / Math.max(1, r.width), x = (e.clientX - r.left) * k - 1, y = 1 - (e.clientY - r.top) * k, l = Math.max(1, Math.hypot(x, y));
       this.push(clamp(x / l, -1, 1), clamp(y / l, -1, 1));
@@ -39,18 +39,19 @@ export class Touch {
   }
 
   /** What there is to press right now. Cheap to call every frame. */
-  show(on: boolean, pads: readonly TouchButton[] = [], tools: readonly TouchButton[] = [], walk = false): void {
+  show(on: boolean, pads: readonly TouchButton[] = [], tools: readonly TouchButton[] = [], walk = false, feet: readonly TouchButton[] = []): void {
     if (this.root.hidden === on) this.root.hidden = !on;
     if (!on) { if (this.finger >= 0) { this.finger = -1; this.push(0, 0); } return; }
     this.stick.hidden = !walk;
-    const now = JSON.stringify([pads, tools]);
+    const now = JSON.stringify([pads, tools, feet]);
     if (now === this.shown) return;
     this.shown = now;
     // buttons that stay keep their place under the thumb
-    for (const [box, list] of [[this.pads, pads], [this.tools, tools]] as const) {
+    for (const [box, list] of [[this.pads, pads], [this.tools, tools], [this.feet, feet]] as const) {
       const old = [...box.children] as HTMLElement[];
       if (old.length === list.length && old.every((b, i) => b.dataset.key === list[i][0])) old.forEach((b, i) => put(b, list[i][1]));
       else { for (const b of old) this.input.release(b.dataset.key ?? ''); box.replaceChildren(...list.map((b) => this.button(b))); }
+      if (box === this.feet) list.forEach(([, , look], i) => { const b = box.children[i]; toggle(b, 'lit', look === 'lit'); b.setAttribute('aria-pressed', String(look === 'lit')); });
     }
   }
 }

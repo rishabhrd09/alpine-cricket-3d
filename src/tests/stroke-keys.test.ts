@@ -3,7 +3,14 @@ import test from 'node:test';
 import { KEY_ROWS, PAIRS, STROKE_KEYS, callStroke, nameOf } from '../gameplay/stroke-keys.ts';
 import type { StrokeKey, Wish } from '../gameplay/stroke-keys.ts';
 import type { BallRead, StrokeKind } from '../physics/cricket-swing.ts';
-import { STROKES } from '../physics/cricket-swing.ts';
+import { STROKES, planSwing } from '../physics/cricket-swing.ts';
+import * as THREE from 'three';
+import { BatterBody } from '../characters/batting-anim.ts';
+import { B, jointAt } from '../characters/skeleton.ts';
+import type { Input } from '../core/input.ts';
+import { Controls } from '../gameplay/controls.ts';
+import type { MatchController } from '../gameplay/match-controller.ts';
+import { deliver } from './helpers.ts';
 
 /** Balls as a batter sees them: line in metres outside off (+), height as it reaches him, and where it pitches. */
 const full: BallRead = { line: 0.2, height: 0.35, spin: false, bounceX: 4, speed: 34 } as BallRead, short = { ...full, height: 1.0, bounceX: 9.5 }, chest = { ...full, line: -0.05, height: 1.5, bounceX: 11 }, legSide = { ...full, line: -0.15 }, wide = { ...short, line: 0.55 };
@@ -42,6 +49,41 @@ test('a ball that does not allow the stroke gets the nearest one that is possibl
   assert.match(by('N', chest)?.instead ?? '', /high/); assert.match(by(',', { ...short, line: -0.1 })?.instead ?? '', /room/);
   assert.equal(by('U', short)?.instead, '', 'nothing to explain when he plays what was asked for');
   assert.equal(kind('U', chest), 'hook'); assert.equal(kind('O', short), 'punch', 'a cover drive off the back foot is a punch');
+});
+
+test('every stroke that can be played off either foot is played off the one he asks for', () => {
+  const foot = (keys: string, b: BallRead, w: Wish['foot']): string | undefined => by(keys, b, { foot: w })?.stroke.foot;
+  // straight bat: drives, pushes, flicks, lofts, defence
+  for (const keys of ['J', 'K', 'L', 'I', 'O', 'M', 'J K', 'I K', 'M K', 'O L', 'M L']) for (const b of [full, short]) { assert.equal(foot(keys, b, 'front'), 'front', `${keys}, forward`); assert.equal(foot(keys, b, 'back'), 'back', `${keys}, back`); }
+  // across the line: he goes back to them if nothing is said, and forward if he is told to
+  for (const [keys, b, name] of [[',', wide, /cut/], [', K', wide, /cut/], [', L', wide, /cut/], ['U L', short, /jab/], ['U J', short, /down the ground/], ['U', short, /pull/i], ['U K', short, /pull/i]] as const) {
+    assert.equal(foot(keys, b, 'auto'), 'back', keys); assert.equal(foot(keys, b, 'back'), 'back', keys); assert.equal(foot(keys, b, 'front'), 'front', keys);
+    assert.match(by(keys, b, { foot: 'front' })?.name ?? '', /^Front-foot /, keys); assert.match(by(keys, b, { foot: 'front' })?.name ?? '', name); assert.doesNotMatch(by(keys, b)?.name ?? '', /Front-foot/);
+  }
+  // even one who likes to pull off the front foot goes back when he is told to
+  const codes = new Set<StrokeKey>(['pull']), good = { ...short, bounceX: 7 };
+  assert.equal(callStroke(codes, AHEAD, good, { frontpull: 0.3 })?.stroke.kind, 'frontpull'); assert.equal(callStroke(codes, { aim: 0, foot: 'back' }, good, { frontpull: 0.3 })?.stroke.kind, 'pull');
+});
+
+test('off the front foot the same stroke meets the ball further in front, with the weight forward', () => {
+  for (const kind of ['cut', 'latecut', 'uppercut', 'jab', 'swat', 'pull', 'defence', 'drive'] as const) {
+    const path = deliver([6.1, -0.3], 134).path, aim = STROKES[kind].aim, at = (foot: 'front' | 'back') => { const s = { kind: kind === 'pull' && foot === 'front' ? 'frontpull' as const : kind === 'defence' && foot === 'back' ? 'backdefence' as const : kind, aim, power: 0.8, loft: 0, foot }, first = planSwing(s, 'right', 0.4, path, { assist: 1 }); assert.ok(first); const w = planSwing(s, 'right', first.tArr, path, { assist: 0.6 }); assert.ok(w); return w; };
+    const front = at('front'), back = at('back');
+    assert.ok(front.frontFoot && !back.frontFoot, kind); assert.ok(front.C[0] > back.C[0] + 0.15, `${kind}: ${front.C[0].toFixed(2)} against ${back.C[0].toFixed(2)}`); assert.equal(front.grade, 'perfect'); assert.equal(back.grade, 'perfect');
+    // the body goes with it: how far down the pitch his hips are, and how much of the way from the back foot to the front one
+    const hips = (w: typeof front): number[] => { const b = new BatterBody(1); b.reset('right', w.tContact - 1); b.ready(w.tContact - 0.8, 'press'); for (let t = w.tContact - 1; t < w.tContact - 0.46; t += 1 / 120) b.update(t, 1 / 120); b.play(w, w.tContact - 0.46); for (let t = w.tContact - 0.46; t <= w.tContact; t += 1 / 120) b.update(t, 1 / 120); const l = jointAt(b.rig, B.FOOT_L, [0, 0, 0])[0], r = jointAt(b.rig, B.FOOT_R, [0, 0, 0])[0], h = (jointAt(b.rig, B.THIGH_L, [0, 0, 0])[0] + jointAt(b.rig, B.THIGH_R, [0, 0, 0])[0]) / 2; return [h, (h - r) / (l - r)]; };
+const [x, over] = hips(front), [x0] = hips(back); assert.ok(over > 0.5, `${kind}: forward, the hips are ${over.toFixed(2)} of the way to the front foot`); assert.ok(x > x0 + 0.15, `${kind}: hips at ${x.toFixed(2)} forward, ${x0.toFixed(2)} back`);
+  }
+});
+
+test('a foot picked on a phone or a gamepad holds until the ball is played, and the same press takes it back', () => {
+  const input = { is: () => false, axis: () => 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, x: 0, y: 0, buttons: 0, keys: new Set<string>(), mouseAt: -1e9, last: 'touch', padHeld: () => false } as unknown as Input;
+  const c = new Controls(input, new THREE.PerspectiveCamera()), m = { humanBats: true, humanBowls: false, phase: 'runup', committed: false, live: false, play: null, hand: 'right', end: 0, foot: 'auto', aim: 0, guard: () => undefined, striker: { rig: { x: 1, y: 0 } } } as unknown as MatchController, lit = (): string => c.feet(m).filter(([, , look]) => look === 'lit').map(([, label]) => label).join();
+  c.key('FrontFoot', m); c.update(1 / 60, m); assert.equal(m.foot, 'front'); assert.equal(lit(), 'Front foot');
+  c.key('BackFoot', m); c.update(1 / 60, m); assert.equal(m.foot, 'back'); assert.equal(lit(), 'Back foot');
+  c.key('BackFoot', m); c.update(1 / 60, m); assert.equal(m.foot, 'auto'); assert.equal(lit(), '');
+  assert.ok(c.pickFoot('front', m)); c.newBall(); c.update(1 / 60, m); assert.equal(m.foot, 'auto', 'the next ball is a new choice');
+  const bowling = { ...m, humanBats: false } as unknown as MatchController; assert.equal(c.pickFoot('front', bowling), false); assert.equal(c.feet(bowling).length, 0);
 });
 
 test('front foot and back foot are his to choose, and he can point any stroke inside its own arc', () => {

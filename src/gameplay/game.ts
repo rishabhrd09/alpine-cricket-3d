@@ -260,7 +260,8 @@ export class Game {
     const air = this.director.busy || rest, tools: TouchButton[] = [['Escape', 'Menu'], ['KeyB', 'Scores']];
     if (!air) tools.push(['Camera', 'Camera']);
     if (air || m.phase === 'dead') tools.push(['Enter', 'Skip']);
-    this.fingers.show(true, air || m.review ? [] : this.controls.touch(m), tools);
+    const play = !air && !m.review;
+    this.fingers.show(true, play ? this.controls.touch(m) : [], tools, false, play ? this.controls.feet(m) : []);
   }
   private roamHints(): void {
     const pad = this.input.last === 'pad', list: [string, string][] = this.input.last === 'touch' ? [] : pad ? [['LS', 'Walk'], ['X', 'Read'], ['B', 'Leave']] : [['W A S D', 'Walk, Shift to jog'], ['E', 'Read'], ['T', 'Time of day'], ['Y', 'Weather'], ['M', this.wasMode === 'match' ? 'Back to the match' : 'Menu']];
@@ -551,7 +552,8 @@ export class Game {
     if (this.hud.picking) { if (b === 'A') this.press(); else if (b === 'Right' || b === 'Down') this.tab(1); else if (b === 'Left' || b === 'Up') this.tab(-1); return; }
     if (b === 'Start') { this.pause(); return; }
     if (b === 'Back') { if (!m.requestReview()) this.openCard(); return; }
-    if (b === 'Up' || b === 'Down') { const all = CAMERAS.slice(0, 6), k = all.findIndex((c) => c.id === this.director.view); this.camera(all[(k + (b === 'Up' ? 1 : 5)) % 6].id); return; }
+    if ((b === 'Up' || b === 'Down') && !this.director.busy && this.controls.pickFoot(b === 'Up' ? 'front' : 'back', m)) return;
+    if (b === 'Up' || b === 'Down' || b === 'RS') { const all = CAMERAS.slice(0, 6), k = all.findIndex((c) => c.id === this.director.view); this.camera(all[(k + (b === 'Down' ? 5 : 1)) % 6].id); return; }
     if (b === 'Left') { this.camera('replay'); return; }
     if (b === 'Y' && m.humanBowls && m.phase === 'setup') { this.matchKey('KeyF', new KeyboardEvent('keydown')); return; }
     if (b === 'A' && (this.director.busy || m.phase === 'dead' || m.phase === 'over')) { this.skip(); return; }
@@ -666,8 +668,8 @@ export class Game {
       this.hud.quiet(quiet);
       this.hud.update(m, this.live, this.paused ? 0 : dt, { flip: this.controls.flipped(m), aim: this.controls.aiming(m), time: this.time, radar: !quiet && (m.humanBats || m.humanBowls || m.live) });
       this.hud.hint(this.paused || quiet ? [] : this.controls.help(m), m.humanBowls);
-      const still = this.paused || quiet || !m.humanBats || (m.phase !== 'setup' && m.phase !== 'runup' && m.phase !== 'flight') || this.director.busy, cam1 = this.webcam?.batting ?? false, mind = this.controls.calling(m), guess = cam1 ? this.webcam?.guess ?? '' : '';
-      this.hud.strokesFor(!still && this.input.last !== 'touch', !cam1 && this.profile.settings.hints && this.input.last === 'keys', mind.keys, cam1 ? guess : mind.called?.name ?? '', cam1 ? guess !== '' : mind.sure, mind.called?.instead);
+      const still = this.paused || quiet || !m.humanBats || (m.phase !== 'setup' && m.phase !== 'runup' && m.phase !== 'flight') || this.director.busy, cam1 = this.webcam?.batting ?? false, mind = this.controls.calling(m), guess = cam1 ? this.webcam?.guess ?? '' : '', foot = this.controls.footing, named = mind.called?.name ?? '';
+      this.hud.strokesFor(!still && this.input.last !== 'touch', !cam1 && this.profile.settings.hints && this.input.last === 'keys', mind.keys, cam1 ? guess : !foot || /foot/i.test(named) ? named : named ? `${foot}: ${named.charAt(0).toLowerCase()}${named.slice(1)}` : foot, cam1 ? guess !== '' : mind.sure, mind.called?.instead);
       if (m.choosing && !this.paused && m.phase !== 'innings') this.askBowler();
       if (this.unwritten && (m.phase === 'setup' || m.phase === 'innings')) { this.unwritten = false; this.writeDown(); }
       this.breaks();

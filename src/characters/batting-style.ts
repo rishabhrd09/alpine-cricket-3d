@@ -58,8 +58,8 @@ export const LOADS = {
   scoop: { yaw: -0.5, twist: -0.1, lean: 0.62, side: 0.02, hinge: 0.6, up: 0, low: hold([0.34, -0.06, -0.28], [0.4, -0.85, 0.05], [0.5, 0.3, 0.8], LF, LB), high: hold([0.32, -0.1, -0.24], [0.3, -0.85, 0.3], [0.6, 0.3, 0.7], LF, LB) },
 } as const satisfies Record<string, Load>;
 
-/** What the feet do: a stride to the ball, a short one, a long one with the back knee on the ground, back and across, back and round, down on the back knee, a squat, the front leg out of the way. */
-export type Footwork = 'stride' | 'press' | 'lunge' | 'back' | 'open' | 'cut' | 'kneel' | 'crouch' | 'clear';
+/** What the feet do: a stride to the ball, a short one, a long one with the back knee on the ground, back and across, back and round, down on the back knee, a squat, the front leg out of the way; and, for a cut, the front foot across to the ball. */
+export type Footwork = 'stride' | 'press' | 'across' | 'lunge' | 'back' | 'open' | 'cut' | 'kneel' | 'crouch' | 'clear';
 /** The body as bat meets ball. */
 export interface Shape {
   /** facing of the hips and turn of the chest on top (see Stand) */ yaw: number; twist: number; lean: number; side: number; hinge: number;
@@ -238,6 +238,11 @@ export function shapeOf(s: Habits, kind: StrokeKind): Shape {
   for (const k in own) out[k] = typeof own[k] === 'number' ? (out[k] as number) + (own[k] as number) : own[k];
   return out as unknown as Shape;
 }
+/** What changes in a stroke of the back foot when he plays it going forward: the hands do the same, the weight is on the other leg. */
+export const FORWARD_BODY: Partial<Record<StrokeKind, Partial<Shape>>> = {
+  cut: { feet: 'across', w: 0.7, f: 0.5, z: 1.33, on: 0.35, reach: 0, wide: 0 }, latecut: { feet: 'across', w: 0.62, on: 0.1, reach: 0, wide: 0 }, uppercut: { feet: 'across', w: 0.62, on: 0.15, reach: 0, wide: 0 },
+  jab: { feet: 'press', w: 0.8, on: 0.3, reach: 0, wide: 0 }, swat: { feet: 'press', w: 0.78, on: 0.35, reach: 0, wide: 0 },
+};
 export const endsOf = (s: Habits, kind: StrokeKind): BattingStyle['ends'] => { const own = wayOf(s, kind)?.ends; return own ? { ...s.ends, ...own } : s.ends; };
 const ZERO: Local = [0, 0, 0];
 

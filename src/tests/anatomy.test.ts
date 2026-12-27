@@ -43,11 +43,14 @@ const DT = 1 / 120;
 const BALL_FOR: Record<string, [number, number, number, number?]> = {
   defence: [4.2, 0.03, 134], backdefence: [7.6, 0.05, 134], drive: [3.4, 0.08, 134], coverdrive: [3.4, 0.36, 134], ondrive: [3.4, -0.06, 134], punch: [7.4, 0.2, 134], cut: [8.6, 0.55, 134], pull: [10, 0.05, 134], frontpull: [9, 0.1, 134], hook: [11, 0, 138],
   glance: [4.6, -0.2, 134], flick: [4.2, -0.12, 134], sweep: [3.7, 0.12, 84], slogsweep: [3.7, 0.1, 84, 0.8], loft: [4.1, 0.08, 134, 0.75], insideout: [4.1, 0.2, 134, 0.75], pickup: [4.4, -0.04, 134, 0.75], slog: [4.4, 0.08, 134, 0.75], latecut: [7.8, 0.4, 134],
+  // `>`: the same stroke with the weight going forward
+  'cut>': [7.6, 0.55, 134], 'latecut>': [7.2, 0.4, 134], 'uppercut>': [9.6, 0.4, 136, 0.8], 'jab>': [8, 0, 134], 'swat>': [8, 0.05, 134, 0.6],
 };
 interface Frame { s: number; top: ReturnType<typeof arm>; low: ReturnType<typeof arm>; front: ReturnType<typeof leg>; back: ReturnType<typeof leg> }
-function play(who: string, kind: string, end?: string): Frame[] {
-  const [x, off, v, loft] = BALL_FOR[kind], y0 = -0.25, y = y0 + ((-off - y0) * (18.6 - x)) / 17.3, path = deliver([x, y], v, [18.6, y0, 2.1]).path, style = { ...SIGNATURE_BATTING[who], seed: 0.4 }, spec = STROKES[kind as keyof typeof STROKES], form = formOf(style, kind as StrokeKind);
-  const st = { kind: kind as StrokeKind, aim: spec.aim, power: kind.endsWith('defence') ? 0.3 : 0.88, loft: loft ?? 0 }, first = planSwing(st, 'right', 0.4, path, { assist: 1, form }); assert.ok(first);
+const bare = (kind: string): StrokeKind => kind.replace('>', '') as StrokeKind;
+function play(who: string, asked: string, end?: string): Frame[] {
+  const kind = bare(asked), [x, off, v, loft] = BALL_FOR[asked], y0 = -0.25, y = y0 + ((-off - y0) * (18.6 - x)) / 17.3, path = deliver([x, y], v, [18.6, y0, 2.1]).path, style = { ...SIGNATURE_BATTING[who], seed: 0.4 }, spec = STROKES[kind as keyof typeof STROKES], form = formOf(style, kind);
+  const st = { kind, aim: spec.aim, ...(asked !== kind && { foot: 'front' as const }), power: kind.endsWith('defence') ? 0.3 : 0.88, loft: loft ?? 0 }, first = planSwing(st, 'right', 0.4, path, { assist: 1, form }); assert.ok(first);
   const sw = planSwing(st, 'right', first.tArr, path, { assist: 0.6, form }); assert.ok(sw);
   const body = new BatterBody(1); body.style = style; body.reset('right', sw.tContact - LONG);
   const out: Frame[] = [], at: Vec3 = [0, 0, 0]; let went = 0;
@@ -70,7 +73,7 @@ const WHO = ['gokhale', 'khurana', 'deshmukh', 'kirwan', 'dhariwal', 'cilliers',
 test('elbows bend the way elbows do: no upper arm is turned further in its shoulder than one can be, in any stroke with any ending', () => {
   const bad: string[] = [];
   Object.keys(BALL_FOR).forEach((kind, i) => {
-    const ends: (string | undefined)[] = kind.endsWith('defence') ? [undefined] : [...new Set(waysOf(kind as StrokeKind) as string[])];
+    const ends: (string | undefined)[] = kind.endsWith('defence') ? [undefined] : [...new Set(waysOf(bare(kind)) as string[])];
     ends.forEach((end, j) => {
       const who = WHO[(i + j) % WHO.length];
       const F = play(who, kind, end);

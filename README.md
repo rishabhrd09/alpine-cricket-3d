@@ -117,9 +117,11 @@ Press a key as the ball reaches you to play at once. Or press it early and hold:
 |---|---|
 | **A D** or the mouse | Aim the stroke |
 | Left, right, middle click | Along the ground, over the top, defend |
-| **W S** | Front foot, back foot |
+| **W S** | Hold for front foot or back foot; without them the length of the ball decides |
 | **Shift** | Down the pitch |
 | **Q** | Leave, or duck |
+
+Every stroke but the ones played on one knee can be played off either foot. **W** brings the front-foot pull, cut, late cut, upper cut, short-arm jab and flat-batted hit down the ground, **S** the back-foot punch and the back-foot versions of the flick, the glance and the defence.
 
 Swing as the ball reaches you: the ring around the landing spot closes at the right moment, and the bar after the ball shows how early or late you were, in milliseconds.
 
@@ -160,9 +162,9 @@ Three presses make a ball: the first starts the run-up, the second is the gather
 
 On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read, **T** to change the time of day, **Y** the weather.
 
-**Touch.** On a phone or tablet the buttons are on the screen. Slide a finger over the picture to aim or to move the target, and press **Hit**, **Loft**, **Defend**, **Pull**, **Cover**, **Cut**, **Sweep**, **Run in**. On foot there is a stick on the left, and a finger on the picture looks around.
+**Touch.** On a phone or tablet the buttons are on the screen. Slide a finger over the picture to aim or to move the target, and press **Hit**, **Loft**, **Defend**, **Pull**, **Cover**, **Cut**, **Sweep**, **Run in**. **Front foot** and **Back foot**, under the left thumb, choose the foot for the next stroke: one press lights the button until the ball has been played, another press leaves it to him. On foot there is a stick on the left, and a finger on the picture looks around.
 
-**Gamepad** (Xbox names): left stick aims, **A B X Y** are ground, loft, defend and run; a flick of the right stick is the stroke in that direction, with the right trigger over the top and with the left one softly; bumpers leave or advance and change the delivery, **Back** asks for a review and **Start** pauses.
+**Gamepad** (Xbox names): left stick aims, **up** and **down** on the D-pad choose front foot or back foot for this ball, **A B X Y** are ground, loft, defend and run; a flick of the right stick is the stroke in that direction, with the right trigger over the top and with the left one softly; bumpers leave or advance and change the delivery, **Back** asks for a review, **Start** pauses, and pressing the right stick in changes the camera.
 
 ## The film
 

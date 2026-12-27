@@ -285,7 +285,7 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 }
 @media (max-width: 640px) {
   .bug { left: .5rem; right: .5rem; transform: none; } .quiet .bug { transform: translateY(6rem); } .bug .bowling { display: none; } .bug .batters { flex: 1; min-width: 0; }
-  .timing { width: 17rem; margin-left: -8.5rem; } .meter { width: 19rem; margin-left: -9.5rem; } .radar { width: 6rem; height: 7.8rem; } .bowl { width: 11.4rem; } .review { width: 17rem; } .sheet { padding: 1rem; } .scorecard .how { display: none; }
+  .timing { width: 17rem; margin-left: -8.5rem; } .meter { width: 19rem; margin-left: -9.5rem; } .radar { width: 6rem; height: 7.8rem; } .touch .feet { bottom: calc(13.8rem + env(safe-area-inset-bottom)) !important; } .bowl { width: 11.4rem; } .review { width: 17rem; } .sheet { padding: 1rem; } .scorecard .how { display: none; }
 }
 @media (max-height: 620px) { .bowl { top: .8rem; transform: none; } .bowl.on { transform: none; } .bowl .deliveries button { padding: .1rem .5rem; font-size: 1.02rem; } .review { top: .8rem; transform: none; } .review.on { transform: none; } }
 /* ---- fingers ---------------------------------------------------------------------------------------------------------- */
@@ -297,6 +297,8 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 .touch .pads button { height: 4rem; }
 .touch .pads .main { grid-column: 3; height: 5.3rem; border-radius: 50%; border-color: var(--gold); font-size: 1.4rem; }
 .touch .pads :nth-last-child(-n + 3):not(.main) { align-self: end; }
+.touch .feet { position: absolute; left: .7rem; bottom: calc(16.7rem + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 6rem; gap: .5rem; }
+.touch .feet button { min-height: max(44px, 3.2rem); } .touch .feet button.lit { background: var(--gold); border-color: var(--gold); color: #17120a; }
 .touch .tools { position: absolute; left: var(--edge); top: calc(.8rem + env(safe-area-inset-top)); display: flex; gap: .5rem; }
 .touch .tools button { padding: 0 .9rem; font-size: 1.05rem; }
 .touch .stick { position: absolute; left: 1.4rem; bottom: calc(2rem + env(safe-area-inset-bottom)); width: 9.6rem; height: 9.6rem; border-radius: 50%; background: rgba(10, 16, 22, .4); border: 1px solid rgba(255, 255, 255, .28); display: grid; place-items: center; pointer-events: auto; touch-action: none; }
@@ -313,7 +315,9 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
   .fingers .bowl .deliveries li { flex: none; scroll-snap-align: center; } .fingers .bowl .deliveries button { min-height: 44px; padding: 0 .85rem; border: 1px solid var(--line); white-space: nowrap; }
   .fingers .bowl .dials { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); gap: .9rem; padding: .1rem .2rem .2rem; border-top: 0; } .fingers .bowl .side { min-height: 40px; }
 }
-@media (max-height: 500px) { .fingers .touch .pads { bottom: .9rem; } .fingers .touch .pads button:not(.main) { height: 44px; } .fingers :is(.timing, .meter) { bottom: 6.1rem; } .fingers .banner { bottom: 7.4rem; } .fingers .radar { bottom: .9rem; } .fingers .bowl { top: 4.4rem; } .fingers .bug .bowling { display: none; } .fingers .bug { transform: translateX(-62%); } }
+@media (max-height: 500px) { .fingers .touch .pads { bottom: .9rem; } .fingers .touch .pads button:not(.main) { height: 44px; } .fingers .touch .feet { left: 9.6rem; bottom: .9rem; } .fingers :is(.timing, .meter) { bottom: 6.1rem; } .fingers .banner { bottom: 7.4rem; } .fingers .radar { bottom: .9rem; } .fingers .bowl { top: 4.4rem; } .fingers .bug .bowling { display: none; } .fingers .bug { transform: translateX(-62%); } }
+/* on the smallest phones the score reaches as far as that */
+@media (max-height: 500px) and (max-width: 740px) { .fingers .touch .feet { left: .7rem; bottom: 12.2rem; } }
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before { animation: none !important; transition-duration: .01s !important; } }
 
 /* ---- menus ------------------------------------------------------------------------------------------------------------ */

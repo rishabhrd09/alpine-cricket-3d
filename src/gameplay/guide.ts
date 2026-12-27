@@ -20,14 +20,14 @@ export const strokePad = (): HTMLElement => h('div.strokepad', { 'aria-label': '
 /** What to do in front of the camera, and what he plays for it. */
 const WEBCAM: readonly (readonly [string, string])[] = [
   ['Step forward, swing straight', 'Drive. Swing towards cover or mid-on and it goes there'], ['Finish with your hands high', 'The same stroke over the top; towards cover, inside-out'], ['Step back, swing straight', 'Back-foot punch. With a high finish, flat-batted down the ground'],
-  ['Swing flat across your chest', 'Pull. Finish high for six; step into it for a front-foot pull; keep it short for a jab'], ['Swing flat to the off side', 'Cut. Gently for a late cut, high for an upper cut'], ['Roll the wrists to leg', 'Flick. Gently for a glance, high to pick it up'],
+  ['Swing flat across your chest', 'Pull. Finish high for six; step into it for a front-foot pull; keep it short for a jab'], ['Swing flat to the off side', 'Cut, off the foot you step on to. Gently for a late cut, high for an upper cut'], ['Roll the wrists to leg', 'Flick. Gently for a glance, high to pick it up'],
   ['Down on one knee, swing across', 'Sweep. High for a slog sweep, gently for a paddle'], ['Down on one knee, swing flat to the off side', 'Reverse sweep. High for a switch hit'], ['Down on one knee, lift it gently straight up', 'Scoop over the keeper'], ['Hold the bat still in front of you', 'Defend, forward or back with your feet'], ['Crouch with quiet hands', 'Duck'],
 ];
 const PAGES: Record<Doing, readonly [string, (o: GuideFor) => Child[]]> = {
   bat: ['Batting', () => [
     h('div.two', {},
       h('div', {}, h('h3', {}, 'One key, one stroke'), strokePad(),
-        list([['A D', 'Aim, or use the mouse. A tap moves to the next gap'], ['W S', 'Hold for front foot or back foot'], ['Z X', 'Across the crease before the ball'], ['Shift', 'Down the pitch to it'], ['Q', 'Leave it, or duck'], ['G', 'Attacking mode, in anything but a Test'], ['Space', 'After the stroke: run. S sends him back']])),
+        list([['A D', 'Aim, or use the mouse. A tap moves to the next gap'], ['W S', 'Hold for front foot or back foot, for any stroke but the ones on one knee'], ['Z X', 'Across the crease before the ball'], ['Shift', 'Down the pitch to it'], ['Q', 'Leave it, or duck'], ['G', 'Attacking mode, in anything but a Test'], ['Space', 'After the stroke: run. S sends him back']])),
       h('div', {}, h('h3', {}, 'Two together'), list(PAIRS, true))),
     h('p.note', {}, 'Press as the ball reaches the batter. Or press early and hold: he shapes up for it, you can still add a second key, and he plays it when you let go.'),
     h('p.note', {}, 'In attacking mode he moves with your aim as the ball is bowled: across his stumps when you aim to leg, away to leg when you aim to the off side, back in his crease if you hold S. Then no stroke is out of the book: K goes over square leg from outside off, down on one knee, or over the keeper if you aim behind you.'),
@@ -45,7 +45,7 @@ const PAGES: Record<Doing, readonly [string, (o: GuideFor) => Child[]]> = {
   ]],
   pad: ['Gamepad', () => [
     h('div.two', {},
-      h('div', {}, h('h3', {}, 'Batting'), list([['LS', 'Aim'], ['RS', 'Flick it where you want the ball: he plays that stroke'], ['RT', 'Held with a flick: over the top'], ['LT', 'Held with a flick: soft hands'], ['A', 'Along the ground'], ['B', 'Over the top'], ['A B', 'Together: everything'], ['X', 'Defend'], ['LB', 'Leave'], ['RB', 'Down the pitch'], ['Y', 'Run']])),
+      h('div', {}, h('h3', {}, 'Batting'), list([['LS', 'Aim'], ['Up Down', 'On the D-pad: front foot or back foot for this ball. Press again to leave it to him'], ['RS', 'Flick it where you want the ball: he plays that stroke'], ['RT', 'Held with a flick: over the top'], ['LT', 'Held with a flick: soft hands'], ['A', 'Along the ground'], ['B', 'Over the top'], ['A B', 'Together: everything'], ['X', 'Defend'], ['LB', 'Leave'], ['RB', 'Down the pitch'], ['Y', 'Run'], ['RS', 'Pressed in: next camera']])),
       h('div', {}, h('h3', {}, 'Bowling'), list([['LS', 'Move the target'], ['RS', 'Tilt the seam'], ['LT RT', 'Less effort, more effort'], ['LB RB', 'Change the ball'], ['X', 'Over or round the wicket'], ['Y', 'Set the field'], ['A', 'Run in, gather, release']]))),
   ]],
 };

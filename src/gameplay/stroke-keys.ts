@@ -4,7 +4,7 @@
 // batter's hands would do instead, and says so.
 import { clamp } from '../core/math.ts';
 import type { StrokeKind } from '../physics/cricket-swing.ts';
-import { STROKES, chooseStroke } from '../physics/cricket-swing.ts';
+import { STROKES, chooseStroke, comesForward } from '../physics/cricket-swing.ts';
 import type { BallRead, Stroke } from '../physics/cricket-swing.ts';
 
 export type StrokeKey = 'pull' | 'push' | 'cover' | 'ground' | 'loft' | 'soft' | 'sweep' | 'flick' | 'cut';
@@ -42,8 +42,10 @@ export function callStroke(keys: ReadonlySet<StrokeKey>, w: Wish, b: BallRead, o
   /** Points it where he is pointing if the stroke can go there, and where it naturally goes if not. */
   const named = (kind: Exclude<StrokeKind, 'leave' | 'duck'>, name: string, power = soft ? SOFT : FULL, up = loft ? 0.96 : 0, natural?: number): Called => {
     const s = STROKES[kind], a = kind === 'scoop' && w.aim > 0 ? w.aim - 360 : w.aim, inside = a >= s.aimMin - 8 && a <= s.aimMax + 8;
-    return { stroke: { kind, aim: clamp(inside ? a : natural ?? s.aim, s.aimMin, s.aimMax), power, loft: up, foot: s.foot === 'back' || (back && s.foot === 'front' && s.plane === 'vertical') ? 'back' : 'front' }, name, instead };
+    return { stroke: { kind, aim: clamp(inside ? a : natural ?? s.aim, s.aimMin, s.aimMax), power, loft: up, foot: s.foot === 'back' ? (w.foot === 'front' && s.fore ? 'front' : 'back') : back && s.plane === 'vertical' ? 'back' : 'front' }, name, instead };
   };
+  /** One that belongs on the back foot, and is played off the front one when he asks for that. */
+  const either = (kind: Exclude<StrokeKind, 'leave' | 'duck'>, name: string, power?: number, up?: number): Called => named(kind, w.foot === 'front' ? forward(name) : name, power, up);
   const plain = (mode: 'ground' | 'loft' | 'defend', power: number, name?: (k: StrokeKind) => string): Called => { const s = chooseStroke({ aim: w.aim, mode, foot: w.foot, power }, b, own, bold); return { stroke: s, name: name ? name(s.kind) : nameOf(s), instead }; };
 
   // across the line, on one knee
@@ -57,7 +59,7 @@ export function callStroke(keys: ReadonlySet<StrokeKey>, w: Wish, b: BallRead, o
   }
   if (on('flick', 'cut')) return named('reverseramp', 'Reverse ramp', FULL, 0.9);
   if (on('pull')) {
-    if (on('ground') && b.height > LOW) return named('swat', 'Flat-batted down the ground', FULL, 0.45);
+    if (on('ground') && b.height > LOW) return either('swat', 'Flat-batted down the ground', FULL, 0.45);
     if (b.height < LOW) {
       instead = 'Too full to pull';
       if (b.spin) return loft ? named('slogsweep', 'Slog sweep') : named('sweep', 'Sweep', FULL, 0);
@@ -65,17 +67,17 @@ export function callStroke(keys: ReadonlySet<StrokeKey>, w: Wish, b: BallRead, o
       return b.line < 0.16 ? named('flick', 'Flick') : named('ondrive', 'On drive');
     }
     if (b.height > 1.36 && w.foot !== 'front') return named('hook', loft ? 'Hook for six' : 'Hook');
-    if (soft) return named('jab', 'Short-arm jab', 0.5, 0);
-    if (w.foot === 'front' || (!short && (own?.frontpull ?? 0) > 0.05)) return named('frontpull', loft ? 'Front-foot pull for six' : 'Front-foot pull');
+    if (soft) return either('jab', 'Short-arm jab', 0.5, 0);
+    if (w.foot === 'front' || (w.foot === 'auto' && !short && (own?.frontpull ?? 0) > 0.05)) return named('frontpull', loft ? 'Front-foot pull for six' : 'Front-foot pull');
     return named('pull', loft ? 'Pull for six' : 'Pull');
   }
   if (on('cut')) {
     // no room for a cut to a ball at the body: it is worked away where it can be
     if (b.line < 0.02 && !on('cover')) { instead = 'No room to cut'; return b.height > LOW + 0.2 ? named('punch', 'Back-foot punch', soft ? SOFT : 0.7, 0) : named('drive', 'Straight drive', soft ? SOFT : 0.7, 0); }
-    if (on('cover') || (b.height < LOW && !soft)) { if (!on('cover')) instead = 'Too full to cut'; return b.height > 0.95 ? named('cut', loft ? 'Cut over point' : 'Square cut') : named('squaredrive', loft ? 'Square drive in the air' : 'Square drive'); }
-    if (soft) return short || b.spin ? named('latecut', 'Late cut', 0.6, 0) : named('steer', 'Steer to third', 0.6, 0);
-    if (loft && b.height > 0.8) return named('uppercut', 'Upper cut');
-    return named('cut', loft ? 'Cut over point' : 'Square cut');
+    if (on('cover') || (b.height < LOW && !soft)) { if (!on('cover')) instead = 'Too full to cut'; return b.height > 0.95 ? either('cut', loft ? 'Cut over point' : 'Square cut') : named('squaredrive', loft ? 'Square drive in the air' : 'Square drive'); }
+    if (soft) return short || b.spin ? either('latecut', 'Late cut', 0.6, 0) : named('steer', 'Steer to third', 0.6, 0);
+    if (loft && b.height > 0.8) return either('uppercut', 'Upper cut');
+    return either('cut', loft ? 'Cut over point' : 'Square cut');
   }
   if (on('cover')) {
     if (loft && b.height < HIGH) return named('insideout', 'Inside-out over cover');
@@ -94,9 +96,12 @@ export function callStroke(keys: ReadonlySet<StrokeKey>, w: Wish, b: BallRead, o
   return on('soft') ? plain('defend', FULL) : null;
 }
 
+/** The same stroke with the weight going forward. */
+const forward = (name: string): string => `Front-foot ${name.replace(/^Square /, '').replace(/^Flat-bat(ted)? down the ground$/, 'hit down the ground').toLowerCase()}`;
 const UP: Partial<Record<StrokeKind, string>> = { loft: 'Lofted drive', insideout: 'Inside-out over cover', pull: 'Pull for six', frontpull: 'Front-foot pull for six', hook: 'Hook for six', cut: 'Cut over point' };
 /** What a stroke is called while it is still only an idea. */
 export function nameOf(s: Stroke): string {
   if (s.kind === 'leave') return 'Leave'; if (s.kind === 'duck') return 'Duck';
-  return (s.loft > 0.4 ? UP[s.kind] : undefined) ?? STROKES[s.kind].label;
+  const name = (s.loft > 0.4 ? UP[s.kind] : undefined) ?? STROKES[s.kind].label;
+  return s.foot === 'front' && comesForward(s.kind) ? forward(name) : name;
 }

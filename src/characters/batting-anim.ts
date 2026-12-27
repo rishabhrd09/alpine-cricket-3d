@@ -18,7 +18,7 @@ import type { Capsule, Pose } from '../physics/cricket-ball.ts';
 import { basisToQuat, batFromAxis, swingAngle, swingPose, swingPoseAt, isReverse } from '../physics/cricket-swing.ts';
 import type { StrokeKind, Swing } from '../physics/cricket-swing.ts';
 import type { Hand } from '../physics/cricket-rules.ts';
-import { BODY, DOWN, ROAM, boldOf, GRIPS, LOADS, REST, chooseFinish, endsOf, liftOf, makeHold, setHold, shapeOf, styleOf } from './batting-style.ts';
+import { BODY, DOWN, FORWARD_BODY, ROAM, boldOf, GRIPS, LOADS, REST, chooseFinish, endsOf, liftOf, makeHold, setHold, shapeOf, styleOf } from './batting-style.ts';
 import type { BattingStyle, Lift, Finish, FinishKey, Hands, Hold, Legs, Load, Local, Move, Shape, Stand, StanceStyle, Trigger } from './batting-style.ts';
 import { hash, wander } from './motion-body.ts';
 import { Arms, wristOf } from './grip.ts';
@@ -337,6 +337,7 @@ export class BatterBody {
     const m = this.m, k = this.rig.scale, b = this.body, f = this.room, R = this.rate;
     // nobody goes down on one knee to a ball at the height of the other
     if (sp.feet === 'lunge' && (!sw.frontFoot || sw.C[2] > 0.52 || sw.power < 0.3)) sp = BODY[sw.kind];
+    if (sw.frontFoot && FORWARD_BODY[sw.kind]) sp = { ...sp, ...FORWARD_BODY[sw.kind] };
     this.shape = sp; this.low = sp.feet === 'kneel' || sp.feet === 'crouch' || sp.feet === 'lunge';
     // hands at contact, right-handed frame
     const g = sw.r - BAT.sweet, hx = sw.pivot[0] + sw.rv[0] * g, hy = (sw.pivot[1] + sw.rv[1] * g) * m, hz = sw.pivot[2] + sw.rv[2] * g, cx = sw.C[0], cy = sw.C[1] * m;
@@ -358,8 +359,12 @@ export class BatterBody {
     } else if (feet === 'lunge') { fx = clamp(Math.min(cx - 0.17 + (own?.reach ?? 0), X + 0.03 * k), 1.4 + adv, 2.2 + adv); fy = clamp(cy + 0.25, -0.72, 0.46); bx = Math.max(rx, fx - 1.0 * k); by = clamp(fy + 0.1, ry, ry + 0.14); bp = 1.12; bh = -0.8; bk = -0.85; fh = clamp(-0.72 - sw.aim * 0.006, -1.25, -0.45); }
     else if (feet === 'press') { fx = clamp(cx - 0.26, 1.15 + adv, 1.9 + adv); fy = clamp(cy + (sw.kind === 'steer' ? 0.2 : 0.07), -0.3, 0.46); bx = clamp(rx, fx - 0.8 * k, fx - 0.42 * k); by = clamp(ry, fy - (sw.kind === 'steer' ? -0.08 : 0.12), fy + 0.2); bp = 0.35; bh = -1.3; fh = -0.8;
       // forward, but the chest has to stay behind the ball: the foot goes down under it, not beside the contact
-      if (sw.kind === 'frontpull') { fx = clamp(X + 0.26, 1.2 + adv, 1.8 + adv); fy = clamp(Y + 0.1, -0.4, 0.5); bx = clamp(rx, fx - 0.8 * k, fx - 0.56 * k); by = clamp(ry, fy - 0.24, fy + 0.1); fh = -0.5; bh = -0.95; }
+      if (sw.kind === 'frontpull' || sw.kind === 'jab' || sw.kind === 'swat') { fx = clamp(X + 0.26, 1.2 + adv, 1.8 + adv); fy = clamp(Y + 0.1, -0.4, 0.5); bx = clamp(rx, fx - 0.8 * k, fx - 0.56 * k); by = clamp(ry, fy - 0.24, fy + 0.1); fh = -0.5; bh = -0.95;
+        // the jab and the flat bat want more room than that: the front foot goes down to leg of the ball, and he stays upright over it
+        if (sw.kind !== 'frontpull') { fy = clamp(Y - 0.02, -0.4, 0.86); by = clamp(ry, fy - 0.26, fy + 0.1); } }
     }
+    // a cut off the front foot: that foot goes across towards the ball and points after it, the chest stays turned to the off side over it
+    else if (feet === 'across') { fx = clamp(X + 0.26 * k, 1.1 + adv, 1.9 + adv); fy = clamp(Y - 0.03, -0.5, 0.46); bx = clamp(rx, fx - 0.86 * k, fx - 0.6 * k); by = clamp(ry, fy - 0.06, fy + 0.2); fh = -1.05; bh = -1.6; bp = 0.4; }
     else if (feet === 'back') { bx = clamp(cx - 0.46, 0.34, 0.82); by = clamp(cy + 0.24, -0.45, 0.42); fx = bx + 0.33 * k; fy = by + 0.05; bh = -1.45; fh = -1.1; w = 0.5;
       // a ball that bounces to the waist is ridden: up on his toes with it, hands and all
       toes = clamp01((hz / k - 1.18) / 0.16); bp = 0.12 + 0.36 * toes; fp = 0.35 + 0.2 * toes; }

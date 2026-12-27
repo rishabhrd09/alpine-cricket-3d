@@ -1393,7 +1393,7 @@ const wrap = (a: number): number => (a > Math.PI ? a - TAU : a < -Math.PI ? a + 
 
 /** The finer name of a stroke, once its direction, pace, height and footwork are known. */
 export function nameStroke(base: StrokeKind, aim: number, power: number, loft: number, stride: Stride, out: Stroke = { kind: base, aim, power, loft }): Stroke {
-  const down = stride.crouch > 0.55, back = stride.foot === 'back';
+  const down = stride.crouch > 0.55, back = stride.foot === 'back', forward = stride.foot === 'front' && stride.amount > 0.45;
   let kind = base;
   // down on a knee with the bat lifted straight up is a scoop, unless he hits through it: many a drive is finished on one knee
   if ((base === 'loft' || (base === 'drive' && loft > 0.6)) && down && power < 0.6) { kind = 'scoop'; aim = -172; }
@@ -1404,10 +1404,12 @@ export function nameStroke(base: StrokeKind, aim: number, power: number, loft: n
   else if (base === 'flick') { kind = power < 0.2 ? 'glance' : loft > 0.6 ? 'pickup' : 'flick'; if (kind === 'glance') aim = -142; }
   else if (base === 'sweep') { kind = loft > 0.6 ? 'slogsweep' : power < 0.2 ? 'paddle' : 'sweep'; if (kind === 'slogsweep') aim = -62; else if (kind === 'paddle') aim = -152; }
   else if (base === 'pull' && down) { kind = loft > 0.6 ? 'slogsweep' : 'sweep'; aim = loft > 0.6 ? -62 : -96; }
-  else if (base === 'pull') kind = stride.foot === 'front' && stride.amount > 0.45 ? 'frontpull' : power < 0.22 && loft <= 0.6 ? 'jab' : 'pull';
+  else if (base === 'pull') kind = power < 0.22 && loft <= 0.6 ? 'jab' : forward ? 'frontpull' : 'pull';
   else if (base === 'defence' && back) kind = 'backdefence';
   const rear = kind === 'cut' || kind === 'latecut' || kind === 'uppercut' || kind === 'punch' || kind === 'pull' || kind === 'jab' || kind === 'swat' || kind === 'hook' || kind === 'backdefence', fore = kind === 'frontpull' || kind === 'scoop' || kind === 'switchhit' || kind === 'reversesweep' || kind === 'slogsweep' || kind === 'sweep' || kind === 'steer';
-  out.kind = kind; out.aim = aim; out.power = power; out.foot = !fore && (rear || back) ? 'back' : 'front';
+  out.kind = kind; out.aim = aim; out.power = power;
+  // stepped right into it, a cut or a jab is played off the front foot
+  out.foot = fore || (forward && (kind === 'cut' || kind === 'uppercut' || kind === 'jab')) ? 'front' : rear || back ? 'back' : 'front';
   out.loft = kind === 'sweep' || kind === 'latecut' || kind === 'glance' || kind === 'paddle' ? 0 : loft;
   return out;
 }

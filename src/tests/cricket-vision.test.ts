@@ -469,6 +469,10 @@ test('nameStroke: pace, height and footwork refine the name', () => {
   assert.equal(name('pull', -80, 0.8, 0.9, knee), 'slogsweep');
   assert.equal(name('cut', 86, 0.8, 0.9, knee), 'switchhit');
   assert.equal(name('cut', 86, 0.1, 0, forward), 'steer');
+  // the foot he has stepped on to is the one he plays it off
+  const foot = (...a: Parameters<typeof nameStroke>): string | undefined => nameStroke(...a).foot;
+  assert.equal(foot('cut', 86, 0.8, 0, forward), 'front'); assert.equal(foot('cut', 86, 0.8, 0, still), 'back'); assert.equal(foot('cut', 86, 0.8, 0.9, forward), 'front');
+  assert.equal(name('pull', -80, 0.1, 0, forward), 'jab'); assert.equal(foot('pull', -80, 0.1, 0, forward), 'front'); assert.equal(foot('pull', -80, 0.8, 0, still), 'back');
   assert.equal(name('loft', 0, 0.8, 1, back), 'swat');
   assert.equal(name('loft', 0, 0.4, 1, knee), 'scoop');
   assert.equal(name('loft', 0, 0.9, 1, knee), 'loft', 'a hard one finished on one knee is still a hit over the top');

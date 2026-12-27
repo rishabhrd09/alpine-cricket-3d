@@ -9,6 +9,7 @@ export interface StrokeNote {
   /** what the stroke is called here, where that is not its ordinary name */ label?: string;
   /** field angle, + to the off side, where it is not the ordinary one */ aim?: number;
   power?: number; loft?: number;
+  /** the foot his weight is on, where the stroke can be played off either */ foot?: 'front' | 'back';
   /** bowled by a spinner or by a quick, where either would do */ to?: 'pace' | 'spin';
   /** metres down the pitch to meet it */ advance?: number;
   /** where he goes about his crease as it is bowled, and where the ball is then: metres outside off, and from the stumps */ move?: Move; off?: number; x?: number;

@@ -35,13 +35,14 @@ export class Controls {
   /** when the stroke was let go, performance.now() ms, and what it was */ private struckAt = -1e9; private struck: Called | null = null;
   /** seconds an aiming key has been down */ private turning = 0;
   /** the right stick has been let back to the middle */ private centred = true;
+  /** the foot picked for this ball with a button that need not be held down; without one the ball decides */ private picked: 'front' | 'back' | 'auto' = 'auto';
 
   constructor(input: Input, camera: THREE.PerspectiveCamera) { this.input = input; this.camera = camera; }
 
   /** 1 when the picture looks from the batter towards the bowler, -1 the other way round. */
   private facing(m: MatchController): 1 | -1 { this.camera.getWorldDirection(D); return (m.end ? -D.x : D.x) >= 0 ? 1 : -1; }
 
-  newBall(): void { if (this.source !== 'mouse') this.aim = 0; this.waiting = false; this.struck = null; }
+  newBall(): void { if (this.source !== 'mouse') this.aim = 0; this.waiting = false; this.struck = null; this.picked = 'auto'; }
   bowled(m: MatchController): void { if (m.humanBats) this.seen.bat++; else if (m.humanBowls) this.seen.bowl++; }
 
   // ---- held down -----------------------------------------------------------------------------------------------------
@@ -67,7 +68,7 @@ export class Controls {
       }
       if (!turn) this.turning = 0;
       m.aim = this.aim;
-      m.foot = i.is('KeyW') || i.is('ArrowUp') ? 'front' : i.is('KeyS') || i.is('ArrowDown') ? 'back' : 'auto';
+      m.foot = i.is('KeyW') || i.is('ArrowUp') ? 'front' : i.is('KeyS') || i.is('ArrowDown') ? 'back' : this.picked;
       if (ready) m.guard(0, i.axis(['KeyZ'], ['KeyX']) * -f * 0.35 * dt);
       this.hold(m, from);
     } else if (this.waiting) this.waiting = false;
@@ -92,6 +93,15 @@ export class Controls {
   }
 
   // ---- pressed -------------------------------------------------------------------------------------------------------
+
+  /** Whether there is a ball to choose a foot for. */
+  private choosing(m: MatchController): boolean { return m.humanBats && !this.camera1to1 && (m.phase === 'setup' || m.phase === 'runup' || (m.phase === 'flight' && !m.committed)); }
+  /** Front foot or back foot, picked with one press until the ball has been played; the same press again leaves it to him. */
+  pickFoot(f: 'front' | 'back', m: MatchController): boolean { if (!this.choosing(m)) return false; this.picked = this.picked === f ? 'auto' : f; m.foot = this.picked; return true; }
+  /** The foot picked, in words, or nothing. */
+  get footing(): string { return this.picked === 'front' ? 'Front foot' : this.picked === 'back' ? 'Back foot' : ''; }
+  /** The two foot buttons of a touch screen. */
+  feet(m: MatchController): readonly TouchButton[] { return this.choosing(m) || (m.humanBats && !this.camera1to1 && m.phase === 'flight') ? [['FrontFoot', 'Front foot', this.picked === 'front' ? 'lit' : undefined], ['BackFoot', 'Back foot', this.picked === 'back' ? 'lit' : undefined]] : []; }
 
   // ---- strokes -------------------------------------------------------------------------------------------------------
 
@@ -156,6 +166,8 @@ export class Controls {
     }
     if (m.humanBats && STROKE_KEYS[code]) { this.press(STROKE_KEYS[code], m); return true; }
     if (m.humanBats) switch (code) {
+      case 'FrontFoot': this.pickFoot('front', m); return true;
+      case 'BackFoot': this.pickFoot('back', m); return true;
       case 'KeyQ': m.leaveIt(); return true;
       case 'ShiftLeft': case 'ShiftRight': m.stepOut(); return true;
       case 'Space': if (m.phase === 'setup') m.skip(); return true;
@@ -257,7 +269,7 @@ export class Controls {
       if (m.live && m.play) return [t('Space', 'Y', 'Run'), t('S', 'B', 'Wait'), t('E', 'RB', 'Dive')];
       if (m.phase === 'dead' || m.phase === 'over') return [];
       return this.camera1to1 ? [t('Space', 'A', 'Next ball'), t('C', 'C', 'Webcam off')]
-        : pad ? [t('', 'LS', 'Aim'), t('', 'RS', 'Flick for a stroke, with RT over the top'), t('', 'A', 'Along the ground'), t('', 'B', 'Over the top'), t('', 'X', 'Defend'), t('', 'RB', 'Down the pitch')] : [];
+        : pad ? [t('', 'LS', 'Aim'), t('', 'Up Down', 'Front foot, back foot'), t('', 'RS', 'Flick for a stroke, with RT over the top'), t('', 'A', 'Along the ground'), t('', 'B', 'Over the top'), t('', 'X', 'Defend'), t('', 'RB', 'Down the pitch')] : [];
     }
     if (m.humanBowls && !m.choosing) {
       if (m.phase === 'setup') return [t('W A S D', 'LS', 'Move the target'), t('Space', 'A', 'Run in'), t('Tab', 'X', 'Over or round'), t('F', 'Y', 'Set the field')];

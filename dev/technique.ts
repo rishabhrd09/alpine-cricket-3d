@@ -1,7 +1,7 @@
 // Technique sheets: one row per stroke and view, one picture per moment, of the player as the game draws him.
 //   /dev/technique.html?r=khurana:coverdrive,shenoy:defence&v=side,front,hands&times=-0.4,-0.1,0,0.1,0.3&px=260
 // Views: side (from the off side, or `leg`), front (from the bowler), behind (from the keeper), top, hands / hands2 / palm (close on the grip from the off side in front, from the leg side, from the keeper).
-// `who:stroke:power:finish` asks for a power and a way of ending it, `:move:line:length` after that for where he goes as it is bowled (batting-style.ts) and where the ball is, metres outside off and from the stumps. `guard` and `ready` as a stroke show him waiting.
+// `who:stroke:power:finish` asks for a power and a way of ending it, `:move:line:length` after that for where he goes as it is bowled (batting-style.ts) and where the ball is, metres outside off and from the stumps. `guard` and `ready` as a stroke show him waiting; `cut>` is a cut off the front foot, `drive<` a drive off the back one.
 import * as THREE from 'three';
 import { QUALITY } from '../src/core/quality.ts';
 import { poseObject } from './mannequin.ts';
@@ -35,9 +35,10 @@ const ARMS: Record<string, [number, number]> = { arm: [1, 0], armoff: [0.12, 1],
 const chestAt = (r: Rig, out: THREE.Vector3): void => { jointAt(r, B.SPINE2, mid, 0, 0.22, -0.12); out.set(mid[0], mid[2], -mid[1]); };
 const people = new Map<string, Figure>();
 for (let r = 0; r < rows.length; r++) {
-  const [who, st, power, end, move, line, len] = rows[r].split(':'), N = NOTES as Record<string, { stroke: string; power?: number; look: string; end?: string; move?: string; off?: number; x?: number; loft?: number }[]>, still = st === 'guard' || st === 'ready', want = still || st === 'leave' || st === 'duck' ? 'coverdrive' : st;
+  const [who, name, power, end, move, line, len] = rows[r].split(':'), st = name.replace(/[<>]$/, ''), foot = name.endsWith('>') ? 'front' : name.endsWith('<') ? 'back' : undefined, N = NOTES as Record<string, { stroke: string; power?: number; look: string; end?: string; move?: string; off?: number; x?: number; loft?: number; foot?: 'front' | 'back' }[]>, still = st === 'guard' || st === 'ready', want = still || st === 'leave' || st === 'duck' ? 'coverdrive' : st;
   const n = ((N[who] ??= []) as { stroke: string; power?: number; look: string; end?: string }[]); let note = n.find((x) => x.stroke === want);
   if (!note) n.push(note = { stroke: want, power: 0.85, look: '' });
+  (note as { foot?: 'front' | 'back' }).foot = foot;
   if (power) note.power = Number(power); if (end) note.end = end; if (move) note.move = move; if (line) note.off = Number(line); if (len) note.x = Number(len);
   k.choose({ batter: who, stroke: want }); await k.bowl('midday');
   const p = k.pupil.player, off = offSign(p.hand), z = -off, body = k.m!.body;
