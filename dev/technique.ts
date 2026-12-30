@@ -1,7 +1,7 @@
 // Technique sheets: one row per stroke and view, one picture per moment, of the player as the game draws him.
 //   /dev/technique.html?r=khurana:coverdrive,shenoy:defence&v=side,front,hands&times=-0.4,-0.1,0,0.1,0.3&px=260
 // Views: side (from the off side, or `leg`), front (from the bowler), behind (from the keeper), top, hands / hands2 / palm (close on the grip from the off side in front, from the leg side, from the keeper).
-// `who:stroke:power:finish` asks for a power and a way of ending it, `:move:line:length` after that for where he goes as it is bowled (batting-style.ts) and where the ball is, metres outside off and from the stumps. `guard` and `ready` as a stroke show him waiting; `cut>` is a cut off the front foot, `drive<` a drive off the back one.
+// `who:stroke:power:finish` asks for a power and a way of ending it, `:move:line:length` after that for where he goes as it is bowled (batting-style.ts) and where the ball is, metres outside off and from the stumps. `guard` and `ready` as a stroke show him waiting, `wait` all of it up to a ball bowled at 0; `cut>` is a cut off the front foot, `drive<` a drive off the back one.
 import * as THREE from 'three';
 import { QUALITY } from '../src/core/quality.ts';
 import { poseObject } from './mannequin.ts';
@@ -35,7 +35,7 @@ const ARMS: Record<string, [number, number]> = { arm: [1, 0], armoff: [0.12, 1],
 const chestAt = (r: Rig, out: THREE.Vector3): void => { jointAt(r, B.SPINE2, mid, 0, 0.22, -0.12); out.set(mid[0], mid[2], -mid[1]); };
 const people = new Map<string, Figure>();
 for (let r = 0; r < rows.length; r++) {
-  const [who, name, power, end, move, line, len] = rows[r].split(':'), st = name.replace(/[<>]$/, ''), foot = name.endsWith('>') ? 'front' : name.endsWith('<') ? 'back' : undefined, N = NOTES as Record<string, { stroke: string; power?: number; look: string; end?: string; move?: string; off?: number; x?: number; loft?: number; foot?: 'front' | 'back' }[]>, still = st === 'guard' || st === 'ready', want = still || st === 'leave' || st === 'duck' ? 'coverdrive' : st;
+  const [who, name, power, end, move, line, len] = rows[r].split(':'), st = name.replace(/[<>]$/, ''), foot = name.endsWith('>') ? 'front' : name.endsWith('<') ? 'back' : undefined, N = NOTES as Record<string, { stroke: string; power?: number; look: string; end?: string; move?: string; off?: number; x?: number; loft?: number; foot?: 'front' | 'back' }[]>, still = st === 'guard' || st === 'ready', want = still || st === 'leave' || st === 'duck' || st === 'wait' ? 'coverdrive' : st;
   const n = ((N[who] ??= []) as { stroke: string; power?: number; look: string; end?: string }[]); let note = n.find((x) => x.stroke === want);
   if (!note) n.push(note = { stroke: want, power: 0.85, look: '' });
   (note as { foot?: 'front' | 'back' }).foot = foot;
@@ -54,11 +54,16 @@ for (let r = 0; r < rows.length; r++) {
     const at0 = (T: number): number[] => { const x = 1 - T * 30, up = x > 6 ? 0.04 + (x - 6) * 0.11 : 0.04 + (h - 0.04) * Math.sin(Math.min(1, (6 - x) / 5) * 1.35) / Math.sin(1.35); return [x, y, Math.max(0.04, up)]; };
     alone = (T) => { while (now < T - 1e-6) { now += 1 / 120; if (st1 === 0 && now > -0.75) { st1 = 1; b.ready(now, 'back-and-across'); } if (st1 === 1 && now > -0.4) { st1 = 2; if (st === 'duck') b.duck(now); else b.leave(now, y, h); } const B = at0(now); b.watch[0] = B[0]; b.watch[1] = B[1]; b.watch[2] = B[2]; b.update(now, 1 / 120); } return { rig: b.rig, bat: b.bat, ball: at0(T) }; };
   }
+  // the whole wait for a ball bowled at 0: just arrived, down to his guard, up with the bat, first movement
+  if (st === 'wait') {
+    const b = new BatterBody(p.look.height); b.style = { ...SIGNATURE_BATTING[who], seed: (p.look.seed % 997) / 997 }; b.reset(p.hand, -5); b.arrive(-5); let now = -5;
+    alone = (T) => { while (now < T - 1e-6) { now += 1 / 120; if (now > -3.6) b.takeGuard(now); if (now > -b.wakes) b.lift(now); if (now > -0.26 - b.early && b.mode === 'guard') b.ready(now, 'back-and-across'); b.watch[0] = 18; b.watch[1] = 0; b.watch[2] = 2; b.update(now, 1 / 120); } return { rig: b.rig, bat: b.bat, ball: [18, 0, 2] }; };
+  }
   times.forEach((t, i) => {
     const T = still ? -2.2 + t : t;
     for (let j = 6; j >= 0; j--) { k.seek(T - j / 120); const S = k.frame(0)!; f!.apply(k.batter!.rig, 1 / 120); if (!j) { poseObject(bat, k.batter!.bat ?? S.bat); ball.object.position.set(S.ball[0], S.ball[2], -S.ball[1]); } }
     if (alone) { const A = alone(T); f!.apply(A.rig, 1 / 120); poseObject(bat, A.bat); ball.object.position.set(A.ball[0], A.ball[2], -A.ball[1]); }
-    const b = (k.batter!.bat ?? k.stage.bat).p, hx = b[0], hy = b[2], hz = -b[1], rx = k.batter!.rig.x;
+    const b = (k.batter!.bat ?? k.stage.bat).p, hx = b[0], hy = b[2], hz = -b[1], rx = alone && st === 'wait' ? 1.2 : k.batter!.rig.x;
     sun.position.set(rx + 4, 7, z * -5); sun.target.position.set(rx, 1, 0); fill.position.set(rx + 3, 3, z * 6); fill.target.position.set(rx, 1, 0);
     views.forEach((v, j) => {
       const cx = v === 'side' || v === 'leg' ? 1.42 : rx;

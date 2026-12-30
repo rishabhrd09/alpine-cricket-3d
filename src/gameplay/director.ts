@@ -56,7 +56,7 @@ export class Director {
   on(e: MatchEvent, m: MatchController): void {
     const f = this.facts;
     switch (e.type) {
-      case 'setup': this.plan = []; this.planned = false; this.third = ''; f.boundary = 0; f.wicket = ''; f.who = -1; f.milestone = f.over = false; if (!this.studio) { this.rig.choose(this.view); if (e.cut) this.rig.cut(); } break;
+      case 'setup': this.plan = []; this.planned = false; this.third = ''; f.boundary = 0; f.wicket = ''; f.who = -1; f.milestone = f.over = false; if (!this.studio) { this.rig.choose(this.view); if (e.cut) this.rig.cut(); if (m.interlude && this.television) { this.t = 0; this.plan = [{ on: 'shot', ...m.interlude }]; } } break;
       case 'release': this.ball = { striker: m.striker, bowler: m.bowler, keeper: m.keeper, umpires: [...m.umpires], hand: m.hand, action: m.action, released: m.now - m.clock, struck: 0, stumps: 0, stumpsEnd: 0, taken: 0, stopped: 0 }; break;
       case 'bat': case 'body': if (this.ball && !this.ball.struck) this.ball.struck = m.now; this.rig.bump(e.type === 'bat' ? clamp(e.speed / 70, 0.08, 0.5) : 0.25); break;
       case 'stumps': if (this.ball && !this.ball.stumps) { this.ball.stumps = m.now; this.ball.stumpsEnd = e.end; } this.rig.bump(0.45); break;

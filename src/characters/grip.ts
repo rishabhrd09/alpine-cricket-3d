@@ -167,6 +167,7 @@ export class Arms {
   /** what the hands make of the bat that the stroke gave them, as in GIVES; places are seen from the chest */ readonly give = [0, 0, 0, 0, 0, 0];
   /** the bat as it was left a moment ago: towards the toe, out of the face */ private readonly toe: Vec3 = [0, 0, 1]; private readonly face: Vec3 = [1, 0, 0];
   /** from shoulder to hand as it was a moment ago, seen from the chest */ private readonly line: readonly [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
+  /** the bat as the stroke last asked for it */ private readonly led0 = [0, 0, 0, 0, 0, 0];
   private beat = 0; private last = 0; private fresh = true;
 
   again(): void { this.fresh = true; this.give.fill(0); }
@@ -234,7 +235,9 @@ export class Arms {
     }
     // (where it was all worked out beforehand they add little to it)
     const firm = (1 + 1.5 * q.told + 4 * (q.still ?? 0)) / (GIVES[0].ease * (1 + 5 * (1 - q.sure)));
-    const calm = !fresh && this.last < 3 && q.told === 0; this.beat = fresh ? 0 : 1 - this.beat;
+    // (but not with the bat on the move: taking turns, one half would undo what the other did, and the arms would shiver)
+    let go = 0; for (let i = 0; i < 3; i++) { go = Math.max(go, Math.abs(q.toe[i] - this.led0[i]), Math.abs(q.p[i] - this.led0[i + 3])); this.led0[i] = q.toe[i]; this.led0[i + 3] = q.p[i]; }
+    const calm = !fresh && this.last < 3 && q.told === 0 && go < 0.12 * dt; this.beat = fresh ? 0 : 1 - this.beat;
     const plan = [0, 0]; let led = 9;
     let worst = 0;
     // (at ease one look is enough, from where he was a moment ago)
@@ -310,7 +313,7 @@ export class Arms {
     }
     const f = fresh ? 1 : 1 - Math.exp(-60 * dt), pace = q.pace ?? 1, rate = fresh ? 9 : 6 * dt, swing = fresh ? 9 : (26 + 14 * q.told) * pace * dt;
     G[0] = phi;
-    for (let i = 0; i < 6; i++) { const most = fresh ? 9 : GIVES[i].rate * (i ? 1 : pace) * dt; G[i] += clamp((x[i] - G[i]) * f, -most, most); }
+    for (let i = 0; i < 6; i++) { const most = fresh ? 9 : GIVES[i].rate * (i && !q.wait ? 1 : pace) * dt; G[i] += clamp((x[i] - G[i]) * f, -most, most); }
     this.led(q, free, G);
     worst = 0;
     for (let h = 0; h < 2; h++) {

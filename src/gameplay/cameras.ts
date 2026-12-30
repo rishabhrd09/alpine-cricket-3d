@@ -24,7 +24,7 @@ export const CAMERAS: readonly { id: CameraId; label: string; note: string }[] =
   { id: 'replay', label: 'Slow motion', note: 'The last ball again at quarter speed' },
 ];
 /** Shots the game chooses for itself. */
-export type ShotId = CameraId | 'umpire' | 'huddle' | 'walk' | 'striker' | 'tracking' | 'crease' | 'side' | 'front' | 'keeper' | 'rope' | 'aerial' | 'arm' | 'analysis';
+export type ShotId = CameraId | 'mark' | 'kit' | 'umpire' | 'huddle' | 'walk' | 'striker' | 'tracking' | 'crease' | 'side' | 'front' | 'keeper' | 'rope' | 'aerial' | 'arm' | 'analysis';
 
 /** One moment of a camera: where it is, what it looks at, how long its lens is, and how lazily it gets there. */
 interface Aim { eye: Vec3; at: Vec3; fov: number; near: number; /** seconds of lag for the body and for the head */ body: number; head: number; focus: number | null; roll: number }
@@ -60,6 +60,7 @@ export class CameraRig {
   private shaken = 0;
   /** smoothed ball, and the way it is going */ private readonly b: Vec3 = [0, 0, 1]; private readonly way: Vec3 = [1, 0, 0];
   private struck = 0;
+  /** where the man with the long lens has sat down */ private readonly spot = [0, 0];
   private readonly world: CameraWorld;
 
   constructor(world: CameraWorld) { this.world = world; }
@@ -173,6 +174,19 @@ export class CameraRig {
         else if (this.shot === 'striker') { const a = p.yaw - 0.5 + this.t * 0.035; set(p.x + Math.cos(a) * 3.6, p.y + Math.sin(a) * 3.6, 1.45, p.x, p.y, z * 0.96, 27); w.focus = 3.6; }
         else { const a = p.yaw + 0.3; set(p.x + Math.cos(a) * 5.2, p.y + Math.sin(a) * 5.2, 1.3, p.x, p.y, z * 0.9, 27); w.focus = 5; }
         w.body = 0.3; w.head = 0.2;
+        break;
+      }
+      case 'mark': {
+        // he comes towards the lens on his way back, and stops in front of it
+        const p = this.subject?.rig ?? bw, x = this.subject ? this.subject.gx : bw.x, y = this.subject ? this.subject.gy : bw.y;
+        if (this.cutNext) { const d = Math.atan2(y - p.y, x - p.x) + 0.3 * os; this.spot[0] = x + Math.cos(d) * 3.4; this.spot[1] = y + Math.sin(d) * 3.4; }
+        set(this.spot[0], this.spot[1], 1.5, p.x, p.y, 1.36 * p.scale, 24); w.head = 0.12; w.focus = Math.hypot(this.spot[0] - p.x, this.spot[1] - p.y);
+        break;
+      }
+      case 'kit': {
+        // from the off side, a little up the pitch
+        const p = this.subject?.rig ?? st, a = os * (0.95 - this.t * 0.03);
+        set(p.x + Math.cos(a) * 3.7, p.y + Math.sin(a) * 3.7, 1.42, p.x, p.y, 1.3 * p.scale, 27); w.body = 0.3; w.head = 0.25; w.focus = 3.7;
         break;
       }
       case 'huddle': {

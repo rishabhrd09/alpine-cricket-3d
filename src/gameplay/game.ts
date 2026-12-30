@@ -128,7 +128,7 @@ export class Game {
     return m;
   }
   private ready(m: MatchController, part: Part, demo: boolean, fresh = true, standing = false): void {
-    this.m = m; this.part = part; this.demo = demo; this.saved = false; this.paused = false;
+    this.m = m; m.television = this.profile.settings.television; this.part = part; this.demo = demo; this.saved = false; this.paused = false;
     this.view.clear(); this.view.root.visible = true; if (fresh) this.turf.clear();
     this.hud.reset(); this.card.close(); this.editor.close(); this.marks.hide(); this.marks.tracking.close();
     this.director.reset(); this.narrator.reset(); this.card.story = this.narrator.story; hush();
@@ -217,7 +217,7 @@ export class Game {
   private apply(s: Settings): void {
     for (const [k, v] of Object.entries(s.volume)) this.audio.setVolume(k as keyof Settings['volume'], v);
     document.documentElement.style.setProperty('--scale', String(s.scale));
-    this.director.television = s.television; this.director.replays = s.replays; this.controls.hints = s.hints;
+    this.director.television = s.television; if (this.m as MatchController | undefined) this.m.television = s.television; this.director.replays = s.replays; this.controls.hints = s.hints;
     this.batCamera = s.batCamera; this.bowlCamera = s.bowlCamera;
     this.view.streaks = s.trail;
     if (this.m && !this.demo) { const t = this.m.settings; t.assist = s.assist; t.autoRun = s.autoRun; t.difficulty = s.difficulty; this.m.setAttack(s.attack); this.point(); }
@@ -520,7 +520,7 @@ export class Game {
     return this.controls.key(code, m);
   }
   /** On to the next thing worth seeing. */
-  private skip(): void { if (this.director.skip()) return; this.m.skip(); }
+  private skip(): void { if (this.director.skip()) { this.m.cutShort(); return; } this.m.skip(); }
   /** 1 to 7. Slow motion is a tape, the others are places to stand. */
   camera(id: CameraId): void {
     const m = this.m;

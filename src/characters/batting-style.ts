@@ -146,28 +146,49 @@ export interface StanceStyle {
   /** waiting for the bowler: how often he taps the crease, 0 for a bat already in the air */ taps: 0 | 1 | 2; rest?: Hold;
   /** bat raised as the ball is bowled: hands, the line from grip to toe, the face, the elbows */ grip: Local; axis: Local; face: Local; elbows?: { readonly ef: Local; readonly eb: Local };
   /** how the raised bat moves while he waits: size of the circle its hands make, metres, and its tempo, rad/s */ wave: number; tempo: number;
+  /** While the bowler runs in he has done with tapping the crease: he gets up and holds the bat clear of the ground, level or toe up, hands by his thigh, until he sinks again for the ball. */ wait?: Wait;
+  /** seconds before the usual moment at which his first movement begins */ early?: number;
   /** first movement to pace; to spin nearly everyone presses forward */ trigger: Trigger; /** how far he walks across, 1 for most */ shuffle?: number;
+}
+/** How a batter waits with the bat in the air. */
+export interface Wait {
+  /** seconds before the ball is bowled at which the bat leaves the ground */ up: number;
+  /** hands and the line from grip to toe, seen from the chest */ grip: Local; axis: Local;
+  /** how far he stands up for it, 0 not at all, 1 nearly straight */ rise: number;
+  /** the toe going up and down: how far, rad, seconds for once, and how much of that time it rests at the bottom */ pump?: readonly [number, number, number?];
+  /** how much the knees give with every one of them, m; and the weight going from foot to foot, m */ bob?: number; rock?: number;
 }
 /** Letting it go: hands high inside the line; the bat dropped under the ball; swung up over the shoulder; swept round and pointed after it. */
 export type LeaveStyle = 'inside' | 'under' | 'shoulder' | 'flourish' | /** arms shouldered, bat upright beside the helmet */ 'high' | /** begins to play and takes the bat away inside the line */ 'withdraw';
 /** What the free hand sees to while the bowler walks back. */
 export type Touch = 'pad' | 'thigh' | 'helmet';
 const stance = (id: string, o: Omit<StanceStyle, 'id'>): StanceStyle => ({ id, ...o });
+/** The ways of waiting: level behind him and quiet; up at half height; pumped by the wrists; held high and still; low, hardly off the ground; loose. */
+export const WAITS = {
+  level: { up: 1.35, grip: [0.24, -0.14, -0.44], axis: [0.16, -0.94, 0.12], rise: 0.75, pump: [0.07, 1.1], bob: 0.004 },
+  half: { up: 1.5, grip: [0.24, -0.14, -0.42], axis: [0.14, -0.72, 0.68], rise: 0.8, pump: [0.05, 1.3], bob: 0.003 },
+  pump: { up: 1.7, grip: [0.25, -0.13, -0.42], axis: [0.13, -0.86, 0.46], rise: 0.8, pump: [0.34, 0.62], bob: 0.008 },
+  low: { up: 0.7, grip: [0.25, -0.1, -0.47], axis: [0.18, -0.86, -0.36], rise: 0.35, pump: [0.12, 0.5, 0.4], bob: 0.004 },
+  high: { up: 2, grip: [0.23, -0.18, -0.3], axis: [0.11, -0.5, 0.86], rise: 0.6, pump: [0.09, 0.9], bob: 0.006 },
+  loose: { up: 1.9, grip: [0.24, -0.16, -0.38], axis: [0.15, -0.7, 0.62], rise: 0.6, pump: [0.22, 0.85], bob: 0.012, rock: 0.018 },
+} as const satisfies Record<string, Wait>;
+/** Somebody who has no way of his own waits as others do who stand like him. */
+export const waitOf = (q: StanceStyle): Wait => q.wait ?? WAITS[({ classical: 'level', tall: 'half', crouched: 'low', open: 'loose', hitter: 'high', shuffler: 'pump', deep: 'loose' } as Record<string, keyof typeof WAITS>)[q.id.split(',')[0]] ?? 'level'];
 export const STANCES: readonly StanceStyle[] = [
   // side-on, knees soft, flat back over the toes, bat tapping behind them and picked up towards second slip
   stance('classical', { gap: 0.46, open: 0, yaw: -1.3, hip: 0.905, sit: 0.05, lean: 0.374, inside: 0, taps: 1, grip: [0.24, -0.16, -0.33], axis: [0.12, -0.8, 0.5], face: [0.78, 0.45, 0.4], wave: 0.012, tempo: 8, trigger: 'back-and-across' }),
   // upright and narrow, bat already up, hardly moves
-  stance('tall', { gap: 0.4, open: 0.02, yaw: -1.25, hip: 0.94, sit: 0.03, lean: 0.281, inside: 0, taps: 0, grip: [0.23, -0.2, -0.24], axis: [0.1, -0.56, 0.8], face: [0.8, 0.5, 0.25], wave: 0.02, tempo: 6, trigger: 'press' }),
+  stance('tall', { gap: 0.4, open: 0.02, yaw: -1.25, hip: 0.94, sit: 0.03, lean: 0.281, inside: 0, taps: 1, grip: [0.23, -0.2, -0.24], axis: [0.1, -0.56, 0.8], face: [0.8, 0.5, 0.25], wave: 0.02, tempo: 6, trigger: 'press' }),
   // low and wide, bat picked up level behind him
   stance('crouched', { gap: 0.5, open: 0.01, yaw: -1.32, hip: 0.87, sit: 0.065, lean: 0.446, inside: 0, taps: 2, grip: [0.25, -0.14, -0.34], axis: [0.12, -0.92, 0.28], face: [0.75, 0.4, 0.5], wave: 0.014, tempo: 9, trigger: 'back-and-across' }),
   // two eyes on the bowler, front foot to leg; it comes back into line as the ball is bowled
-  stance('open', { gap: 0.48, open: 0.18, yaw: -1.0, hip: 0.91, sit: 0.035, lean: 0.338, inside: 0.03, taps: 0, grip: [0.23, -0.2, -0.24], axis: [0.1, -0.6, 0.78], face: [0.78, 0.55, 0.2], wave: 0.03, tempo: 7, trigger: 'close', toe: -0.95 }),
+  stance('open', { gap: 0.48, open: 0.18, yaw: -1.0, hip: 0.91, sit: 0.035, lean: 0.338, inside: 0.03, taps: 1, grip: [0.23, -0.2, -0.24], axis: [0.1, -0.6, 0.78], face: [0.78, 0.55, 0.2], wave: 0.03, tempo: 7, trigger: 'close', toe: -0.95 }),
   // a hitter: wide base, hands high by the back shoulder, waiting
-  stance('hitter', { gap: 0.6, open: 0.06, yaw: -1.2, hip: 0.885, sit: 0.05, lean: 0.317, inside: 0.02, taps: 0, grip: [0.2, -0.25, -0.12], axis: [0.1, -0.34, 0.93], face: [0.8, 0.55, 0], wave: 0.026, tempo: 5.5, trigger: 'still', weight: 0.46 }),
+  stance('hitter', { gap: 0.6, open: 0.06, yaw: -1.2, hip: 0.885, sit: 0.05, lean: 0.317, inside: 0.02, taps: 1, grip: [0.2, -0.25, -0.12], axis: [0.1, -0.34, 0.93], face: [0.8, 0.55, 0], wave: 0.026, tempo: 5.5, trigger: 'still', weight: 0.46 }),
   // stands towards leg and walks across as the ball comes
   stance('shuffler', { gap: 0.42, open: 0.04, yaw: -1.26, hip: 0.91, sit: 0.045, lean: 0.36, inside: 0.07, taps: 2, grip: [0.25, -0.13, -0.33], axis: [0.16, -0.84, 0.45], face: [0.78, 0.45, 0.35], wave: 0.01, tempo: 10, trigger: 'back-and-across' }),
   // deep in the crease, weight on the back leg, bat high and loose
-  stance('deep', { gap: 0.55, open: 0.03, yaw: -1.24, hip: 0.895, sit: 0.045, lean: 0.317, inside: 0, taps: 0, grip: [0.21, -0.23, -0.18], axis: [0.14, -0.46, 0.87], face: [0.8, 0.55, 0.05], wave: 0.034, tempo: 6.5, trigger: 'deep', weight: 0.42 }),
+  stance('deep', { gap: 0.55, open: 0.03, yaw: -1.24, hip: 0.895, sit: 0.045, lean: 0.317, inside: 0, taps: 1, grip: [0.21, -0.23, -0.18], axis: [0.14, -0.46, 0.87], face: [0.8, 0.55, 0.05], wave: 0.034, tempo: 6.5, trigger: 'deep', weight: 0.42 }),
 ];
 
 /** The same man out to hit: both eyes on the bowler, a wider base, a little lower in his knees, the bat off the ground and moving. */

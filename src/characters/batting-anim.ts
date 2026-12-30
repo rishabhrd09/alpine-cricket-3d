@@ -18,8 +18,8 @@ import type { Capsule, Pose } from '../physics/cricket-ball.ts';
 import { basisToQuat, batFromAxis, swingAngle, swingPose, swingPoseAt, isReverse } from '../physics/cricket-swing.ts';
 import type { StrokeKind, Swing } from '../physics/cricket-swing.ts';
 import type { Hand } from '../physics/cricket-rules.ts';
-import { BODY, DOWN, FORWARD_BODY, ROAM, boldOf, GRIPS, LOADS, REST, chooseFinish, endsOf, liftOf, makeHold, setHold, shapeOf, styleOf } from './batting-style.ts';
-import type { BattingStyle, Lift, Finish, FinishKey, Hands, Hold, Legs, Load, Local, Move, Shape, Stand, StanceStyle, Trigger } from './batting-style.ts';
+import { BODY, DOWN, FORWARD_BODY, ROAM, boldOf, waitOf, GRIPS, LOADS, REST, chooseFinish, endsOf, liftOf, makeHold, setHold, shapeOf, styleOf } from './batting-style.ts';
+import type { BattingStyle, Lift, Finish, FinishKey, Hands, Hold, Legs, Load, Local, Move, Shape, Stand, StanceStyle, Trigger, Wait } from './batting-style.ts';
 import { hash, wander } from './motion-body.ts';
 import { Arms, wristOf } from './grip.ts';
 import { elbowOf, followOf, rollOf } from './follow.ts';
@@ -185,11 +185,11 @@ export class BatterBody {
   reset(hand: Hand, t: number): void {
     this.hand = hand; this.m = hand === 'left' ? -1 : 1;
     this.mode = 'guard'; this.t = this.tMode = t; this.swing = null; this.advanced = 0; this.stage = 0;
-    this.seed = this.style.seed; this.end = null; this.offFrom = 0;
+    this.seed = this.style.seed; this.end = null; this.offFrom = 0; this.tUp = 9e9; this.tDown = -9e9; this.kitFrom = 0; this.easy = false; this.tTouch = t + 0.35; this.away = 0;
     const [fx, fy, bx, by] = this.stancePoints(), S = this.standing();
     this.feet[0].set(fx, fy, this.stance.toe ?? -1.25, t); this.feet[1].set(bx, by, -1.6, t);
     for (const c of CHANNELS) this.go[c].set(S[c], t);
-    setHold(this.held, this.stance.taps ? this.stance.rest ?? REST.tap : this.raised(1));
+    setHold(this.held, this.down0());
     this.blendTo = t - 1; this.sag = 0; this.stoop = 0; this.shoveT = -9; this.settled = false;
     this.update(t, 0); this.update(t, 0);
     // To tap the crease he has to get down to it: as far as this bat and these arms ask for. He comes up again for the ball.
@@ -203,11 +203,46 @@ export class BatterBody {
     // the arms find their ease before anybody looks
     for (let i = 0; i < 6; i++) this.update(t, 1 / 60);
   }
+  /**
+   * He has only just got to the crease: on his feet, the bat down, seeing to his kit and looking where the fielders are.
+   * To be asked for after `reset`; `takeGuard` gets him down to it.
+   */
+  arrive(t: number): void {
+    if (this.mode !== 'guard') return;
+    this.deep = this.stoop; this.stoop = 0; this.mode = 'hold'; this.easy = true; this.tEase = t - 9; this.settle(t); this.tTouch = t + 0.2;
+    for (const c of CHANNELS) this.go[c].set(this.go[c].to, t);
+    for (const f of this.feet) f.set(f.x1, f.y1, f.h1, t);
+    this.settled = false; this.update(t, 0); this.update(t, 0); this.settled = true;
+    for (let i = 0; i < 6; i++) this.update(t, 1 / 60);
+  }
+  /** Down to his stance, one foot after the other, and the bat to its place behind the toes. */
+  takeGuard(t: number): void {
+    if (!this.easy) return;
+    this.offFrom = this.loose(t); this.kitFrom = this.touching(t); this.easy = false; this.mode = 'guard'; this.tMode = this.tDown = t; this.gd.again(); this.gu.again(); this.shoveT = -9; this.stoop = this.deep; this.tTouch = 9e9;
+    const [fx, fy, bx, by] = this.stancePoints(), [front, back] = this.feet;
+    back.to(bx, by, -1.6, 0, t + 0.04, t + 0.3); front.to(fx, fy, this.stance.toe ?? -1.25, 0, t + 0.26, t + 0.54);
+    this.send(this.standing(), t + 0.66); setHold(this.held, this.down0());
+  }
+  /** standing about before he has taken guard */ private easy = false; private deep = 0; /** when he begins to see to his kit */ private tTouch = 0;
+  /** When he gets up and lifts the bat, seconds before the ball is bowled; and when his first movement begins, seconds before the usual moment. */
+  get wakes(): number { return waitOf(this.stance).up; } get early(): number { return this.stance.early ?? 0; }
+  /** The bowler is on his way: no more tapping. He straightens, the bat comes off the ground, and he waits as he always does. */
+  lift(t: number): void {
+    if (this.mode !== 'guard' || this.tUp < 9e8) return;
+    this.gu.again(); this.tUp = t; this.stoop = 0;
+    for (let i = 0; i < 3; i++) { (this.held.ef as Vec3)[i] = REST.wait.ef[i]; (this.held.eb as Vec3)[i] = REST.wait.eb[i]; }
+    this.send(this.standing(), t + 0.6);
+  }
+  /** when he got down to his stance, and when the bat left the ground */ private tDown = -9e9; private tUp = 9e9;
+  private readonly gd: Mix = new Mix(); private readonly gu: Mix = new Mix(); private readonly gr: Mix = new Mix();
+  /** The bat while he is still down at the crease. */
+  private down0(): Hold { return this.stance.taps ? this.stance.rest ?? REST.tap : this.raised(1); }
   /** how much deeper he bends to have the toe of the bat on the ground, m */ private stoop = 0;
   /** elbows and hands are where they belong at once, not on their way there */ private settled = false;
 
   /** Walks across the crease between balls. */
   moveGuard(dx: number, dy: number): void {
+    if (this.easy && (dx || dy)) this.takeGuard(this.t);
     if (this.mode !== 'guard') return;
     this.guardX = clamp(this.guardX + dx, -0.35, 0.75); this.guardY = clamp(this.guardY + dy, -0.55, 0.45);
     const [fx, fy, bx, by] = this.stancePoints(), t = this.t;
@@ -224,7 +259,8 @@ export class BatterBody {
   /** Hips and shoulders over them. */
   private standing(): Stand {
     const q = this.stance, [fx, fy, bx, by] = this.stancePoints(), w = q.weight ?? 0.49, d = this.stoop;
-    return { x: lerp(bx, fx, w), y: lerp(by, fy, 0.4) + q.sit + 0.04 + 0.1 * d, z: q.hip * this.rig.scale - 0.6 * d, yaw: q.yaw, twist: q.twist ?? 0, lean: q.lean + 0.8 * d, side: (q.side ?? 0.05) + 0.9 * d, hinge: q.hinge ?? 0.74 };
+    const up = this.tUp < 9e8 && this.mode === 'guard' ? waitOf(q).rise : 0, tall = Math.max(q.hip, 0.966);
+    return { x: lerp(bx, fx, w), y: lerp(by, fy, 0.4) + q.sit * (1 - 0.6 * up) + 0.04 + 0.1 * d, z: lerp(q.hip, tall, up) * this.rig.scale - 0.6 * d, yaw: q.yaw, twist: q.twist ?? 0, lean: lerp(q.lean, Math.min(q.lean, 0.2), up) + 0.8 * d, side: (q.side ?? 0.05) + 0.9 * d, hinge: q.hinge ?? 0.74 };
   }
   /** Sends the trunk somewhere, all of it at once; `v` are the speeds it goes through there with. */
   private send(S: Partial<Stand>, t1: number, v?: Partial<Stand>): void { for (const c of CHANNELS) { const to = S[c]; if (to !== undefined) this.go[c].go(to, t1, v?.[c] ?? 0); } }
@@ -232,7 +268,8 @@ export class BatterBody {
   /** The bowler is into his delivery stride: bat up, and the small first movement, each batter's own. */
   ready(t: number, trigger: Trigger = 'back-and-across'): void {
     if (this.mode !== 'guard') return;
-    this.stoop = 0; this.offFrom = this.loose(t); this.enter('ready', t, 0.3); setHold(this.held, this.raised(0));
+    // (the bat goes on from what it was doing, in hands that hold it as they did)
+    this.stoop = 0; this.offFrom = this.loose(t); this.mode = 'ready'; this.tMode = t; this.blendTo = t + 0.3; this.went = 9e9; this.gr.again(); this.shoveT = -9; setHold(this.held, this.raised(0)); this.tTouch = 9e9;
     const q = this.stance, [fx, fy, bx, by] = this.stancePoints(), S = this.standing(), own = trigger === 'back-and-across' ? q.trigger : trigger, [front, back] = this.feet;
     let t1 = t + 0.34;
     if (own === 'across' || own === 'away' || own === 'back' || own === 'set') { this.roam(own, t); return; }
@@ -658,13 +695,47 @@ export class BatterBody {
     return o;
   }
   /** Held where it waits, its toe drawing small circles. */
-  private waiting(t: number, out: Pose, amount: number): Pose {
-    const q = this.stance, H = this.held, w = q.wave * amount, p = t * q.tempo + this.seed * 9;
+  private waiting(t: number, H: Hold, out: Pose, amount: number): Pose {
+    const q = this.stance, w = q.wave * amount, p = t * q.tempo + this.seed * 9;
     _l[0] = H.a[0] + 2.2 * w * Math.cos(p); _l[1] = H.a[1] + 2.2 * w * Math.sin(p); _l[2] = H.a[2];
     _h[0] = H.g[0] + 0.25 * w * Math.cos(p - 0.6); _h[1] = H.g[1]; _h[2] = H.g[2] + 0.5 * w * Math.sin(p - 0.6);
     return this.carried(_h, _l, H.f, out);
   }
-
+  /** Up off the ground: the wrists send the toe up and let it come down again, and the hands follow it a little. */
+  private lifted(t: number, out: Pose): Pose {
+    const q = this.stance, W = waitOf(q), w = 0.5 * q.wave, p = t * q.tempo + this.seed * 9, a = W.pump ? W.pump[0] * this.pumped(t, W) : 0, c = Math.cos(a), s = Math.sin(a), y = W.axis[1] + 2.2 * w * Math.sin(p), z = W.axis[2];
+    _l[0] = W.axis[0] + 2.2 * w * Math.cos(p); _l[1] = y * c + z * s; _l[2] = z * c - y * s;
+    _h[0] = W.grip[0]; _h[1] = W.grip[1]; _h[2] = W.grip[2] + 0.07 * a + 0.5 * w * Math.sin(p - 0.6);
+    return this.carried(_h, _l, q.face, out);
+  }
+  /** Tapping the crease: once and wait, or twice in quick succession, each to his own rhythm. */
+  private tapped(t: number, out: Pose): Pose {
+    const H = this.down0(), taps = this.stance.taps;
+    if (!taps) return this.waiting(t, H, out, 0.6);
+    this.carried(H.g, H.a, H.f, out);
+    const q = t * (0.5 + 0.22 * this.seed) + this.seed * 7, c = q - Math.floor(q), n = taps > 1 ? c / 0.27 : c / 0.34, up = n < taps ? Math.sin(n * Math.PI) ** 2 * (n > 1 ? 0.6 : 1) : 0;
+    // the toe is lifted by the wrists, and the hands go with it a little
+    qRotate(out.q, 0, 1, 0, _a); qRotate(out.q, 0, 0, 1, _b);
+    _a[0] -= 0.13 * up; _a[2] += 0.05 * up; out.p[2] += 0.012 * up;
+    return batFromAxis(out.p, _a, _b, out);
+  }
+  /** The bat from the moment he gets down to his stance to the moment he moves: to the ground, tapping, and up. */
+  private guarded(t: number, out: Pose): Pose {
+    const up = this.tUp < 9e8 ? smooth(this.tUp, this.tUp + LIFTS, t) : 0;
+    if (up >= 1) return this.lifted(t, out);
+    this.tapped(t, out);
+    const d = smooth(this.tDown + 0.04, this.tDown + 0.62, t);
+    if (d < 1) this.gd.mix(this.restBat, out, d, out);
+    if (up > 0) this.gu.mix(out, this.lifted(t, _gb), up, out);
+    return out;
+  }
+  /** Where the toe is in its going up and down, -1..1, from the moment it is up: never quite the same twice. */
+  private pumped(t: number, W: Wait): number {
+    const [, T, rest = 0] = W.pump as NonNullable<Wait['pump']>, u = (t - this.tUp - 0.3) / (T * (1 + 0.12 * wander(t * 0.6, this.seed, 5)));
+    if (u <= 0) return 0;
+    const c = u - Math.floor(u), x = rest ? Math.max(0, (c - rest) / (1 - rest)) : c;
+    return smooth(0, 1, u) * (rest ? 0.5 - 0.5 * Math.cos(x * 2 * Math.PI) : Math.sin(x * 2 * Math.PI)) * (0.8 + 0.35 * wander(t * 0.8, this.seed, 6));
+  }
   /** The bat at a time at or a little after the last update: safe to call for every physics step. */
   batAt(t: number, out: Pose): Pose {
     this.path(t, out);
@@ -770,20 +841,14 @@ export class BatterBody {
     }
     if (this.mode === 'raw') { copyPose(out, this.rawBat); if (t < this.blendTo) { this.carried(this.from.g, this.from.a, this.from.f, _u); this.in.mix(_u, out, smooth(this.tMode, this.blendTo, t), out); } return out; }
     if (this.mode === 'hold') return this.easeBat(t, out);
-    if (this.mode === 'guard' && this.stance.taps) {
-      const H = this.held, taps = this.stance.taps;
-      this.carried(H.g, H.a, H.f, out);
-      // tapping the crease: once and wait, or twice in quick succession, each to his own rhythm
-      const q = t * (0.5 + 0.22 * this.seed) + this.seed * 7, c = q - Math.floor(q), n = taps > 1 ? c / 0.27 : c / 0.34, up = n < taps ? Math.sin(n * Math.PI) ** 2 * (n > 1 ? 0.6 : 1) : 0;
-      // the toe is lifted by the wrists, and the hands go with it a little
-      qRotate(out.q, 0, 1, 0, _a); qRotate(out.q, 0, 0, 1, _b);
-      _a[0] -= 0.13 * up; _a[2] += 0.05 * up; out.p[2] += 0.012 * up;
-      batFromAxis(out.p, _a, _b, out);
+    if (this.mode === 'guard' || this.mode === 'ready') {
+      if (this.mode === 'guard') this.guarded(t, out);
+      else { this.waiting(t, this.held, out, 1); const u = smooth(this.tMode, this.blendTo, t); if (u < 1) this.gr.mix(this.guarded(t, _gc), out, u, out); }
       const toe = out.p[2] + qRotate(out.q, 0, 1, 0, _q)[2] * BAT.toe;
       if (toe < 0.02) out.p[2] += 0.02 - toe;
       return this.within(out, 1, t);
     }
-    if (this.mode === 'guard' || this.mode === 'ready') this.waiting(t, out, this.mode === 'guard' ? 0.6 : 1); else this.carried(this.held.g, this.held.a, this.held.f, out);
+    this.carried(this.held.g, this.held.a, this.held.f, out);
     if (this.mode === 'leave' && this.then) { const F = this.then; this.carried(F.g, F.a, F.f, _w); this.down.mix(out, _w, smooth(this.tMode + this.soon, this.tMode + this.soon + (F === REST.flourish ? 0.38 : 0.26), t), out); }
     if (t < this.blendTo) { this.carried(this.from.g, this.from.a, this.from.f, _u); this.in.mix(_u, out, smooth(this.tMode, this.blendTo, t), out); }
     const toe = out.p[2] + qRotate(out.q, 0, 1, 0, _q)[2] * BAT.toe;
@@ -857,18 +922,19 @@ export class BatterBody {
       const K = end.keys, k = this.nextKey(K, gone), from = k ? K[k - 1].off : 0, at = k ? K[k - 1].at : 0.05;
       return lerp(from, K[k].off, smooth(at, K[k].at, gone));
     }
-    return this.mode === 'hold' ? lerp(this.offFrom, rest, smooth(0.35, 0.95, (t - this.tEase) / EASE)) : this.mode === 'guard' ? this.touching(t) : this.mode === 'raw' ? 0 : this.offFrom * (1 - smooth(this.tMode, this.tMode + 0.2, t));
+    return this.easy ? Math.max(rest, this.touching(t)) : this.mode === 'hold' ? lerp(this.offFrom, rest, smooth(0.35, 0.95, (t - this.tEase) / EASE)) : this.mode === 'guard' ? Math.max(this.touching(t), this.offFrom * (1 - smooth(this.tMode, this.tMode + 0.3, t))) : this.mode === 'raw' ? 0 : this.offFrom * (1 - smooth(this.tMode, this.tMode + 0.2, t));
   }
   /** Between taking guard and the ball the free hand sees to his kit: how far it is off the bat, one thing after another. */
   private touching(t: number): number {
     const list = this.style.touch;
     if (!list) return 0;
-    const s = (t - this.tMode - 0.35) / 0.95, i = Math.floor(s), u = s - i;
+    const s = (t - this.tTouch) / 1.1, i = Math.floor(s), u = s - i;
     if (s < 0 || i >= list.length) return 0;
     this.touched = i;
     return smooth(0, 0.38, u) * smooth(1, 0.62, u);
   }
-  private touched = 0;
+  private touched = 0; /** how much of the hand was at his kit as he got down */ private kitFrom = 0;
+  /** the knees giving and the weight going over as the ball is about to be bowled, and what is left of it */ private readonly was = [0, 0]; private away = 0;
   /** Out of the follow-through: round in front of the body and down. */
   private easeBat(t: number, out: Pose): Pose {
     const u = clamp01((t - this.tEase) / EASE), b = smooth(0.28, 1, u), F = this.from;
@@ -885,6 +951,7 @@ export class BatterBody {
 
   /** Advances the body to time t and solves the skeleton. */
   update(t: number, dt: number): void {
+    this.rig.quick = this.mode === 'guard' ? 0.26 : this.mode === 'ready' ? 0.4 : 1;
     this.t = t;
     const sw = this.swing, g = this.go, P = this.pose, m = this.m, k = this.rig.scale;
     for (const c of CHANNELS) g[c].step(t);
@@ -897,9 +964,13 @@ export class BatterBody {
     }
     // never quite still while he waits: weight from foot to foot, a breath, the knees giving a little; the head hardly moves
     const idle = this.mode === 'guard' || this.mode === 'hold' ? 1 : this.mode === 'ready' ? 0.5 : this.mode === 'stroke' && sw ? smooth(sw.tContact + 0.35, sw.tContact + 0.9, t) : 0, s = this.seed, sway = wander(t * 1.7, s, 1) * 0.013 * idle, dip = (0.5 + 0.5 * wander(t * 1.3, s, 2)) * 0.01 * idle, breath = Math.sin(t * (1.6 + 0.5 * s) + s * 9) * 0.006 * idle;
+    // with the bat up his knees give in time with it, and some rock from foot to foot
+    let bob = 0, rock = 0;
+    if (this.mode === 'guard' && this.tUp < 9e8) { const W = waitOf(this.stance), on = smooth(this.tUp + 0.3, this.tUp + 0.9, t); this.away = on; if (W.pump) { const n = this.pumped(t, W); bob = (W.bob ?? 0) * (0.5 - 0.5 * n) * on; rock = (W.rock ?? 0) * n * on; } this.was[0] = bob; this.was[1] = rock; }
+    else if (this.away > 0) { this.away = this.mode === 'ready' ? 1 - smooth(this.tMode, this.tMode + 0.25, t) : 0; bob = this.was[0] * this.away; rock = this.was[1] * this.away; }
     // (the shoulders stay where they are while the hips sway under them)
-    this.compose(P, g.x.x + sway, g.y.x + wander(t * 1.1, s, 3) * 0.007 * idle, g.z.x - dip, g.yaw.x, g.twist.x + sway * 0.8, g.lean.x + breath, g.side.x - sway * 1.3, g.hinge.x);
-    P.time = t; P.level = 0.9; P.gaze = true; P.gx = this.watch[0]; P.gy = this.watch[1]; P.gz = this.watch[2];
+    this.compose(P, g.x.x + sway + rock, g.y.x + wander(t * 1.1, s, 3) * 0.007 * idle, g.z.x - dip - bob, g.yaw.x, g.twist.x + sway * 0.8, g.lean.x + breath, g.side.x - sway * 1.3, g.hinge.x);
+    P.time = t; P.level = 0.9; P.gaze = true; this.sees(t); P.gx = this.eye[0]; P.gy = this.eye[1]; P.gz = this.eye[2];
     P.look = true; this.follow(P, dt);
     // waiting, his knees sit a little inside his feet
     const tuck = this.mode === 'guard' || this.mode === 'ready' ? 1 : 0; this.tuck += (tuck - this.tuck) * (dt > 0 && dt < 0.1 ? 1 - Math.exp(-7 * dt) : 1);
@@ -994,7 +1065,8 @@ export class BatterBody {
     q.long = sw && gone > 0 && this.stage < 3 && sw.spec.soft > 0.9 ? (this.end?.long ?? 1) * smooth(0.45, 0.85, sw.power) * smooth(0, 0.04, gone) * smooth(0.24, 0.13, gone) : 0;
     // a dead bat is held there, its face to the bowler, until he has seen where the ball went
     q.still = sw && this.mode === 'stroke' && this.stage < 3 && sw.spec.soft < 0.6 && gone > 0 ? 1 : 0;
-    q.pace = this.mode === 'stroke' && this.stage === 3 ? 0.32 : 1;
+    // (nor is there any hurry while he waits)
+    q.pace = (this.mode === 'stroke' && this.stage === 3) || this.mode === 'guard' || this.mode === 'ready' ? 0.32 : 1;
     // once the bat is on its way down it goes where it is swung; by the end of the follow-through it is his again
     q.own = sw && this.mode === 'stroke' && this.stage > 0 && this.stage < 3 ? (gone < 0 ? lerp(1, 0.22, smooth(this.tTop - 0.05, sw.tContact - 0.1, this.t)) : lerp(0.22, q.still ? 0.22 : 0.6, smooth(0.12, 0.4, gone))) : 1;
     q.sure = gone > 0 && this.stage < 3 ? (this.known ? 1 : 1 - 0.95 * smooth(0, 0.05, gone)) : this.stage === 1 && sw ? 0.5 : 1;
@@ -1048,20 +1120,25 @@ export class BatterBody {
     this.holdBat(P, this.free(t), dt);
     const off = this.off;
     if (off < 0.001) return;
-    const A = P.arms[m > 0 ? 1 : 0], k = this.rig.scale, easy = this.mode === 'hold' || (stroke && this.stage === 3) ? 1 : 0;
+    const A = P.arms[m > 0 ? 1 : 0], k = this.rig.scale, easy = this.mode === 'hold' || this.mode === 'guard' || (stroke && this.stage === 3) ? 1 : 0;
     // standing easy it goes to the hip; out of a flourish it swings out to the side
     const f = (easy ? 0.1 : 0.2) * k, l = (easy ? -0.235 : -0.46) * k, u = (easy ? -0.42 : -0.3) * k;
     let x = T[0] + f * c - l * s, y = (T[1] + f * s + l * c) * m, z = T[2] + u;
-    const to = this.mode === 'guard' ? this.style.touch?.[this.touched] : undefined;
+    const kit = this.easy ? this.touching(t) : this.mode === 'guard' ? Math.max(this.touching(t), this.kitFrom * (1 - smooth(this.tMode, this.tMode + 0.3, t))) : 0, to = kit > 0 ? this.style.touch?.[this.touched] : undefined;
     if (to) {
       // his own pad, thigh guard or the grille of the helmet, as they are now
       const front = m > 0;
       if (to === 'helmet') jointAt(this.rig, B.HEAD, _n, 0.02, 0.03, -0.18); else jointAt(this.rig, front ? B.SHIN_L : B.SHIN_R, _n, 0, to === 'pad' ? 0 : 0.22, -0.13);
-      x = _n[0]; y = _n[1]; z = _n[2];
+      // (from the hip, where a hand hangs that has nothing to do)
+      const w = off > 0 ? kit / off : 0; x = lerp(x, _n[0], w); y = lerp(y, _n[1], w); z = lerp(z, _n[2], w);
     }
-    A.x = lerp(A.x, x, off); A.y = lerp(A.y, y, off); A.z = lerp(A.z, z, off); A.set = 1 - off; A.held = A.set > 0.01; A.fixed = off < 0.02; A.grip = lerp(0.92, 0.3, off);
+    // (between the bat and his helmet it goes round in front of the chest)
+    const g = to === 'helmet' && off > 0 ? kit / off : 0, out = 0.26 * k * g * Math.sin(Math.PI * off);
+    A.x = lerp(A.x, x, off) + out * c; A.y = lerp(A.y, y, off) + out * s * m; A.z = lerp(A.z, z, off); A.set = 1 - off; A.held = A.set > 0.01; A.fixed = off < 0.02; A.grip = lerp(0.92, 0.3, off);
     // the elbow of a hand on the hip points out and back
-    A.px = lerp(A.px, 0.7 * s - 0.5 * c, off); A.py = lerp(A.py, (-0.7 * c - 0.5 * s) * m, off); A.pz = lerp(A.pz, -0.45, off);
+    // (and that of a hand at his helmet out to the side of it, or the arm would have to turn over on its way there)
+    const pf = lerp(-0.5, 0.35, g), pl = lerp(-0.7, -0.85, g), pz = lerp(-0.45, -0.5, g);
+    A.px = lerp(A.px, pf * c - pl * s, off); A.py = lerp(A.py, (pf * s + pl * c) * m, off); A.pz = lerp(A.pz, pz, off);
   }
 
   /** The body once the ball has gone: round, up and over the front foot, and what the legs do about it: a dragged toe, a pivot, a leg swung round, both heels off the ground. */
@@ -1131,13 +1208,26 @@ export class BatterBody {
     this.send(S, t1);
   }
 
+  /** What he looks at: the ball, or the bowler, and before that where the fielders are, and his own guard as he gets down to it. */
+  private sees(t: number): void {
+    const e = this.eye, w = this.watch; e[0] = w[0]; e[1] = w[1]; e[2] = w[2];
+    if (this.easy) {
+      // round the field, a second or so for each: first to leg, then square on the off side, then back to the bowler
+      const u = (t - this.tTouch + 0.4) / 0.85 + this.seed, i = Math.floor(u), at = (n: number): number => (n % 3 === 0 ? 0.9 : n % 3 === 1 ? -0.75 - 0.4 * hash(n + this.seed) : -0.1), a = lerp(at(i), at(i + 1), smooth(0.62, 1, u - i)), X = this.go.x.x, Y = this.go.y.x;
+      e[0] = X + 25 * Math.cos(a); e[1] = (Y + 25 * Math.sin(a)) * this.m; e[2] = 1.1;
+    } else if (this.mode === 'guard' && this.tTouch > 9e8) {
+      const d = smooth(0.1, 0.4, t - this.tMode) * smooth(1.35, 0.95, t - this.tMode);
+      if (d > 0) { const f = this.feet[0]; e[0] = lerp(e[0], f.x.x + 0.35, d); e[1] = lerp(e[1], (f.y.x - 0.35) * this.m, d); e[2] = lerp(e[2], 0, d); }
+    }
+  }
+  private readonly eye: Vec3 = [18, 0, 2];
   /** The eyes go straight to the ball; the head turns after them as fast as a neck can, also when the ball flies past him. */
   private follow(P: BodyPose, dt: number): void {
     const e = this.facing, r = this.rig;
     jointAt(r, B.HEAD, _p, 0, 0.09, -0.08);
     // folded up under a bouncer he lets it go over him, and does not wring his neck after it
     if (this.mode === 'duck' && this.watch[0] < _p[0] + 0.7) { P.lx = _p[0] + e[0] * 8; P.ly = _p[1] + e[1] * 8; P.lz = _p[2] + e[2] * 8; return; }
-    _q[0] = this.watch[0] - _p[0]; _q[1] = this.watch[1] - _p[1]; _q[2] = this.watch[2] - _p[2];
+    _q[0] = this.eye[0] - _p[0]; _q[1] = this.eye[1] - _p[1]; _q[2] = this.eye[2] - _p[2];
     // looking down at the ball is done with the eyes as much as with the neck
     const h = Math.hypot(_q[0], _q[1]) || 1e-3, down = Math.atan2(-_q[2], h), nod = down > 0.35 ? 0.35 + (down - 0.35) * 0.55 : down;
     _q[2] = -h * Math.tan(Math.min(nod, 1.2));
@@ -1267,6 +1357,8 @@ function turnY(q: Quat, d: number): void {
 /** A stroke whose only business is to stop the ball. */
 const dead = (sw: Swing): boolean => sw.kind === 'defence' || sw.kind === 'backdefence';
 /** What waiting for the bowler to run in takes off the height of a bat held up. */
+/** seconds the bat takes from the ground to where it waits */ const LIFTS = 0.52;
+const _gb = makePose(), _gc = makePose();
 const LOWER: { readonly g: Local; readonly a: Local } = { g: [0, 0.03, -0.09], a: [0, -0.12, -0.3] };
 
 /** How far a rig had to move its hips from where they were wanted to get the hands to their places, in the pitch frame. */

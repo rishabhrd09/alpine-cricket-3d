@@ -11,6 +11,7 @@ import { DEG } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { STROKES, planSwing } from '../physics/cricket-swing.ts';
 import type { StrokeKind } from '../physics/cricket-swing.ts';
+import { BAT } from '../physics/cricket-ball.ts';
 import { deliver } from './helpers.ts';
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -119,4 +120,36 @@ test('after a big hit both arms run out long before the bat wraps round', () => 
     const F = play(who, kind).filter((f) => f.s > 0 && f.s < 0.1), long = Math.max(...F.map((f) => Math.min(f.top.elbow, f.low.elbow)));
     assert.ok(long > 132, `${who} ${kind}: arms never straighter than ${long.toFixed(0)} degrees`);
   }
+});
+
+/** Everything a batter does before the ball is bowled at 0: looks about, gets down to his guard, comes up with the bat, moves. */
+function await_(who: string, hand: 'left' | 'right', each: (t: number, b: BatterBody) => void): void {
+  const b = new BatterBody(1); b.style = { ...SIGNATURE_BATTING[who], seed: 0.37 }; b.reset(hand, -5); b.arrive(-5);
+  b.watch[0] = 18; b.watch[1] = 0; b.watch[2] = 2;
+  for (let n = 1; n < 5.4 / DT; n++) {
+    const t = -5 + n * DT;
+    if (t > -3.7) b.takeGuard(t);
+    if (t > -b.wakes) b.lift(t);
+    if (t > -0.26 - b.early && b.mode === 'guard') b.ready(t, 'back-and-across');
+    b.update(t, DT); each(t, b);
+  }
+}
+test('waiting for the ball, no batter bends a joint the wrong way or jumps, and the bat is off the ground before it is bowled', () => {
+  const bad: string[] = [], ways = new Set<string>();
+  for (const who of Object.keys(SIGNATURE_BATTING)) for (const hand of ['right', 'left'] as const) {
+    let was: Vec3[] | null = null, worst = ['', 0] as [string, number], toe = 0, high = 0;
+    const note = (what: string, by: number): void => { if (by > worst[1]) worst = [what, by]; };
+    await_(who, hand, (t, b) => {
+      const r = b.rig, L = arm(r, false), R = arm(r, true), q = b.bat.q, tip: Vec3 = [b.bat.p[0] + 2 * (q[0] * q[1] - q[2] * q[3]) * BAT.toe, b.bat.p[1] + (1 - 2 * (q[0] ** 2 + q[2] ** 2)) * BAT.toe, b.bat.p[2] + 2 * (q[1] * q[2] + q[0] * q[3]) * BAT.toe];
+      for (const [side, a] of [['left', L], ['right', R]] as const) { note(`${side} elbow turned ${a.turn.toFixed(0)} at ${t.toFixed(2)}`, over(a.turn, -92, 92)); note(`${side} wrist folded ${a.fold.toFixed(0)} at ${t.toFixed(2)}`, over(a.fold, -78 - SPREAD, 80 + SPREAD)); note(`${side} elbow ${a.elbow.toFixed(0)} at ${t.toFixed(2)}`, over(a.elbow, 34, 181)); }
+      const now = [B.HIPS, B.HEAD, B.FARM_L, B.FARM_R, B.HAND_L, B.HAND_R].map((j) => J(r, j)); now.push(tip);
+      if (was) now.forEach((p, i) => { const v = Math.hypot(...sub(p, (was as Vec3[])[i])) / DT; note(`${['hips', 'head', 'left elbow', 'right elbow', 'left hand', 'right hand', 'toe of the bat'][i]} at ${v.toFixed(1)} m/s at ${t.toFixed(2)}`, 10 * over(v, 0, [1.5, 2.2, 6, 6, 6.5, 6.5, 9][i])); });
+      was = now; if (t > -0.32 && t < -0.3) { toe = tip[2]; high = J(r, B.HEAD)[2]; }
+    });
+    if (toe < 0.25) bad.push(`${who}: toe of the bat ${toe.toFixed(2)} m off the ground as it is bowled`);
+    if (worst[1] > 0) bad.push(`${who} ${hand}: ${worst[0]}`);
+    if (hand === 'right') ways.add(`${(toe * 10).toFixed(0)} ${(high * 50).toFixed(0)}`);
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(ways.size > 18, `only ${ways.size} ways of waiting`);
 });
