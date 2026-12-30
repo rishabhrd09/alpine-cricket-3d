@@ -33,7 +33,7 @@ export class Director {
   private readonly cast: Cast & { striker: { rig: Stage['actors'][number]['rig'] }; bowler: { rig: Stage['actors'][number]['rig'] }; keeper: { x: number } };
   private plan: Item[] = []; private t = 0; private at = 0;
   private ball: Tape | null = null;
-  private facts = { boundary: 0, wicket: '', who: -1, milestone: false, over: false };
+  private facts = { boundary: 0, wicket: '', who: -1, milestone: false, over: false, beaten: false, total: 0 };
   private planned = false; private turn = 0;
   private studio: { playing: boolean; angle: ShotId } | null = null;
   /** true while the third umpire has the pictures */ private third = '';
@@ -56,12 +56,14 @@ export class Director {
   on(e: MatchEvent, m: MatchController): void {
     const f = this.facts;
     switch (e.type) {
-      case 'setup': this.plan = []; this.planned = false; this.third = ''; f.boundary = 0; f.wicket = ''; f.who = -1; f.milestone = f.over = false; if (!this.studio) { this.rig.choose(this.view); if (e.cut) this.rig.cut(); if (m.interlude && this.television) { this.t = 0; this.plan = [{ on: 'shot', ...m.interlude }]; } } break;
+      case 'setup': this.plan = []; this.planned = false; this.third = ''; f.boundary = 0; f.wicket = ''; f.who = -1; f.milestone = f.over = f.beaten = false; f.total = 0; if (!this.studio) { this.rig.choose(this.view); if (e.cut) this.rig.cut(); if (m.interlude && this.television) { this.t = 0; this.plan = [{ on: 'shot', ...m.interlude }]; } } break;
       case 'release': this.ball = { striker: m.striker, bowler: m.bowler, keeper: m.keeper, umpires: [...m.umpires], hand: m.hand, action: m.action, released: m.now - m.clock, struck: 0, stumps: 0, stumpsEnd: 0, taken: 0, stopped: 0 }; break;
       case 'bat': case 'body': if (this.ball && !this.ball.struck) this.ball.struck = m.now; this.rig.bump(e.type === 'bat' ? clamp(e.speed / 70, 0.08, 0.5) : 0.25); break;
       case 'stumps': if (this.ball && !this.ball.stumps) { this.ball.stumps = m.now; this.ball.stumpsEnd = e.end; } this.rig.bump(0.45); break;
       case 'catch': if (this.ball) this.ball.taken = m.now; break;
       case 'boundary': f.boundary = e.runs; if (this.ball) this.ball.stopped = m.now; break;
+      case 'beaten': f.beaten = true; break;
+      case 'scored': f.total = e.total; break;
       case 'wicket': f.wicket = e.kind; f.who = e.batter; break;
       case 'milestone': f.milestone = true; break;
       case 'over': f.over = true; break;
@@ -92,6 +94,8 @@ export class Director {
       again((['side', 'front', 'arm'] as const)[this.turn++ % 3], hit, 0.62, 0.85, 0.28);
       return;
     }
+    // so close: the man who bowled it
+    if (f.beaten && f.total === 0 && m.match.format.id !== 'nets' && !m.humanBowls) { add({ on: 'wait', seconds: 0.35 }); add({ on: 'shot', shot: 'groan', who: b.bowler, seconds: 1.75 }); return; }
     if (f.milestone) { add({ on: 'wait', seconds: 0.6 }); add({ on: 'shot', shot: 'striker', who: b.striker, seconds: 3.2 }); }
   }
 

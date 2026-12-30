@@ -366,7 +366,7 @@ export class MatchController implements PlayHost {
     if (b.wicket) return strikerLine(innings(this.match)).balls === 0 ? 'kit' : null;
     if (r.overDone) return 'mark';
     if (b.boundary || r.milestone) return null;
-    return this.nth % 3 === 0 || (b.total === 0 && this.last?.shot?.id === 'miss') ? turn : null;
+    return this.nth % 3 === 0 ? turn : null;
   }
   /** Seen enough of him. */
   cutShort(): void {
@@ -943,6 +943,7 @@ export class MatchController implements PlayHost {
     else if (d.noBall) { this.signal(this.umpires[0], 'noball'); time = 2; }
     else if (o.byes) { this.signal(this.umpires[0], o.byes); time = 1.9; }
     else if (runs) time = 1.6;
+    else if (this.last?.shot?.id === 'miss' && !this.quick && !nets) { this.groan(); time = 2.3; }
     if (r.milestone) { this.emit({ type: 'milestone', batter: rec.striker, runs: r.milestone }); time = Math.max(time, 4.2); if (!this.atBat(st)) st.do('raise', 0.3); else { this.atCrease = false; st.adopt(this.body.rig, 0.35); st.do('raise', 0.4); } }
     if (r.bowlingFeat) this.emit({ type: 'feat', bowler: rec.bowler, feat: r.bowlingFeat });
     if (this.challenge && !this.verdict) this.conclude(this.challenge.judge(this.match));
@@ -976,6 +977,15 @@ export class MatchController implements PlayHost {
       const k = near.indexOf(m), a = turn + (k / Math.max(1, near.length)) * 6.2832, r = k % 2 ? 1.95 : 1.15;
       m.strafe = false; m.do(m !== b && k < 0 && m.act !== 'appeal' ? 'clap' : 'celebrate', 0.25); m.watch(cx, cy, 1.6);
       if (m === b) m.go(cx, cy, 2.2); else if (k >= 0) m.go(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 4 + 1.2 * m.seed); else m.go(m.x + (cx - m.x) * 0.2, m.y + (cy - m.y) * 0.2, 2);
+    });
+  }
+  /** Past the bat and past everything: hands go up behind the wicket, and the bowler wants to know how. */
+  private groan(): void {
+    this.men.forEach((m, k) => {
+      const own = (this.nth * 0.382 + m.seed * 7 + k * 0.17) % 1, far = m.distance(0, 0);
+      if (m.busy || (m !== this.bowler && far > 24)) return;
+      m.stop();
+      if (m === this.bowler) m.do('despair', 0.4); else if (own < 0.35) m.do('despair', 0.35); else if (own < 0.8) m.do('clap', 0.4);
     });
   }
   /** The field after a boundary: a clap for a good shot, hands on hips, the bowler not pleased. */

@@ -24,7 +24,7 @@ export const CAMERAS: readonly { id: CameraId; label: string; note: string }[] =
   { id: 'replay', label: 'Slow motion', note: 'The last ball again at quarter speed' },
 ];
 /** Shots the game chooses for itself. */
-export type ShotId = CameraId | 'mark' | 'kit' | 'umpire' | 'huddle' | 'walk' | 'striker' | 'tracking' | 'crease' | 'side' | 'front' | 'keeper' | 'rope' | 'aerial' | 'arm' | 'analysis';
+export type ShotId = CameraId | 'mark' | 'kit' | 'groan' | 'umpire' | 'huddle' | 'walk' | 'striker' | 'tracking' | 'crease' | 'side' | 'front' | 'keeper' | 'rope' | 'aerial' | 'arm' | 'analysis';
 
 /** One moment of a camera: where it is, what it looks at, how long its lens is, and how lazily it gets there. */
 interface Aim { eye: Vec3; at: Vec3; fov: number; near: number; /** seconds of lag for the body and for the head */ body: number; head: number; focus: number | null; roll: number }
@@ -181,6 +181,11 @@ export class CameraRig {
         const p = this.subject?.rig ?? bw, x = this.subject ? this.subject.gx : bw.x, y = this.subject ? this.subject.gy : bw.y;
         if (this.cutNext) { const d = Math.atan2(y - p.y, x - p.x) + 0.3 * os; this.spot[0] = x + Math.cos(d) * 3.4; this.spot[1] = y + Math.sin(d) * 3.4; }
         set(this.spot[0], this.spot[1], 1.5, p.x, p.y, 1.36 * p.scale, 24); w.head = 0.12; w.focus = Math.hypot(this.spot[0] - p.x, this.spot[1] - p.y);
+        break;
+      }
+      case 'groan': {
+        const p = this.subject?.rig ?? bw, a = Math.PI + 0.32 * os;
+        set(p.x + Math.cos(a) * 5.4, p.y + Math.sin(a) * 5.4, 1.35, p.x, p.y, 1.28 * p.scale, 24); w.body = 0.3; w.head = 0.2; w.focus = 5.4;
         break;
       }
       case 'kit': {

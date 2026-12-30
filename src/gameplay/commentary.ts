@@ -70,7 +70,7 @@ export class Commentary {
     if (f.touch === 'none') {
       const near = f.gap < 0.07;
       return noball + (f.appeal ? this.one(['They all go up for the catch. A shake of the head from the umpire.', `Was there an edge? Not out is the answer.`])
-        : near ? this.one([`Beaten! That went past the edge by a coat of paint.`, `Past the edge at ${pace}. ${f.bowler} has both hands on head.`, `${f.length}, ${f.line.toLowerCase()}, and it beats the bat.`, `A beauty from ${f.bowler}. ${f.batter} was nowhere near it, or a little too near.`])
+        : near ? this.one([`Beaten! That went past the edge by a coat of paint.`, `Past the edge at ${pace}. ${f.bowler} cannot believe it.`, `${f.length}, ${f.line.toLowerCase()}, and it beats the bat.`, `A beauty from ${f.bowler}. ${f.batter} was nowhere near it, or a little too near.`])
           : this.one([`${f.batter} ${how} and misses.`, `Swing and a miss.`, f.spin ? `Beaten in the flight.` : `Too quick for ${f.batter}.`]));
     }
     const drop = dropped, by = f.fielder;
