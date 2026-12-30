@@ -1,14 +1,17 @@
-// Every joint of a batter against what a human being can do, measured on the finished figure and not on what the code meant to
+// Every joint of a batter, and the arms of a bowler, against what a human being can do, measured on the finished figure and not on what the code meant to
 // do: which way the elbows bend, how far shoulders, wrists, hips and knees have turned, stroke by stroke and batter by batter.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BatterBody } from '../characters/batting-anim.ts';
+import { bowlingPose, planAction } from '../characters/bowling-anim.ts';
 import { FINISH, formOf, waysOf } from '../characters/batting-style.ts';
 import { SIGNATURE_BATTING } from '../characters/signature-batting.ts';
-import { B, boneDir, jointAt } from '../characters/skeleton.ts';
+import { B, boneDir, jointAt, makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
 import type { Rig } from '../characters/skeleton.ts';
 import { DEG } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
+import { NATIONS } from '../gameplay/nations.ts';
+import { TEAMS } from '../gameplay/teams.ts';
 import { STROKES, planSwing } from '../physics/cricket-swing.ts';
 import type { StrokeKind } from '../physics/cricket-swing.ts';
 import { BAT } from '../physics/cricket-ball.ts';
@@ -152,4 +155,25 @@ test('waiting for the ball, no batter bends a joint the wrong way or jumps, and 
   }
   assert.deepEqual(bad, []);
   assert.ok(ways.size > 18, `only ${ways.size} ways of waiting`);
+});
+
+test('nor is any arm of a bowler, from the mark to the end of the follow-through', (t) => {
+  const P = makeBodyPose(), bad: string[] = []; let most = 0, tight = 180, who = '';
+  for (const p of [...NATIONS, ...TEAMS].flatMap((x) => x.players)) {
+    if (!p.bowl) continue;
+    for (const n of [0, 1, 2]) {
+      const act = planAction(p.bowl, 'over', 0, 0, p.look.height, n), r = makeRig(act.scale);
+      for (let i = 0; i * DT <= act.run.tEnd; i++) {
+        solveRig(bowlingPose(P, act, i * DT), r);
+        for (const right of [false, true]) {
+          const a = arm(r, right), far = a.elbow < 160 ? Math.abs(a.turn - (right ? -14 : 14)) : 0;
+          if (far > most) { most = far; who = p.name; }
+          tight = Math.min(tight, a.elbow);
+          if (far > 97 || a.elbow < 40 || a.elbow > 179.9) bad.push(`${p.name} ${n}, ${right ? 'right' : 'left'} arm at ${(i * DT - act.run.tRelease).toFixed(2)} s: elbow ${a.elbow.toFixed(0)}, turned ${a.turn.toFixed(0)}`);
+        }
+      }
+    }
+  }
+  assert.ok(bad.length === 0, `${bad.length}: ${bad.slice(0, 12).join('; ')}`);
+  t.diagnostic(`turned ${most.toFixed(0)} degrees from the middle at most (${who}), elbows never closer than ${tight.toFixed(0)}`);
 });

@@ -154,6 +154,34 @@ test('each has his own front knee, front arm and head, and nobody stands still o
   t.diagnostic(Object.entries(seen).map(([k, v]) => `${k} ${v.knee.toFixed(0)}/${v.elbow.toFixed(0)}/${v.head.toFixed(0)}/${v.hang.toFixed(0)}/${(v.pause * 100).toFixed(1)}`).join('; '));
 });
 
+test('each star is known by the way he comes in and by what his hands do as he jumps', (t) => {
+  type Look = { ahead: number; together: number; hands: number; ball: number; other: number; straight: number; air: number };
+  const seen: Record<string, Look> = {};
+  for (const [name, b, scale] of signatures) {
+    const act = planAction(b, 'over', 0, 0, scale), { tLeap: tJ, tBackFoot: tB, tRelease: tR } = act.run, left = b.arm === 'left', S = left ? B.UARM_L : B.UARM_R, O = left ? B.UARM_R : B.UARM_L, v: Look = { ahead: 9, together: 0, hands: 0, ball: 0, other: 0, straight: 0, air: tB - tJ };
+    let n = 0;
+    play(act, (r, time) => {
+      if (time > tR) return;
+      const c = at(r, B.SPINE2), h = at(r, B.HEAD), p = at(r, S + 2), q = at(r, O + 2);
+      // in the middle of the run: the hands ahead of the chest, metres, from each other, and above the hips
+      if (time > 0.45 * tJ && time < 0.75 * tJ) { v.ahead = Math.min(v.ahead, c[0] - p[0], c[0] - q[0]); v.together = Math.max(v.together, far(p, q)); v.hands += (p[2] + q[2]) / 2 - at(r, B.HIPS)[2]; n++; }
+      // and as he takes off: how high they are, against the middle of the head
+      if (Math.abs(time - tJ) < 0.5 / HZ) { v.ball = p[2] - h[2]; v.other = q[2] - h[2]; v.straight = far(at(r, S), p) / act.scale; }
+    });
+    v.hands /= n; seen[name] = v;
+  }
+  t.diagnostic(Object.entries(seen).map(([k, v]) => `${k} ${[v.ahead, v.together, v.hands, v.ball, v.other, v.straight, v.air].map((x) => x.toFixed(2)).join('/')}`).join('; '));
+  const { kapadia, keogh, vora, kandasamy, hathaway, ansari, iyengar } = seen, rest = (...not: string[]): [string, Look][] => Object.entries(seen).filter(([k]) => !not.includes(k));
+  assert.ok(kapadia.ahead > 0.35 && kapadia.together < 0.26, `kapadia comes in with both hands out in front of him: ${kapadia.ahead.toFixed(2)} m ahead, ${kapadia.together.toFixed(2)} m apart`);
+  assert.ok(kapadia.ball > 0.36 && kapadia.straight > 0.49 && kapadia.other < 0.1, `and takes off with the bowling arm straight up, ${kapadia.ball.toFixed(2)}, and the other straight ahead, ${kapadia.other.toFixed(2)}`);
+  for (const [k, v] of rest('kapadia')) assert.ok(v.ahead < kapadia.ahead - 0.1 && v.straight < 0.47, `${k} is taken for kapadia: hands ${v.ahead.toFixed(2)} m ahead, bowling arm ${v.straight.toFixed(2)} m long`);
+  for (const [k, v] of rest('keogh')) assert.ok(v.air < keogh.air - 0.03, `${k} jumps as far as keogh, ${v.air.toFixed(2)} s`);
+  assert.ok(keogh.ball > 0.05 && keogh.other > 0.15, `keogh takes off with both hands above his brow: ${keogh.ball.toFixed(2)} and ${keogh.other.toFixed(2)}`);
+  for (const [k, v] of [['vora', vora], ['kandasamy', kandasamy]] as const) assert.ok(v.together < 0.29 && v.hands > 0.42, `${k} runs in with his hands together at the chin: ${v.together.toFixed(2)} m apart, ${v.hands.toFixed(2)} m above the hips`);
+  assert.ok(vora.ball > 0.05 && iyengar.ball > 0.05 && kandasamy.ball < vora.ball - 0.06, `over the head and by the chin: ${[vora, iyengar, kandasamy].map((v) => v.ball.toFixed(2))}`);
+  assert.ok(hathaway.other - hathaway.ball > 0.15 && ansari.ball - ansari.other > 0.1, `hathaway's front hand is the high one, ${hathaway.other.toFixed(2)} to ${hathaway.ball.toFixed(2)}, and ansari's bowling hand, ${ansari.ball.toFixed(2)} to ${ansari.other.toFixed(2)}`);
+});
+
 /** Turn of a bone about its own length since `was`, deg. */
 function spun(r: Rig, bone: number, was: readonly number[]): number {
   const o = bone * 4, q = r.wq, [x, y, z, w] = was, b = w * q[o + 1] - y * q[o + 3] + x * q[o + 2] - z * q[o], a = w * q[o + 3] + x * q[o] + y * q[o + 1] + z * q[o + 2], d = (2 * Math.atan2(b, a) * 180) / Math.PI;
