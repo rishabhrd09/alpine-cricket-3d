@@ -45,7 +45,7 @@ export const NATIONS: readonly Team[] = [
       ['Viraj Kohri', 'khurana', 52, 0.93, 0.7, 0.5, 0.88, null, 1.75, '1.15 .5~-.6 .75 quiff #14100e a01 73011 10', 'Long stride into the cover drive, wrists through mid-wicket, twos run hard.'],
       ['KR Raghul', 'nambiar', 24, 0.87, 0.66, 0.42, 0.88, null, 1.8, '1.25 .46~-.5 .76 quiff #14100e a04 4844 24', 'Side-on and compact: leaves well, plays late, cuts square.'],
       ['Rishav Panth*+', 'thakkar', 29, 0.87, 0.9, 0.84, 0.89, null, 1.7, '1.25 .6~.3 .4 textured #120e0d a07+d03*0.35 22320 33', 'Counter-attacks from anywhere: tumbling scoops, one hand off the bat, charges at spin.'],
-      ['Ravinder Jareja*', 'vora', 47, 0.81, 0.72, 0.5, 0.97, 'finger 92 l .93 .78 .95', 1.73, '1.5 .44~-.4 .72m parted #14100e d04+a04*0.4 56516 45', 'Patient left-hander; quick left-arm spin at the stumps, over after over.'],
+      ['Ravinder Jareja*', 'vora', 47, 0.81, 0.72, 0.5, 0.97, 'finger 92 l .93 .78 .95', 1.73, '1.5 .44~-.4 .76m parted #14100e d04+a04*0.4 56516 45', 'Patient left-hander; quick left-arm spin at the stumps, over after over.'],
       ['Ravi Ashvin', 'iyengar', 83, 0.67, 0.56, 0.46, 0.7, 'finger 86 r .93 .97 .92', 1.88, '1.55 .54~.15 .5 parted #100c0b a06+a02*0.45 51756 78', 'Drift, dip and a carrom ball; round the wicket to left-handers.'],
       ['Mohsin Shammi', 'ansari', 58, 0.3, 0.72, 0.74, 0.62, 'pace 140 r .9 .93 .78', 1.78, '1.5 .56~.15 .7 textured #100c0b a09+d03*0.45 78911 45', 'Seam bolt upright, top of off, and it nips either way.'],
       ['Mahmood Siraz', 'qureshi', 68, 0.17, 0.42, 0.5, 0.66, 'pace 140 r .85 .82 .88', 1.78, '1.5 .44~-.3 .66 textured #100c0b d03+a06*0.3 17047 88', 'Wobble seam that skids on at the pads and the stumps.'],
