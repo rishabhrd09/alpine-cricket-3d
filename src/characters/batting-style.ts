@@ -343,8 +343,8 @@ export const FINISH = {
   turn: finish('turn', 0.85, 0.03, [0.16, 0.36, 0, 0, 0.66], 'stay', 0.3, [[0.5, 0.75, -0.15], [0.2, -0.6, -0.75]], key(0.24, [0.38, 0.1, -0.32], [0.73, 0.6, -0.32], [-0.8, 0.5, 0.1])),
   // lifted over the front shoulder after a scooped ball
   lift: finish('lift', 1.7, 0.03, [0.12, 0.3, -0.04, 0.05, 0.42], 'stay', 0.32, ROUND, key(0.26, [0.38, 0.06, 0.08], [0.05, 0.18, 0.98], [-0.95, -0.1, 0.1])),
-  // the maker's name shown to the bowler: hands stopped at the eyes, front elbow at the sky, blade still hanging down the line of the ball
-  maker: finish('maker', 1.5, 0.16, [0.08, 0.3, 0.01, 0.012, 0.8], 'stay', 0.5, [[0.6, 0.55, 0.2], [0.25, -0.62, -0.6]], key(0.22, [0.51, 0.06, 0.05], [0.79, 0.03, -0.61], [0.42, 0.0, 0.9])),
+  // the maker's name shown to the bowler: hands stopped below the eyes, front elbow level with the shoulder, blade still hanging down the line of the ball
+  maker: finish('maker', 1.5, 0.16, [0.08, 0.3, 0.01, 0.012, 0.8], 'stay', 0.5, [[0.6, 0.7, -0.3], [0.25, -0.62, -0.6]], key(0.22, [0.53, 0.05, -0.05], [0.81, 0.03, -0.58], [0.42, 0.0, 0.9])),
   // pushed back past the bowler and left there, the full face up, the toe not above the eyes
   present: finish('present', 2.25, 0.24, [0.1, 0.3, 0, 0.02, 0.84], 'stay', 0.6, [[0.72, 0.46, -0.1], [0.35, -0.6, -0.65]], key(0.25, [0.51, 0.04, -0.06], [0.73, 0.01, 0.68], [-0.72, 0, 0.7])),
   // the whole length of the swing, elbow first: up past the face, over the front shoulder, blade down his back

@@ -50,7 +50,7 @@ const BALL_FOR: Record<string, [number, number, number, number?]> = {
   // `>`: the same stroke with the weight going forward
   'cut>': [7.6, 0.55, 134], 'latecut>': [7.2, 0.4, 134], 'uppercut>': [9.6, 0.4, 136, 0.8], 'jab>': [8, 0, 134], 'swat>': [8, 0.05, 134, 0.6],
 };
-interface Frame { s: number; top: ReturnType<typeof arm>; low: ReturnType<typeof arm>; front: ReturnType<typeof leg>; back: ReturnType<typeof leg> }
+interface Frame { s: number; /** the front elbow above its shoulder, m */ up: number; top: ReturnType<typeof arm>; low: ReturnType<typeof arm>; front: ReturnType<typeof leg>; back: ReturnType<typeof leg> }
 const bare = (kind: string): StrokeKind => kind.replace('>', '') as StrokeKind;
 function play(who: string, asked: string, end?: string): Frame[] {
   const kind = bare(asked), [x, off, v, loft] = BALL_FOR[asked], y0 = -0.25, y = y0 + ((-off - y0) * (18.6 - x)) / 17.3, path = deliver([x, y], v, [18.6, y0, 2.1]).path, style = { ...SIGNATURE_BATTING[who], seed: 0.4 }, spec = STROKES[kind as keyof typeof STROKES], form = formOf(style, kind);
@@ -66,7 +66,7 @@ function play(who: string, asked: string, end?: string): Frame[] {
     if (s < 0.02) path.at(t, at); else for (let i = 0; i < 3; i++) at[i] += sw.tv[i] * 25 * DT;
     for (let i = 0; i < 3; i++) body.watch[i] = at[i];
     body.update(t, DT);
-    if (s > -0.9) out.push({ s, top: arm(body.rig, false), low: arm(body.rig, true), front: leg(body.rig, false), back: leg(body.rig, true) });
+    if (s > -0.9) out.push({ s, up: J(body.rig, B.FARM_L)[2] - J(body.rig, B.UARM_L)[2], top: arm(body.rig, false), low: arm(body.rig, true), front: leg(body.rig, false), back: leg(body.rig, true) });
   }
   return out;
 }
@@ -155,6 +155,15 @@ test('waiting for the ball, no batter bends a joint the wrong way or jumps, and 
   }
   assert.deepEqual(bad, []);
   assert.ok(ways.size > 18, `only ${ways.size} ways of waiting`);
+});
+
+test('a straight bat ends with the front elbow level with the shoulder, not in front of the face', (t) => {
+  const bad: string[] = [], most: Record<string, number> = {};
+  for (const who of ['harrow', 'gokhale', 'shenoy', 'prescott']) for (const kind of ['drive', 'coverdrive', 'ondrive', 'punch']) for (const end of ['push', 'check', 'maker', 'present'].filter((e) => (waysOf(bare(kind)) as string[]).includes(e))) {
+    const up = 100 * Math.max(...play(who, kind, end).filter((f) => f.s > 0.05 && f.s < 0.5).map((f) => f.up)); most[end] = Math.max(most[end] ?? -99, up);
+    if (up > (kind === 'punch' ? 17 : 14)) /* standing up to a ball at the ribs, hands and elbow are higher */ bad.push(`${who} ${kind} ${end}: ${up.toFixed(0)} cm above`);
+  }
+  assert.deepEqual(bad, []); t.diagnostic(JSON.stringify(most));
 });
 
 test('nor is any arm of a bowler, from the mark to the end of the follow-through', (t) => {
