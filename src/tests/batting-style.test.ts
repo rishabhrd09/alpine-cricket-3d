@@ -51,7 +51,7 @@ test('each named batter takes guard, moves and leaves the ball in his own way, h
   assert.ok(where.size > 25, `only ${where.size} different ways of standing`);
 });
 
-test('named batters look for their own strokes: Khurana through cover, Weir to leg, Nambiar leaves, Tanner cuts', () => {
+test('named batters look for their own strokes: Kohri through cover, Smythe to leg, Raghul leaves, Heard cuts', () => {
   const field = FIELDS.filter((f) => f.for === 'pace')[0], n: Record<string, Record<string, number>> = {};
   const balls = [3.6, 5, 6.2, 7.2, 8.6, 10].flatMap((x) => [-0.55, -0.35, -0.18, -0.02, 0.14].map((y) => deliver([x, y], 138, [18.6, -0.25, 2.1]).path));
   let s = 7; const rng = (): number => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -72,12 +72,12 @@ test('no two of the great batters hold it, lift it and swing it alike', () => {
   const S = SIGNATURE_BATTING, ids = ['gokhale', 'dhariwal', 'shenoy', 'kirwan', 'wijeratne', 'grewal', 'hollis', 'maynard', 'khurana', 'deshmukh', 'nambiar', 'prescott', 'weir', 'harrow'], seen = new Set<string>();
   for (const id of ids) { const h = S[id].hands!, l = liftOf(S[id], 'drive'), f = formOf(S[id], 'drive'); seen.add([h.top, h.bottom, l.rise, l.line, f.arms, f.roll].map((x) => x.toFixed(2)).join()); }
   assert.equal(seen.size, ids.length);
-  // the handle runs from -0.13 to 0.17: everybody's hands are on it, and Gokhale's are the lowest
+  // the handle runs from -0.13 to 0.17: everybody's hands are on it, and Tendolkar's are the lowest
   for (const [id, s] of Object.entries(S)) assert.ok(s.hands!.top - 0.045 > -0.14 && s.hands!.bottom + 0.045 < 0.175 && s.hands!.bottom - s.hands!.top > 0.075, `${id}: hands ${s.hands!.top} and ${s.hands!.bottom}`);
   assert.ok(S.gokhale.hands!.bottom >= Math.max(...ids.map((id) => S[id].hands!.bottom)) - 1e-9 && GRIPS.end.bottom < GRIPS.textbook.bottom);
   const rise = (id: string): number => liftOf(S[id], 'drive').rise;
   assert.ok(rise('grewal') > rise('deshmukh') && rise('deshmukh') > rise('gokhale') && rise('gokhale') > rise('harrow'));
-  // Wijeratne goes down on the back knee for his cover drive; Deshmukh pulls on one leg, Kirwan rolls it down
+  // Sangakera goes down on the back knee for his cover drive; Sharda pulls on one leg, Pontin rolls it down
   const most = (id: string, kind: keyof typeof STROKES): string => { const n: Record<string, number> = {}; for (let i = 0; i < 200; i++) { const e = chooseFinish(kind, 0.85, kind === 'loft' || kind === 'slog' ? 0.8 : 0, S[id].flair, (i + 0.5) / 200, endsOf(S[id], kind)); if (e) n[e.id] = (n[e.id] ?? 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; };
   for (const [id, kind, want] of [['wijeratne', 'coverdrive', 'crane'], ['deshmukh', 'pull', 'lazy'], ['kirwan', 'pull', 'rolled'], ['gokhale', 'drive', 'present'], ['gokhale', 'uppercut', 'ramp'], ['khurana', 'coverdrive', 'wrap'], ['grewal', 'loft', 'flourish'], ['maynard', 'slog', 'baseball'], ['hollis', 'slog', 'fallaway'], ['dhariwal', 'squaredrive', 'carve'], ['nambiar', 'coverdrive', 'poised'], ['prescott', 'latecut', 'chop']] as const) assert.equal(most(id, kind), want, `${id} ${kind}`);
 });

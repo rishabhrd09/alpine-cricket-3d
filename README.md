@@ -178,13 +178,13 @@ node scripts/film.mjs --size=1920x1080 --quality=high --out=artifacts/alpine-cri
 
 ## Test cricket
 
-*Set up a match* has a switch at the top: a white ball and team colours, or **a red ball and whites**. In whites the sides are India, Australia, England, South Africa, New Zealand and the All-Time Greats. Every player in them is invented, and every one has his own face, stance, strokes or bowling action. All six play in colours too, in every white-ball format. There is the full Test match (two innings each over 450 overs, a new ball after eighty, declarations, the follow-on), a day of 50 overs a side, and twenty overs a side for one sitting. A captain in whites is offered Test fields: four slips and a gully, seven-two, the umbrella, the short-ball trap, in-out, short leg and silly point for the spinners, and so on.
+*Set up a match* has a switch at the top: a white ball and team colours, or **a red ball and whites**. In whites the sides are India, Australia, England, South Africa, New Zealand and the All-Time Greats. Every player in them is a character of the game’s own, with his own face, build, stance, strokes or bowling action; his name and his way of playing may be a nod to a famous cricketer. All six play in colours too, in every white-ball format. There is the full Test match (two innings each over 450 overs, a new ball after eighty, declarations, the follow-on), a day of 50 overs a side, and twenty overs a side for one sitting. A captain in whites is offered Test fields: four slips and a gully, seven-two, the umbrella, the short-ball trap, in-out, short leg and silly point for the spinners, and so on.
 
-**Test challenge** in the main menu is a mode of its own, with the same six elevens. Pick your side and an opponent, read how each player plays under *See both elevens*, and choose one of two dozen moments: Kapadia with a new ball and ten overs before the close, Khurana and Thakkar with 115 to get, a fifth-day chase, the last wicket, a crumbling pitch and 85 to defend, or a whole match. India and Australia have four moments of their own from either side. The goal stays at the top of the screen, and every moment has three stars to win; the best result is kept.
+**Test challenge** in the main menu is a mode of its own, with the same six elevens. Pick your side and an opponent, read how each player plays under *See both elevens*, and choose one of two dozen moments: Bhumra with a new ball and ten overs before the close, Kohri and Panth with 115 to get, a fifth-day chase, the last wicket, a crumbling pitch and 85 to defend, or a whole match. India and Australia have four moments of their own from either side. The goal stays at the top of the screen, and every moment has three stars to win; the best result is kept.
 
-The computer captains and bowlers follow the players as well: Keogh bowls full and swinging at the pads, Hargrave and Lockhart hit the top of off, Iyengar goes round the wicket to left-handers with a carrom ball in hand. All the situations are invented.
+The computer captains and bowlers follow the players as well: Starke bowls full and swinging at the pads, Cummings and Hazelwood hit the top of off, Ashvin goes round the wicket to left-handers with a carrom ball in hand. All the situations are invented.
 
-*All players are invented. Not connected with or endorsed by any player or cricket board.*
+*Fictional players. Some names and ways of playing are a nod to famous cricketers; none of them, and no cricket board, is connected with this game or endorses it.*
 
 ## Masterclass
 

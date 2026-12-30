@@ -43,7 +43,7 @@ test('six sides of eleven, one keeper each, five who can bowl, hands and arms as
   }
   const all = NATIONS.flatMap((t) => t.players.map((p) => p.signature));
   assert.equal(new Set(all).size, 66, 'a signature belongs to one player');
-  assert.match(DISCLAIMER, /All players are invented.*Not connected with or endorsed by any player or cricket board/);
+  assert.match(DISCLAIMER, /^Fictional players\..*none of them, and no cricket board, is connected with this game or endorses it\.$/);
 });
 
 test('the invented sides are untouched, and both kinds are found by id and by player', () => {

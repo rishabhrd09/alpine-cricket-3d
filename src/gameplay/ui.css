@@ -280,7 +280,7 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 
 @media (max-width: 1180px) { .radar { bottom: 5.6rem; } .hints:not(.row) { bottom: 5.8rem; } }
 @media (max-width: 900px) {
-  .bug .state { display: none; } .bug .batters { min-width: 11rem; } .bug .bowling { min-width: 11rem; }
+  .bug .state { display: none; } .bug .batters { min-width: 13rem; } .bug .bowling { min-width: 11rem; }
   .scorecard .columns, .field-editor .columns { grid-template-columns: 1fr; } .hints { display: none; }
 }
 @media (max-width: 640px) {
