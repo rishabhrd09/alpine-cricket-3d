@@ -251,7 +251,7 @@ Four readings show how well the camera sees you: distance, light, frames per sec
 - **Formats:** Nets, Super Over, T5, T10, T20, One-Day, Target Chase, Tests of one or two innings in whites, the [Test challenge](#test-cricket), and a free walk through the valley. Play one role, both sides, or just watch.
 - **Physics:** the ball is stepped 960 times a second with drag, Magnus lift, conventional and reverse swing, seam, wear and dew. The bat is swept through space, so a 160 km/h ball cannot pass through it.
 - **Decisions:** run-outs, stumpings, no-balls and leg-before with a review system: an edge detector, ball tracking with umpire's call, and a limited number of reviews.
-- **Pictures:** seven cameras, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
+- **Pictures:** seven cameras, television close-ups between balls, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
 - **Light and weather:** morning dew, midday, golden hour, floodlit dusk and overcast, each changing how the ball swings, seams and bounces. Drizzle wets the paving and the grass, and snow whitens the slopes and the trees.
 - **People:** the players have faces of their own, look where the ball is, and show how the game is going. The crowd chats, sips tea, claps, and gets to its feet for a six.
 
