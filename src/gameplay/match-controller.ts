@@ -730,14 +730,15 @@ export class MatchController implements PlayHost {
     const human = this.humanBats, sit = this.sit, p = this.striker.player as Player;
     this.phase = 'play'; this.phaseT = 0; this.hitAt = this.clock;
     const pl = this.play = new LivePlay(this, this.striker, this.nonStriker, { control: human ? 'human' : 'auto', auto: !human || this.settings.autoRun || this.settings.assist === 'raw', tempo: sit.tempo, judgement: human ? 0.8 : clamp01(p.bat * 0.75 + 0.2), lane: this.lane() });
-    this.bowlerFree();
+    this.bowlerFree(true);
     // nobody runs in a lesson: the finish of the stroke is part of it
     if (this.set) pl.still = true;
     pl.react(airborne);
+    if (!pl.fields(this.bowler)) this.bowlerFree(false);
     return pl;
   }
-  /** The bowler can break off his follow-through once he is balanced. */
-  private bowlerFree(): void { const a = this.action as BowlingAction, t = this.runT, free = breaksOff(a, Math.max(t, a.run.tRelease + (this.profile.style === 'pace' ? 0.62 : 0.42))); this.bowler.hold = Math.max(0, free - t); this.bowler.x = this.bowler.rig.x; this.bowler.y = this.bowler.rig.y; }
+  /** The bowler can break off his follow-through once he is balanced; and when the ball is another man's he comes to the end of it first, one who stays down long later than the rest. */
+  private bowlerFree(needed: boolean): void { const a = this.action as BowlingAction, t = this.runT, free = breaksOff(a, Math.max(t, a.run.tRelease + (this.profile.style === 'pace' ? 0.62 : 0.42) + (needed ? 0 : 0.18 + 0.35 * Math.max(0, a.style.stay - 1)))); this.bowler.hold = Math.max(0, free - t); this.bowler.x = this.bowler.rig.x; this.bowler.y = this.bowler.rig.y; }
 
   private onBat(): void {
     const s = this.ball, c = s.contact, sw = this.body.swing, h = this.hand, d = this.pre;

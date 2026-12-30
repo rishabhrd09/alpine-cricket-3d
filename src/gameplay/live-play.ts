@@ -83,6 +83,8 @@ export class LivePlay {
   private get clock(): number { return this.h.clock; }
   /** where everyone was when the ball was let go */ private readonly homes = new Map<Person, [number, number]>();
   get running(): boolean { return this.a.running || this.b.running; }
+  /** Is the ball his, to catch or to chase? */
+  fields(p: Person): boolean { return p === (this.plan?.catcher ?? this.plan?.chaser); }
 
   /** The ball has changed direction: hit, deflected, dropped, or simply gone past everyone. Work it all out again. */
   react(airborne: boolean, skip: Person | null = null): void {
