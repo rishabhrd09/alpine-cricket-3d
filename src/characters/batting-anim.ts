@@ -176,7 +176,7 @@ export class BatterBody {
   private get stance(): StanceStyle { return this.bold ? boldOf(this.style.stance) : this.style.stance; }
 
   constructor(scale = 1) {
-    this.rig = makeRig(scale); this.trial = makeRig(scale); this.frame = makeRig(scale); this.seed = hash(scale * 173.3); this.style = styleOf(this.seed);
+    this.rig = makeRig(scale); this.trial = makeRig(scale); this.frame = makeRig(scale); this.rig.droop = this.trial.droop = this.frame.droop = 0; this.seed = hash(scale * 173.3); this.style = styleOf(this.seed);
     const part = (p: BodyPart, front: boolean, r: number): PartShape => ({ part: p, front, shape: makeCapsule(r) });
     this.parts = [part('pad', true, 0.086), part('pad', false, 0.086), part('thigh', true, 0.092), part('thigh', false, 0.092), part('body', true, 0.15), part('helmet', true, 0.135), part('glove', true, 0.05), part('glove', false, 0.05), part('arm', true, 0.045), part('arm', false, 0.045)];
   }

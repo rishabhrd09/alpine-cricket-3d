@@ -132,7 +132,7 @@ export interface Rig {
   /** where the root was when a blend last started from this rig, to tell walking on from being put down elsewhere */ sx: number; sy: number;
   /** clock at which a blend from this pose began, NaN before, and how far it has got */ since: number; done: number;
   /** what is left of a jump the arms did not make at once, and how fast it is dying away */ slack: Float32Array; slackV: Float32Array; /** the last solution for them, and its speed */ raw: Float32Array; rawV: Float32Array;
-  /** how quickly his elbows come round, 1 in full flow, less for a man with time on his hands */ quick: number;
+  /** how quickly his elbows come round, 1 in full flow, less for a man with time on his hands */ quick: number; /** how far a collarbone slopes down under an arm that hangs free, rad: none for hands kept on a bat */ droop: number;
   /** height below which a foot may not pull the hips down in this frame */ floor: number;
   /** how far the trunk has been drawn after a reaching hand, in the rig's frame */ drawn: Float32Array;
   /** a bat in one hand: how far its toe is swung about the palm, how far down the handle the hand is, and when that was */ tilt: number; held: number; heldT: number;
@@ -142,7 +142,7 @@ const FOOT = 7;
 export function makeRig(scale = 1): Rig {
   const r: Rig = {
     x: 0, y: 0, yaw: 0, scale, lq: new Float32Array(BONE_COUNT * 4), wq: new Float32Array(BONE_COUNT * 4), wp: Float32Array.from(REST),
-    feet: new Float32Array(FOOT * 2), knees: new Float32Array(6), elbows: new Float32Array(6), time: NaN, vel: new Float32Array(BONE_COUNT * 3 + 3), quick: 1, floor: -1e9, drawn: new Float32Array(3), own: false, ax: 0, ay: 0, ayaw: 0, sx: 0, sy: 0, since: NaN, done: 0, slack: new Float32Array(24), slackV: new Float32Array(24), raw: new Float32Array(32), rawV: new Float32Array(24), tilt: 0, held: 0, heldT: NaN,
+    feet: new Float32Array(FOOT * 2), knees: new Float32Array(6), elbows: new Float32Array(6), time: NaN, vel: new Float32Array(BONE_COUNT * 3 + 3), quick: 1, droop: 0.12, floor: -1e9, drawn: new Float32Array(3), own: false, ax: 0, ay: 0, ayaw: 0, sx: 0, sy: 0, since: NaN, done: 0, slack: new Float32Array(24), slackV: new Float32Array(24), raw: new Float32Array(32), rawV: new Float32Array(24), tilt: 0, held: 0, heldT: NaN,
   };
   for (let i = 0; i < BONE_COUNT; i++) { r.lq[i * 4 + 3] = 1; r.wq[i * 4 + 3] = 1; }
   for (let s = 0; s < 2; s++) { r.feet[s * FOOT + 1] = s ? -0.109 : 0.109; r.feet[s * FOOT + 6] = 1; }
@@ -480,7 +480,7 @@ function bring(r: Rig, s: 0 | 1, bent: number): void {
 /** The shoulder blade lifts with an arm that goes up and slides forward with one that reaches out. */
 function girdle(r: Rig, s: 0 | 1, high: number, out: number): void {
   const cl = s ? B.CLAV_R : B.CLAV_L, side = s ? 1 : -1;
-  euler(r.lq, cl * 4, 0, side * clamp(out, -0.6, 1) * 0.28, side * smooth(-0.35, 1, high) * 0.42);
+  euler(r.lq, cl * 4, 0, side * clamp(out, -0.6, 1) * 0.28, side * (smooth(-0.35, 1, high) * 0.42 - r.droop * smooth(0.1, -0.75, high)));
   fk(r, cl); fk(r, cl + 1);
 }
 /** Where the shoulder joint of a solved trunk goes for a wrist at `x y z`, pitch frame: what an arm solved by itself has to start from. */
