@@ -332,7 +332,9 @@ void figSkin( inout vec3 col ) {
 	// a grown beard: dense along the jaw, thinning up the cheek
 	// how long it is shows in how dark it gets, not in gaps
 	float jawful = mask.r * sqrt( mask.r ), rank = max( hs.g, h2.g * 0.96 ), grown = max( uFace.y, figStep( 0.44, 0.66, uFace.y ) );
-	float bristle = max( figGrow( figStep( 0.04, 0.95, jawful ) * 0.84, rank, blur ), figSq( figStep( 0.10, 0.80, jawful ) ) * 0.80 ) * grown;
+	// (and no skin shows on the chin of a man who has let it grow)
+	float full = figStep( 0.62, 0.78, uFace.y );
+	float bristle = max( figGrow( figStep( 0.04, 0.95, jawful ) * 0.84, rank, blur ), mix( figSq( figStep( 0.10, 0.80, jawful ) ) * 0.80, figStep( 0.10, 0.42, jawful ) * 0.98, full ) ) * grown;
 	bristle = max( bristle, max( figGrow( figStep( 0.04, 0.95, mask.g ) * 0.84, rank, blur ), figSq( figStep( 0.10, 0.80, mask.g ) ) * 0.80 ) * max( grown, uFace.w ) );
 	// scalp: roots of the hair, and the dark they stand in
 	vec2 sc = figScalp( vCloth );
@@ -341,7 +343,7 @@ void figSkin( inout vec3 col ) {
 	// in a low sun the gaps between the locks would light up: under real hair it is dark
 	root = max( root, figStep( 0.10, 0.38, dens ) * 0.985 );
 	float hairy = max( max( dots, bristle ), root );
-	col = mix( col, hair * ( mix( 0.40, 0.85, figStep( 0.02, 0.12, figLuma( hair ) ) ) + 0.75 * max( hs.g, h2.g ) ), hairy * mix( 0.94, 1.0, root ) );
+	col = mix( col, hair * ( mix( 0.40, 0.85, figStep( 0.02, 0.12, figLuma( hair ) ) ) + 0.75 * max( hs.g, h2.g ) ), hairy * mix( 0.94, 1.0, max( root, full * bristle ) ) );
 	// brows: the strokes of the picture, broken up into hairs that run along them
 	float across = texture2D( uFine, ql.yx * vec2( 0.9, 0.62 ) + 0.13 ).g, bw = figStep( 0.03, 0.92, brow ) * mix( 0.80 + 0.24 * across, 0.90, blur );
 	// between the hairs drawn one by one lies the shade of the finer ones

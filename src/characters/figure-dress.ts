@@ -58,7 +58,7 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   // most of what is asked for is stubble of one length or another; only the top of the scale is a beard
   // a trimmed one is as thick as a full one, only shorter
   const grownBeard = smooth(0.56, 0.82, beard) * (0.80 + 0.20 * beard), trim = 0.24 + 0.50 * smooth(0.78, 1, beard);
-  u.uFace.value.set(who.main.eye, grownBeard, man ? 0.10 + 0.16 * rnd() + 0.60 * smooth(0.08, 0.60, beard) : 0, man && who.main.moustache ? 0.9 : 0);
+  u.uFace.value.set(who.main.eye, grownBeard, man ? 0.10 + 0.16 * rnd() + 0.60 * smooth(0.08, 0.60, beard) : 0, man ? Math.max(who.main.moustache ? 0.9 : 0, clamp01(spec.moustache ?? 0)) : 0);
   u.uLook.value.set(gear === 'none' ? cut.fade : cut.fade * 0.55, umpire ? 0.04 : 0.05 + 0.20 * rnd() * rnd() + (spec.role === 'bowler' ? 0.12 : 0), outdoors ? 0.75 + 0.25 * rnd() : 0, who.cut === 'coils' ? 1 : who.cut === 'curly' ? 0.45 : who.cut === 'buzz' && who.main.tone > 3.5 ? 0.6 : 0);
   u.uEyeL.value.copy(head.eyes[0]); u.uEyeR.value.copy(head.eyes[1]);
   // the side's printed pattern follows its colours, so a team matches
@@ -294,13 +294,13 @@ function spikes(m: MeshBuilder, sole: Float32Array): void {
 const ARM = new Set<number>([B.UARM_L, B.FARM_L, B.UARM_R, B.FARM_R, 30, 31, 32, 33, 34, 35, 36, 37]), LEG = new Set<number>([B.THIGH_L, B.SHIN_L, B.THIGH_R, B.SHIN_R, 38, 39, 40, 41]);
 /** Slims or broadens the whole dressed body about its bones, so clothes and pads always fit what is inside them. */
 function build(m: MeshBuilder, spec: FigureSpec): void {
-  const b = spec.build - 0.4, f = spec.female ? 1 : 0, arm = b * 0.20 - f * 0.13, leg = b * 0.12 - f * 0.02, P = m.pos;
+  const b = spec.build - 0.4, f = spec.female ? 1 : 0, arm = b * 0.20 - f * 0.13, leg = b * 0.12 - f * 0.02, mid = spec.female ? 0 : spec.waist ?? 0, P = m.pos;
   for (let i = 0; i < m.nv; i++) {
     let wa = 0, wl = 0, wh = 0;
     for (let k = 0; k < 4; k++) { const w = m.sw[i * 4 + k] / 255, j = m.si[i * 4 + k]; if (!w) continue; if (ARM.has(j)) wa += w; else if (LEG.has(j)) wl += w; else if (j === B.HEAD || (j >= 20 && j <= 23)) wh += w; else if (j === B.HAND_L || j === B.HAND_R || (j >= 24 && j <= 29) || j === B.FOOT_L || j === B.FOOT_R || j > 41) wh += w; }
     const wt = Math.max(0, 1 - wa - wl - wh), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], s = x < 0 ? -1 : 1, taper = smooth(0.92, 1.0, y);
     const belly = Math.exp(-(((y - 1.10) / 0.13) ** 2)), waist = -f * 0.11 * Math.exp(-(((y - 1.14) / 0.10) ** 2)) + f * 0.045 * Math.exp(-(((y - 0.93) / 0.10) ** 2)) - f * 0.05 * smooth(1.32, 1.42, y);
-    const kx = b * (0.06 + 0.07 * belly) + waist, kz = b * (0.08 + 0.16 * belly) + waist * 0.8, bust = f * 0.026 * Math.exp(-(((y - 1.295) / 0.062) ** 2) - ((Math.abs(x) - 0.072) / 0.055) ** 2) * (z < -0.03 ? 1 : 0);
+    const chest = Math.exp(-(((y - 1.34) / 0.10) ** 2)), kx = b * (0.06 + 0.07 * belly) + waist + mid * (0.055 * belly - 0.030 * chest), kz = b * (0.08 + 0.16 * belly) + waist * 0.8 + mid * (0.13 * belly - 0.035 * chest), bust = f * 0.026 * Math.exp(-(((y - 1.295) / 0.062) ** 2) - ((Math.abs(x) - 0.072) / 0.055) ** 2) * (z < -0.03 ? 1 : 0);
     P[i * 3] = x + wa * (x - s * 0.2067) * arm * taper + wl * (x - s * 0.1088) * leg + wt * x * kx;
     P[i * 3 + 2] = z + wa * (z + 0.028) * arm * taper + wl * (z - 0.002) * leg + wt * ((z + 0.02) * kz - bust);
   }

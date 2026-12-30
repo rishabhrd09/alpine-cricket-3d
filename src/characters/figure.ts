@@ -30,8 +30,10 @@ export interface FigureSpec {
   seed: number; female?: boolean;
   /** 0 pale .. 5 deep brown */ skin: number;
   /** 0 slim .. 1 broad */ build: number;
+  /** -1 narrow hips under broad shoulders .. 1 thick about the middle */ waist?: number;
   hair?: string; hairColor?: string;
   /** 0 clean .. 1 full */ beard?: number;
+  /** 0 none .. 1 thick, over whatever else grows */ moustache?: number;
   role: Role; kit: Kit; headgear: Headgear; number?: number; name?: string; sleeves?: 'short' | 'long'; jumper?: boolean; shades?: boolean; leftHanded?: boolean;
   /** a particular member of the cast (see figure-people.ts) instead of whoever the seed picks, with a share of another if wanted: 'm12+m14*0.3' */ person?: string;
 }

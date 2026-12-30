@@ -102,10 +102,10 @@ test('stars and sides survive a saved profile, and rubbish in it does not', () =
   for (const bad of [null, '{', '{"challenge":7}', '{"challenge":{"us":5,"stars":[]}}']) { const c = readProfile(bad).challenge; assert.equal(c.us, 'ind'); assert.equal(c.them, 'aus'); assert.deepEqual(c.stars, {}); }
 });
 
-test('every named player has a face chosen for him, no two in a side the same, and Indian skins are fair to medium and warm', () => {
+test('every named player has a face chosen for him, no two in a side the same, and Indian skins are fair and warm', () => {
   const faces = new Set<string>(), chosen = [...NATIONS, ...TEAMS].flatMap((t) => t.players).filter((p) => p.look.person);
   for (const t of NATIONS) { for (const p of t.players) assert.ok(p.look.person, `${p.name} takes whatever face the seed gives`); assert.equal(new Set(t.players.map((p) => p.look.person)).size, 11, `two of ${t.name} look the same`); }
-  for (const p of NATIONS[0].players) assert.ok(p.look.skin >= 1.2 && p.look.skin <= 2.1, `${p.name}: skin ${p.look.skin}`);
+  for (const p of NATIONS[0].players) assert.ok(p.look.skin >= 1.1 && p.look.skin <= 1.6, `${p.name}: skin ${p.look.skin}`);
   for (const p of chosen) {
     const who = identify({ seed: p.look.seed, person: p.look.person, skin: p.look.skin, hair: p.look.hair, hairColor: p.look.hairColor } as Parameters<typeof identify>[0]);
     assert.equal(who.main.id, p.look.person!.slice(0, 3), p.name);
