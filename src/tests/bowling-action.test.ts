@@ -11,6 +11,7 @@ import { B, BONE_NAMES, jointAt, makeBodyPose, makeRig, solveRig } from '../char
 import type { Rig } from '../characters/skeleton.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
 import { MatchController } from '../gameplay/match-controller.ts';
+import { NATIONS } from '../gameplay/nations.ts';
 import { TEAMS } from '../gameplay/teams.ts';
 import { PITCH, qRotate } from '../physics/cricket-ball.ts';
 import { paceBowler, spinBowler } from '../physics/cricket-bowling.ts';
@@ -302,6 +303,31 @@ test('nobody bowls like anybody else', () => {
   assert.ok(styleOf(paceBowler({ pace: 146 })).top > styleOf(paceBowler({ pace: 122 })).top);
   assert.notEqual(styleOf(spinBowler('wrist')), styleOf(spinBowler('finger')));
   assert.equal(styleOf(paceBowler({ pace: 130, signature: 'nobody' })).stiff, 0);
+});
+
+test('no two bowlers of the real sides move alike, neither into the crease nor after the ball has gone', (t) => {
+  // ten joints about the hips, everybody the same height and right-handed, at thirteen moments; how far apart two men are, centimetres a joint
+  const J = [B.SPINE2, B.HEAD, B.FARM_L, B.HAND_L, B.FARM_R, B.HAND_R, B.SHIN_L, B.FOOT_L, B.SHIN_R, B.FOOT_R], swap = [0, 1, 4, 5, 2, 3, 8, 9, 6, 7];
+  const parts = { gather: ['tLeap', -0.3, 0.26, 4.2], finish: ['tRelease', 0.04, 0.9, 4.5] } as const, bowlers = new Map(NATIONS.flatMap((n) => n.players).flatMap((p) => (p.bowl?.signature ? [[p.bowl.signature, p.bowl] as const] : [])));
+  for (const [part, [from, a, b, least]] of Object.entries(parts)) {
+    const seen = [...bowlers].map(([who, bowl]) => {
+      const act = planAction(bowl, 'over', 0, 0, 1.03), r = makeRig(act.scale), left = bowl.arm === 'left', way: Vec3[] = [];
+      for (let i = 0; i <= 12; i++) {
+        solveRig(bowlingPose(P, act, act.run[from] + a + ((b - a) * i) / 12), r);
+        const h = at(r, B.HIPS), p = J.map((j) => at(r, j));
+        J.forEach((_, k) => { const q = p[left ? swap[k] : k]; way.push([q[0] - h[0], (q[1] - h[1]) * (left ? -1 : 1), q[2] - h[2]]); });
+      }
+      return { who, quick: bowl.style === 'pace', way };
+    });
+    let near = Infinity, pair = '';
+    seen.forEach((x, i) => seen.slice(i + 1).forEach((y) => {
+      if (x.quick !== y.quick) return;
+      const d = (100 * x.way.reduce((n, p, k) => n + far(p, y.way[k]), 0)) / x.way.length;
+      if (d < near) { near = d; pair = `${x.who} and ${y.who}`; }
+    }));
+    assert.ok(near > least, `${part}: ${pair} are only ${near.toFixed(1)} cm apart`);
+    t.diagnostic(`${part}: the most alike are ${pair}, ${near.toFixed(1)} cm a joint`);
+  }
 });
 
 test('a seam bowler holds the seam up towards the batter and a spinner across his fingers', () => {

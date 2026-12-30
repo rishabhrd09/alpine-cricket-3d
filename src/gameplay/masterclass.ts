@@ -126,7 +126,8 @@ export class Masterclass {
     const tape = (this.tape ??= new Recorder(BEFORE + AFTER + 1.4, 120)), s = this.stage, cues: { t: number; e: MatchEvent }[] = [];
     m.arrange(set); m.take(); note({ type: 'setup', cut: true }, m); tape.clear();
     let meets = 0, hit: Masterclass['hit'] = null, bounce: [number, number] | null = null, spoilt = false, last = performance.now();
-    for (let i = 0; i < 0.9 / STEP; i++) m.step(STEP);
+    // the bowler starts a little later at every try: how a stroke ends hangs on when the ball is met
+    for (let i = 0; i < (0.9 + 0.11 * n) / STEP; i++) m.step(STEP);
     m.startRunUp();
     // the run-up, the ball, the stroke, and what came of it
     for (let i = 0; i < 14 / STEP && !(meets && m.now > meets + AFTER + 0.1); i++) {
