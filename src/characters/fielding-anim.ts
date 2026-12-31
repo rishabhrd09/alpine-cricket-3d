@@ -471,10 +471,10 @@ function dive(): void {
     // the ankle, from the hip joint along the body
     F.x = O.px - ce * (0.07 + L * Math.cos(back)) + ff * Math.sin(back) * L + rf * out; F.y = fl * Math.sin(back) * L + rl * out; F.z = Math.max(0.1, O.pz - se * (0.07 + L * Math.cos(back)) + fz * Math.sin(back) * L + rz * out);
     F.hd = clamp(roll * 0.9, -0.9, 0.9); F.pitch = lerp(1.35, 2.42, smooth(0.13, 0.32, t)); F.kx = ff + rf * 0.2 * (i ? 1 : -1); F.ky = fl + rl * 0.2 * (i ? 1 : -1); F.kz = fz;
-    // the driving leg stays on the ground until it is straight
-    if (i === push[0] && t < 0.13) F.pitch = -9;
+    // the driving leg stays on the ground until it is straight, which it is no later for one who goes down slowly
+    if (i === push[0] && m.t < 0.13) F.pitch = -9;
   }
-  M.thrown(P, m, O); P.level = 0.5;
+  M.thrown(P, m, O, 14, bat); P.level = 0.5;
   M.swingArms(P, m); waiting();
   const J = M.joint, S = J.neck, g = M.lag; if (t <= 0.27 || M.fresh) local(m.tx, m.ty, z0 * m.scale, g); // (once caught the ball flies on with him)
   const go = smooth(0.02, 0.21, t), held = smooth(0.29, lands + 0.06, t), low = bat ? 0.09 : 0.095;

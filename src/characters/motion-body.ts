@@ -442,7 +442,7 @@ export class Motion {
     P.hipYaw = A[3]; P.hipLean = A[4]; P.hipBend = A[5]; P.chestYaw = A[6]; P.chestLean = A[7]; P.chestBend = A[8];
   }
   /** Feet into the pose, heels raised and hips lowered as far as the legs need it. */
-  private legs(P: BodyPose, m: Walker, later: number, run: number, loose = false): void {
+  private legs(P: BodyPose, m: Walker, later: number, run: number, loose = false, hung = false): void {
     const k = m.scale, dt = this.dt, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     // the hips come down quickly when a leg is at full stretch, and rise again in their own time
     const ch = Math.cos(P.hipYaw), sh = Math.sin(P.hipYaw), tilt = Math.sin(P.hipBend) * HIP_OUT, J = _hips;
@@ -452,7 +452,7 @@ export class Motion {
       h[0] = P.px - (s * ch + c * sh) * side * k; h[1] = P.py + (c * ch - s * sh) * side * k; h[2] = P.pz - (HIP_DROP + (i ? -tilt : tilt)) * k;
       // (a heel comes up in its own time, also when he sets off with that leg already far behind him)
       if (F.down && (this.walking || this.taped)) { const up = this.roll(F, h, k); F.pitch = this.fresh ? up : Math.min(up, F.pitch + lerp(8, 22, run) * dt); }
-      const real = F.down || F.rec, soon = real ? 1 : loose ? 0 : smooth(this.taped ? 0.8 : 0.4, 1, F.u);
+      const real = F.down || (F.rec && !hung), soon = real ? 1 : loose ? 0 : smooth(this.taped ? 0.8 : 0.4, 1, F.u);
       if (soon <= 0) { F.over = 0; continue; }
       // a foot in the air counts by where it will come down
       const { ahead, up } = rollOver(real ? F.pitch : Math.min(0, F.pitch)), fx = real || F.u0 < 0 ? F.x : this.x + F.gx, fy = real || F.u0 < 0 ? F.y : this.y + F.gy, d = Math.hypot(fx + Math.cos(F.hd) * ahead * k - h[0], fy + Math.sin(F.hd) * ahead * k - h[1]), L = LEG * 0.99 * k;
@@ -484,13 +484,13 @@ export class Motion {
     this.taped = true; this.walking = false; this.rec = 0;
     this.trunk(P, m, A);
   }
-  /** A body off its feet: the trunk is given moment by moment in `o`, as is each ankle and the way its knee points unless that foot still stands. Heading frame, from where the person is. */
-  thrown(P: BodyPose, m: Walker, o: Moment, w = 14): void {
+  /** A body off its feet: the trunk is given moment by moment in `o`, as is each ankle and the way its knee points unless that foot still stands. Heading frame, from where the person is. (`hung`: with both feet in the air nothing draws the hips down.) */
+  thrown(P: BodyPose, m: Walker, o: Moment, w = 14, hung = false): void {
     const first = this.clip !== 'thrown' || this.clipAct !== this.serial, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     if (first) { this.clip = 'thrown'; this.clipAct = this.serial; this.clipN++; }
     this.over(P, m, o, 0, 0, 0, first, w);
     for (const i of [0, 1] as const) { const F = this.feet[i], W = o.feet[i]; F.since += this.dt; if (F.down && W.pitch < -8) continue; const p = Math.max(W.pitch, -0.5), r = rollOver(p), a = W.hd; this.carry(m, i, W.x - Math.cos(a) * r.ahead, W.y - Math.sin(a) * r.ahead, Math.max(0.005, W.z - r.up), a, p, 0, 0.15); }
-    this.legs(P, m, 0, 1, true);
+    this.legs(P, m, 0, 1, true, hung);
     for (const i of [0, 1] as const) { const W = o.feet[i]; if (!this.feet[i].down) aimKnee(P.feet[i], c * W.kx - s * W.ky, s * W.kx + c * W.ky, W.kz); }
     this.measure(P, m.scale);
   }

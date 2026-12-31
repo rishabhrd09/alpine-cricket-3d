@@ -431,7 +431,7 @@ export class BatterBody {
     R.x = sp.on * (0.35 + 0.65 * p); R.y = 0; R.z = 0; R.yaw = sp.open * (0.3 + 0.7 * p) * 0.4; R.twist = sp.open * (0.3 + 0.7 * p) * 0.6; R.lean = -sp.rise * p; R.side = 0; R.hinge = 0;
     // these pull against each other: legs out of the ball's way, shoulders close enough to it, feet under the body
     this.makeRoom(sw); this.stood[0] = b.X; this.stood[1] = b.Y;
-    for (let i = 0; i < 5; i++) { this.meetBall(sw); const stepped = this.stepUnder(feet === 'kneel' || feet === 'lunge'); if (this.makeRoom(sw) === 0 && !stepped) break; }
+    for (let i = 0; i < 5; i++) { this.meetBall(sw); const stepped = this.stepUnder(feet === 'kneel' || feet === 'lunge', feet === 'stride' && sw.kind !== 'defence' ? TRAIL : 0.56, OVER.has(sw.kind)); if (this.makeRoom(sw) === 0 && !stepped) break; }
     this.fold();
     // Nobody bends over backwards to give his arms room: for a ball met late he goes back with his feet and his hips.
     if (sw.kind === 'glance') for (let i = 0; i < 3 && b.lean < -0.3; i++) { const go = TORSO * k * (Math.sin(-b.lean) - Math.sin(0.27)); b.x -= go * cp; b.y -= go * spn; f[0] -= go * cp; f[1] -= go * spn; f[2] -= go * cp * 0.8; f[3] -= go * spn * 0.8; this.fold(); }
@@ -574,15 +574,17 @@ export class BatterBody {
     b.X += x * 0.8; b.Y += y * m * 0.8; b.x += x * 0.6; b.y += y * m * 0.6;
   }
 
-  /** Nobody can stand far from his feet: the one left too far behind comes along. */
-  private stepUnder(kneel: boolean): boolean {
+  /** Nobody can stand far from his feet: the one left too far behind comes along. (`trail`: how far
+   *  the back foot may be, the leg long behind a drive.) And over a ball driven along the ground the head is above the front foot, so that one waits for it. */
+  private stepUnder(kneel: boolean, trail = 0.56, over = false): boolean {
     const f = this.room, b = this.body, k = this.rig.scale;
     let moved = false;
     if (kneel) return moved;
-    for (const [i, most] of [[0, 0.5 * k], [2, 0.56 * k]] as const) {
+    for (const [i, most] of [[0, 0.5 * k], [2, trail * k]] as const) {
       const dx = f[i] - b.x, dy = f[i + 1] - b.y, d = Math.hypot(dx, dy * 1.25);
       if (d > most) { const c = 1 - most / d; f[i] -= dx * c; f[i + 1] -= dy * c; moved = true; }
     }
+    if (over && f[0] > b.X + 0.1 * k) { moved ||= f[0] > b.X + 0.11 * k; f[0] = b.X + 0.1 * k; }
     return moved;
   }
   private readonly trial: Rig;
@@ -1300,6 +1302,9 @@ function approach(to: Vec3, v: Vec3, a: Vec3, b: Vec3, n: Vec3): number {
 }
 /** Moments round the ball at which the blade is down beside his legs, s from contact. */
 const PASSING = [-0.075, -0.06, -0.045, -0.03, -0.02, -0.01, 0.005, 0.03, 0.06] as const;
+/** hips to back foot in a drive, for a man of ordinary height, m */
+const TRAIL = 0.64;
+const OVER: ReadonlySet<string> = new Set(['drive', 'ondrive', 'coverdrive', 'squaredrive']);
 /** A knee that does not point where the toes do, but `turn` to the left of them. */
 function turnKnee(P: BodyPose, i: number, turn: number): void {
   if (Math.abs(turn) < 1e-4) return;
