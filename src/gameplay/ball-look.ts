@@ -15,6 +15,16 @@ const L = PITCH.length, R = BALL.radius;
  */
 export function heldUp(r: number, least: number): number { return least > 0 ? Math.min(3, (1 + (least / Math.max(1e-3, r)) ** 5) ** 0.2) : 1; }
 
+/** How the ball is drawn for the man playing: as it is, easy to follow, or large. */
+export type BallSize = 'true' | 'clear' | 'large';
+/** The least radius it is drawn at, as a share of the picture's height, so that a phone and a cinema screen show it alike. */
+export const LEAST: Record<BallSize, number> = { true: 0, clear: 0.0052, large: 0.0085 };
+/**
+ * The same for somebody who has to hit it. It is held up further, and still grows all the way in, because that growing is what tells
+ * the eye how near it is: at the bat it is within a quarter of its real size.
+ */
+export function easyToSee(r: number, least: number): number { return Math.min(4, Math.hypot(1, least / Math.max(1e-3, r))); }
+
 // ---- the shadow -----------------------------------------------------------------------------------------------------------
 
 /** Share of a lamp hidden by the ball at a point whose line to the lamp passes `d` from its middle, `far` along; `soft` is half the angle the lamp fills. */
@@ -86,13 +96,35 @@ export class BallShadow {
 }
 const _d = new THREE.Vector3();
 
+// ---- seen through him -----------------------------------------------------------------------------------------------------
+
+/** The ball where his own body or bat is in the way: a pale disc, only where something nearer has been drawn, so that he is never beaten by a ball he could not see. */
+export class Glimpse {
+  readonly mesh: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
+  constructor() {
+    this.mesh = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, depthFunc: THREE.GreaterDepth, toneMapped: false, fog: false }));
+    this.mesh.name = 'ball-glimpse'; this.mesh.renderOrder = 4; this.mesh.visible = false;
+  }
+  update(on: boolean, ball: THREE.Object3D, cam: THREE.PerspectiveCamera, radius: number, leather: THREE.Color): void {
+    this.mesh.visible = on;
+    if (!on) return;
+    this.mesh.position.copy(ball.position); this.mesh.scale.setScalar(radius);
+    // flat to the lens, whichever end is being played from
+    this.mesh.quaternion.copy(cam.quaternion); if (this.mesh.parent) this.mesh.quaternion.premultiply(_q.copy(this.mesh.parent.quaternion).invert());
+    this.mesh.material.color.copy(leather).lerp(_white, 0.35);
+  }
+}
+const _q = new THREE.Quaternion();
+
 // ---- the smear -----------------------------------------------------------------------------------------------------------
 
 /** What a television shutter, open for a fiftieth of a second, does to a ball: a faint smear of its own colour, as wide as it is, over the ground it has just covered. */
 export const SHUTTER = 1 / 50;
+/** What is left behind it for the man who has to hit it: long enough to show which way it is swinging. */
+export const TAIL = 0.11;
 export class Streak {
   readonly mesh: THREE.Mesh;
-  private readonly n = 10;
+  private readonly n = 24;
   private readonly pos: Float32Array;
   private readonly past: number[] = [];
   private readonly u = { alpha: { value: 0.3 }, tint: { value: new THREE.Color(1, 1, 1) } };
@@ -106,26 +138,26 @@ export class Streak {
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u, vertexShader: 'attribute float fade, side; varying vec2 f; void main(){ f = vec2( fade, side ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }', fragmentShader: 'varying vec2 f; uniform float alpha; uniform vec3 tint; void main(){ gl_FragColor = vec4( tint, f.x * sqrt( max( 0.0, 1.0 - f.y * f.y ) ) * alpha ); }' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.name = 'ball-streak'; this.mesh.renderOrder = 3;
   }
-  /** `wide` is the radius the ball is drawn at; `leather` its colour. */
-  update(s: Stage, on: boolean, cam: THREE.PerspectiveCamera, wide: number, leather: THREE.Color): void {
+  /** `wide` is the radius the ball is drawn at; `leather` its colour; `long` how many seconds of its way are left standing. */
+  update(s: Stage, on: boolean, cam: THREE.PerspectiveCamera, wide: number, leather: THREE.Color, long = SHUTTER): void {
     const P = this.past;
     if (!on || s.clock < this.clock || s.clock - this.clock > 0.1) P.length = 0;
-    if (on && s.clock > this.clock) { P.unshift(s.ball[0], s.ball[1], s.ball[2], s.clock); while (P.length > 12 && P[P.length - 5] < s.clock - SHUTTER) P.length -= 4; }
+    if (on && s.clock > this.clock) { P.unshift(s.ball[0], s.ball[1], s.ball[2], s.clock); while (P.length > 12 && P[P.length - 5] < s.clock - long) P.length -= 4; }
     this.clock = s.clock;
     const count = P.length / 4, v = Math.hypot(s.way[0], s.way[1], s.way[2]);
     this.mesh.visible = on && count > 1 && v > 9;
     if (!this.mesh.visible) return;
-    this.u.alpha.value = 0.26 * clamp01((v - 9) / 16); this.u.tint.value.copy(leather).lerp(_white, 0.12);
+    this.u.alpha.value = (long > SHUTTER ? 0.4 : 0.26) * clamp01((v - 9) / 16); this.u.tint.value.copy(leather).lerp(_white, 0.12);
     // the camera, in the frame of the group the streak lives in
     _c.copy(cam.position); if (s.end) { _c.x = L - _c.x; _c.z = -_c.z; }
-    const open = Math.min(SHUTTER, P[3] - P[P.length - 1]);
+    const open = Math.min(long, P[3] - P[P.length - 1]);
     let k = 0;
     for (let i = 0; i < this.n; i++) {
       const t = P[3] - open * (i / (this.n - 1));
       while (k < count - 2 && P[k * 4 + 7] > t) k++;
       const A = k * 4, B = A + 4, f = clamp((P[A + 3] - t) / Math.max(1e-6, P[A + 3] - P[B + 3]), 0, 1);
       _p.set(P[A] + (P[B] - P[A]) * f, P[A + 2] + (P[B + 2] - P[A + 2]) * f, -(P[A + 1] + (P[B + 1] - P[A + 1]) * f)); _w.set(P[A] - P[B], P[A + 2] - P[B + 2], P[B + 1] - P[A + 1]);
-      _w.cross(_e.subVectors(_c, _p)).normalize().multiplyScalar(wide * 0.96);
+      _w.cross(_e.subVectors(_c, _p)).normalize().multiplyScalar(wide * 0.96 * (long > SHUTTER ? 1 - (0.8 * i) / (this.n - 1) : 1));
       this.pos.set([_p.x + _w.x, _p.y + _w.y, _p.z + _w.z, _p.x - _w.x, _p.y - _w.y, _p.z - _w.z], i * 6);
     }
     this.mesh.geometry.attributes.position.needsUpdate = true;

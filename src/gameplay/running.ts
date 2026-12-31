@@ -89,3 +89,7 @@ export function runMargin(a: Runner, b: Runner, now: number, threat: Threat): nu
 
 /** How much daylight a pair wants before they go: brave late in a chase, careful in the morning of a Test. */
 export const runCaution = (tempo: number, judgement: number): number => lerp(0.5, 0, smooth(0, 0.62, tempo)) + (1 - judgement) * 0.1;
+
+/** What the batters would shout about a run, taken or not yet. */
+export type CrossingTone = 'go' | 'maybe' | 'stay' | 'safe' | 'tight' | 'danger';
+export function crossingTone(c: { hand: number; running: boolean }): CrossingTone { return c.running ? (c.hand > 0.4 ? 'safe' : c.hand > 0 ? 'tight' : 'danger') : c.hand > 0.4 ? 'go' : c.hand > 0.05 ? 'maybe' : 'stay'; }

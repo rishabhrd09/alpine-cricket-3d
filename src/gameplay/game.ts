@@ -133,7 +133,7 @@ export class Game {
     this.hud.reset(); this.card.close(); this.editor.close(); this.marks.hide(); this.marks.tracking.close();
     this.director.reset(); this.narrator.reset(); this.card.story = this.narrator.story; hush();
     const t = this.world.stadium;
-    t.turf.setPitch(m.pitch.look); t.turf.clearMarks(); t.setSightScreens(m.match.format.ball !== 'red' && m.settings.tod === 'dusk');
+    t.turf.setPitch(m.pitch.look); t.turf.clearMarks(); t.setSightScreens(m.match.format.ball !== 'red');
     this.view.setBall(m); this.tellBoards();
     this.assign();
     if (fresh && !standing) m.start();
@@ -648,7 +648,7 @@ export class Game {
 
     const air = this.director.onAir, first = playing && !rest && this.rig.shot === 'helmet' && !air.replay;
     this.controls.paint(m, this.marks, playing && !rest && !air.replay && !this.director.busy && !this.paused);
-    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballPixels: playing ? 1.4 : this.mode === 'film' || this.mode === 'masterclass' ? 0 : 1.2, slow: air.replay || this.mode === 'film' || (this.mode === 'masterclass' && (this.lesson.slow || this.lesson.paused)) });
+    this.view.draw(stage, { eyes: first ? m.striker : null, people: !tracking, ballSize: playing && !air.replay && !rest ? this.profile.settings.ball : 'true', facing: m.phase === 'flight' && m.humanBats, ballPixels: playing ? 1.4 : this.mode === 'film' || this.mode === 'masterclass' ? 0 : 1.2, slow: air.replay || this.mode === 'film' || (this.mode === 'masterclass' && (this.lesson.slow || this.lesson.paused)) });
     this.light(stage, rest);
     // in slow motion the whole world is slow: the dust, the wind in the grass, the hands in the crowd
     const away = air.replay || (this.mode === 'film' && this.film.taped) || this.mode === 'masterclass', pace = away ? clamp((stage.now - this.drawn) / Math.max(1e-4, dt), 0, 1) : 1;

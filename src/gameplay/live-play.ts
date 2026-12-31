@@ -344,6 +344,16 @@ export class LivePlay {
   /** Seconds in hand on another run, as the batters see it. */
   get daylight(): number { return runMargin(this.a, this.b, this.clock, this.threat()); }
 
+  /**
+   * What the two of them would tell each other: how far along each is, 0 at the striker's crease and 1 at the bowler's, and the seconds in
+   * hand on this run, or on setting off for one. Null when there is nothing to decide: the ball is dead, or as good as over the rope.
+   */
+  get crossing(): { a: number; b: number; hand: number; running: boolean } | null {
+    if (this.dead || this.still || this.boundary || (this.plan && !this.holder && !this.plan.chaseAt && !this.plan.catcher && Number.isFinite(this.plan.ropeT))) return null;
+    const th = this.threat(), at = (r: Runner): number => clamp((r.person.x - CREASE[0]) / (CREASE[1] - CREASE[0]), 0, 1), left = (r: Runner): number => (r.running ? th.at[r.to] - this.clock - r.timeHome() : Infinity);
+    return { a: at(this.a), b: at(this.b), hand: this.running ? Math.min(left(this.a), left(this.b)) : this.daylight, running: this.running };
+  }
+
   call(kind: 'yes' | 'wait'): void {
     if (this.dead || this.still) return;
     if (kind === 'yes') {

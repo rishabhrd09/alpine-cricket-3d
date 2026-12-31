@@ -14,6 +14,8 @@ import { drawField } from './field-map.ts';
 import { HELP } from './match-controller.ts';
 import type { LastBall, MatchController } from './match-controller.ts';
 import { strokePad } from './guide.ts';
+import { crossingTone } from './running.ts';
+import type { CrossingTone } from './running.ts';
 import { STROKE_KEYS } from './stroke-keys.ts';
 import type { StrokeKey } from './stroke-keys.ts';
 import type { Stage } from './stage.ts';
@@ -25,6 +27,8 @@ export interface HudFrame { flip: boolean; aim: number | null; time: number; rad
 /** Seconds either side of the ball that the timing scale shows. */
 const SCALE = 0.17;
 const ORDINAL = ['1st', '2nd', '3rd', '4th'];
+
+const CROSSING: Record<CrossingTone, string> = { go: 'There is a run', maybe: 'A quick one', stay: 'Stay', safe: 'Safe', tight: 'Tight', danger: 'Danger' };
 
 export class Hud {
   readonly root: HTMLElement;
@@ -43,6 +47,7 @@ export class Hud {
   private readonly list = h('ol.deliveries'); private readonly seam = h('i.needle'); private readonly effort = h('i.fill'); private readonly energy = h('i.fill'); private readonly side = h('button.side', { type: 'button', onclick: () => this.onSide() }); private readonly target = h('p.target');
   private readonly meter = h('div.meter'); private readonly cursor = h('i.cursor'); private readonly ticks = [h('i.tick'), h('i.tick')]; private readonly beats = [h('i.beat.gather', {}, h('span', {}, 'Gather')), h('i.beat.release', {}, h('span', {}, 'Release'))]; private readonly over = h('i.line-over');
   private readonly review = h('section.review', { 'aria-label': 'Decision review' }); private readonly rows = h('dl'); private readonly trace = h('canvas.trace', { width: 560, height: 120 }); private readonly verdict = h('p.verdict'); private readonly asked = h('p.asked');
+  /** the run being taken, while the camera is with the ball: where the two of them are, and whether they will make it */ private readonly run = h('div.crossing', { role: 'status', hidden: true }); private readonly runWord = h('b'); private readonly runHand = h('span'); private readonly men2 = [h('i.striker'), h('i.other')]; private runTone = ''; private runHeld = 0;
   private readonly hints = h('ul.hints'); private readonly prompt = h('p.prompt', { role: 'status' }); private readonly toast = h('p.toast', { role: 'status' });
   private readonly picker = h('section.sheet.bowlers', { hidden: true, 'aria-label': 'Next bowler' });
   /** the goal of a challenge, with how far along it is */ private readonly goalName = h('em'); private readonly goalMain = h('b'); private readonly goalSide = h('span'); private readonly goalBar = h('i'); private readonly goal = h('div.goal', { hidden: true }, this.goalName, this.goalMain, this.goalSide, this.goalBar);
@@ -66,7 +71,8 @@ export class Hud {
     this.bowl.append(this.list, h('div.dials', {}, h('label', {}, h('span', {}, 'Seam', h('kbd', {}, 'Q'), h('kbd', {}, 'E')), h('div.dial', {}, h('i.mid'), this.seam)), h('label', {}, h('span', {}, 'Effort', h('kbd', {}, 'Z'), h('kbd', {}, 'X')), h('div.dial', {}, this.effort)), h('label', {}, h('span', {}, 'Energy'), h('div.dial.energy', {}, this.energy))), this.side, this.target);
     this.meter.append(h('div.track', {}, ...this.beats, this.over, ...this.ticks, this.cursor));
     this.review.append(h('h2', {}, 'Decision review'), this.asked, this.trace, this.rows, this.verdict);
-    this.root = h('div.hud', { hidden: true }, this.card, this.radar, this.banner, this.bowl, this.meter, this.timing, this.review, this.prompt, this.hints, this.strokes, this.toast, this.told, this.bug, this.stop, this.count, this.picker);
+    this.run.append(h('div.words', {}, this.runWord, this.runHand), h('div.strip', {}, ...this.men2));
+    this.root = h('div.hud', { hidden: true }, this.run, this.card, this.radar, this.banner, this.bowl, this.meter, this.timing, this.review, this.prompt, this.hints, this.strokes, this.toast, this.told, this.bug, this.stop, this.count, this.picker);
   }
 
   get shown(): boolean { return !this.root.hidden; }
@@ -88,6 +94,7 @@ export class Hud {
     this.bowling(m);
     toggle(this.radar, 'on', f.radar);
     if (f.radar && ++this.tick % 2 === 0) drawField(this.radar, m, s.ballOn && s.live ? [s.ball[0], s.ball[1]] : null, { flip: f.flip, aim: f.aim, names: false, drag: -1 });
+    this.running(m, dt);
     if (m.review) this.stepReview(m.review, m); else if (this.stageShown) this.closeReview();
     const offer = m.offer && m.now < m.offer.until ? Math.ceil(m.offer.until - m.now) : 0;
     toggle(this.prompt, 'on', offer > 0);
@@ -129,6 +136,19 @@ export class Hud {
     }
     if (i.freeHit) small = 'Free hit';
     put(this.state, big); put(this.stateNote, small);
+  }
+
+  /** Not with the raw bat: there the player judges for himself. */
+  private running(m: MatchController, dt: number): void {
+    const c = m.humanBats && m.settings.assist !== 'raw' && m.phase === 'play' && m.play ? m.play.crossing : null, tone = c ? crossingTone(c) : null, was = !this.run.hidden;
+    // nobody needs to be told to stay for a ball he has just blocked
+    if (!c || !tone || (tone === 'stay' && !was)) { if (was) { this.run.hidden = true; this.runTone = ''; } return; }
+    this.runHeld -= dt;
+    // a word stands long enough to be read, unless it is a warning
+    if (tone !== this.runTone && (this.runHeld <= 0 || tone === 'danger')) { this.runTone = tone; this.runHeld = 0.3; this.run.dataset.tone = tone; put(this.runWord, CROSSING[tone]); }
+    put(this.runHand, Number.isFinite(c.hand) && c.hand > 0 && c.hand < 6 ? `${c.hand.toFixed(1)} s in hand` : this.runTone === 'danger' ? 'Dive' : '');
+    [c.a, c.b].forEach((k, i) => { this.men2[i].style.left = `${(k * 100).toFixed(1)}%`; });
+    this.run.hidden = false;
   }
 
   private bowling(m: MatchController): void {

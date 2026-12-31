@@ -116,10 +116,11 @@ export class CameraRig {
         break;
       }
       case 'chase': {
-        const up = m.keeper.x > -3 ? 0.55 : 0;
-        if (!live) { set(-4.9 - up, 0.12 * os, 2.25 + up, 9.5, 0.04 * os, 0.95 - up * 0.3, 37); w.body = 0.25; w.head = 0.25; break; }
+        // on his off side and above his helmet, so that he never stands between the lens and the ball, nor in front of where it pitches
+        const up = m.keeper.x > -3 ? 0.4 : 0, side = 1.4 * os, z = 3 + up;
+        if (!live) { set(-5.8 - up, side, z, 9.5, 0.12 * os, 1.1 - up * 0.3, 38); w.body = 0.25; w.head = 0.25; break; }
         const u = smooth(0.12, 1.1, hit), far = Math.hypot(b[0], b[1]), hd = Math.atan2(b[1], b[0]), swing = clamp(wrapAngle(hd), -2.6, 2.6), go = smooth(16, 60, far) * 0.42;
-        set(lerp(-4.9, -Math.cos(swing) * 6.4 + b[0] * go, u), lerp(0.12 * os, -Math.sin(swing) * 6.4 + b[1] * go, u), lerp(2.25 + up, 4.6 + far * 0.055, u), b[0], b[1], Math.max(0.7, b[2] * 0.9), lerp(37, lerp(44, 30, smooth(20, 62, far)), u));
+        set(lerp(-5.8 - up, -Math.cos(swing) * 6.4 + b[0] * go, u), lerp(side, -Math.sin(swing) * 6.4 + b[1] * go, u), lerp(z, 4.6 + far * 0.055, u), b[0], b[1], Math.max(0.7, b[2] * 0.9), lerp(38, lerp(44, 30, smooth(20, 62, far)), u));
         w.body = 0.42; w.head = lerp(0.3, 0.13, smooth(0, 0.35, hit));
         break;
       }

@@ -11,7 +11,8 @@ import type { Figure, FigureFactory, FigureSpec, Headgear, Kit } from '../charac
 import { BALL, PITCH } from '../physics/cricket-ball.ts';
 import type { Pose } from '../physics/cricket-ball.ts';
 import { groundHeight } from '../world/stadium-bank.ts';
-import { BallShadow, Streak, heldUp } from './ball-look.ts';
+import { BallShadow, Glimpse, LEAST, SHUTTER, Streak, TAIL, easyToSee, heldUp } from './ball-look.ts';
+import type { BallSize } from './ball-look.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
 import { FEELINGS } from './stage.ts';
@@ -55,7 +56,7 @@ function specOf(p: Person, whites: boolean, cool: boolean): FigureSpec {
   };
 }
 
-export interface DrawOptions { /** first person: whose head is not drawn */ eyes?: Person | null; /** radius on screen, in pixels, below which the ball is held up to be seen */ ballPixels?: number; /** a slow-motion camera has a quick shutter: no smear, and the stitches can be counted */ slow?: boolean; /** false clears the field for the ball tracking */ people?: boolean }
+export interface DrawOptions { /** first person: whose head is not drawn */ eyes?: Person | null; /** radius on screen, in pixels, below which the ball is held up to be seen */ ballPixels?: number; /** how the player wants to see it, while he is playing */ ballSize?: BallSize; /** it is on its way to him: he sees it through his own man */ facing?: boolean; /** a slow-motion camera has a quick shutter: no smear, and the stitches can be counted */ slow?: boolean; /** false clears the field for the ball tracking */ people?: boolean }
 
 export class MatchView {
   readonly root = new THREE.Group();
@@ -69,6 +70,7 @@ export class MatchView {
   private readonly stumps = [createStumpSet(), createStumpSet()];
   private readonly streak: Streak;
   private readonly shade = new BallShadow();
+  private readonly glimpse = new Glimpse();
   private whites = false; private cool = false;
   private hidden: Figure | null = null;
   /** match time of the last picture */ private drawn = 0;
@@ -78,7 +80,7 @@ export class MatchView {
     this.engine = engine; this.factory = factory;
     this.root.name = 'match'; this.root.visible = false;
     this.streak = new Streak();
-    this.root.add(this.ball.object, this.streak.mesh, this.shade.group);
+    this.root.add(this.ball.object, this.streak.mesh, this.shade.group, this.glimpse.mesh);
     for (const s of this.stumps) this.root.add(s.group);
     this.helmet.visible = false;
     engine.camera.add(this.helmet);
@@ -149,7 +151,8 @@ export class MatchView {
     b.visible = s.ballOn && o.people !== false;
     if (b.visible) {
       toScene(s.ball, s.end, _v);
-      k = heldUp((BALL.radius * px) / Math.max(0.2, _v.distanceTo(cam.position)), o.ballPixels ?? 1.2);
+      const r = (BALL.radius * px) / Math.max(0.2, _v.distanceTo(cam.position)), least = LEAST[o.ballSize ?? 'true'] * H;
+      k = least > 0 ? easyToSee(r, least) : heldUp(r, o.ballPixels ?? 1.2);
       const ground = groundHeight(_v.x, _v.z);
       _pose.p[0] = x; _pose.p[1] = y; _pose.p[2] = Math.max(z, k > 1.02 ? ground + BALL.radius * k : z); _pose.q = s.spin; placeObject(b, _pose);
       b.scale.setScalar(k);
@@ -158,7 +161,8 @@ export class MatchView {
       this.ball.setSpin(_axis.set(s.turn[0], s.turn[2], -s.turn[1]).divideScalar(w || 1).applyQuaternion(_back.copy(b.quaternion).invert()), w * (o.slow ? 0.0005 : Math.min(dt, 1 / 50)));
       this.shade.update(_v, ground, k, this.engine.shadows, s.end);
     } else this.shade.hide();
-    this.streak.update(s, this.streaks && !o.slow && s.live && s.ballOn, cam, BALL.radius * k, this.ball.leather);
+    this.streak.update(s, this.streaks && !o.slow && s.live && s.ballOn, cam, BALL.radius * k, this.ball.leather, (o.ballSize ?? 'true') === 'true' ? SHUTTER : TAIL);
+    this.glimpse.update(b.visible && o.facing === true && (o.ballSize ?? 'true') !== 'true', b, cam, BALL.radius * k, this.ball.leather);
 
     this.stumps.forEach((set, e) => {
       set.setGlow(s.broken[e as 0 | 1] && !this.whites);

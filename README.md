@@ -125,6 +125,8 @@ Every stroke but the ones played on one knee can be played off either foot. **W*
 
 Swing as the ball reaches you: the ring around the landing spot closes at the right moment, and the bar after the ball shows how early or late you were, in milliseconds.
 
+The camera stands a little to the off side of the batter and above his helmet, so that he never hides the ball or the place where it pitches. While you play, the ball is drawn larger than life and leaves a short tail that shows its swing; *Settings* has it at its true size, easy to see, or large. Replays always show its true size.
+
 ### Running
 
 | Key | |
@@ -132,6 +134,8 @@ Swing as the ball reaches you: the ring around the landing spot closes at the ri
 | **W** or **Space** | Run |
 | **S** | Wait, or go back |
 | **E** | Dive |
+
+The camera goes with the ball, so a strip at the top of the screen shows where both batters are, how many seconds they have in hand, and what they would shout: a run, a quick one, safe, tight, or danger. It stays away in *Raw 1:1*.
 
 ### Bowling
 
