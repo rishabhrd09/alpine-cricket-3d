@@ -11,7 +11,8 @@ import type { Part } from './figure-assets.ts';
 import type { Cut, Identity } from './figure-people.ts';
 import { makeFigureUniforms } from './figure-material.ts';
 import type { FigureUniforms } from './figure-material.ts';
-import { MeshBuilder, PAL, SURF } from './figure-mesh.ts';
+import { MeshBuilder, NO_FACE, PAL, SURF } from './figure-mesh.ts';
+import { MOUTH, mouthParts } from './figure-mouth.ts';
 import { makePrint } from './figure-print.ts';
 import { battingGloves } from './figure-gloves.ts';
 import { B } from './skeleton.ts';
@@ -87,7 +88,13 @@ export function dressFigure(spec: FigureSpec, assets: FigureAssets): Dressed {
   const ball = cast.part('eye');
   for (const e of head.eyes) m.add(ball, { surf: SURF.EYE, pal: PAL.WHITE, position: placeEye(ball, e) });
   // the upper row is fixed to the skull, so a lifted lip bares it; the lower row and the tongue go with the jaw
-  for (const t of ['teeth-upper', 'teeth-lower', 'tongue']) m.add(cast.part(t), { surf: SURF.TEETH, pal: t === 'tongue' ? PAL.SKIN : PAL.WHITE, position: follow(cast.part(t), head), rides: t === 'teeth-upper' ? undefined : cast.part(t).link!, mask: t === 'tongue' ? 1 : 0, to: 0 });
+  const tongue = cast.part('tongue'), mouth = mouthParts(), lip = cast.part('teeth-upper').link![0], chin = tongue.link![0], [lx, ly, lz] = [0, 1, 2].map((c) => head.move[lip * 3 + c]);
+  for (const t of [mouth.upper, mouth.lower, mouth.deep, tongue]) {
+    // all of it lies behind this person's lips
+    const at = new Float32Array(t.position); for (let i = 0; i < t.count; i++) { at[i * 3] += lx * 0.3; at[i * 3 + 1] += ly; at[i * 3 + 2] += lz; }
+    const jaw = new Uint16Array(t.count).fill(NO_FACE); if (t !== mouth.upper) for (let i = 0; i < t.count; i++) if (t !== mouth.deep || t.position[i * 3 + 1] < 1.606) jaw[i] = chin;
+    m.add(t, { surf: SURF.TEETH, pal: t === tongue ? PAL.SKIN : PAL.WHITE, position: at, rides: jaw, mask: t === tongue ? MOUTH.TONGUE : undefined, to: 0 });
+  }
   m.add(cast.part('lashes'), { surf: SURF.CARD, pal: PAL.BLACK, card: true, position: follow(cast.part('lashes'), head), rides: cast.part('lashes').link!, mask: 128, to: 0 });
   // hair that a cap leaves in sight at the sides and back; under a helmet only what is long
   const shows = (margin: number) => gear === 'none' ? undefined : (x: number, y: number, z: number): boolean => y < rim(z) + margin && (gear !== 'helmet' || z > 0.045) && Math.hypot(x / 0.09, (z + 0.06) / 0.115) < (y > 1.66 ? 1.03 : 9);

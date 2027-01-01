@@ -21,15 +21,17 @@ export interface FigureUniforms {
   /** from the skin in the picture to the skin that was asked for */ uTint: { value: THREE.Vector3 };
   /** centre and radius of each eyeball */ uEyeL: { value: THREE.Vector4 }; uEyeR: { value: THREE.Vector4 };
   /** strength of each mood, in the order of MOODS */ uMood: { value: Float32Array };
+  /** how much stronger a face shows things on its left than on its right */ uSkew: { value: number };
   /** yaw and pitch of the eyes, breath -1..1, how deep it goes */ uGaze: { value: THREE.Vector4 };
   /** air moving past the body, in its own frame (m/s), and a clock for the ripples */ uAir: { value: THREE.Vector4 };
   /** the same for left arm, right arm, left leg, right leg: speed only */ uLimb: { value: THREE.Vector4 };
   /** how high each upper arm is held, 0 level or lower .. 1 straight up */ uRaise: { value: THREE.Vector2 };
   /** how far loose cloth is left behind when the body changes speed (m) */ uLag: { value: THREE.Vector3 };
+  /** how deep the lines of the face are: always there, brow raised, smile, frown */ uLines: { value: THREE.Vector4 };
   /** vertices of the shared head */ uFaceSize: { value: number };
   uSkin: { value: THREE.Texture | null };
   uMoves: { value: THREE.Texture | null };
-  uFine: { value: THREE.Texture | null }; uStrands: { value: THREE.Texture | null }; uIris: { value: THREE.Texture | null }; uFaceMask: { value: THREE.Texture | null }; uScalp: { value: THREE.Texture | null };
+  uFine: { value: THREE.Texture | null }; uStrands: { value: THREE.Texture | null }; uIris: { value: THREE.Texture | null }; uFaceMask: { value: THREE.Texture | null }; uScalp: { value: THREE.Texture | null }; uRelief: { value: THREE.Texture | null };
   uFolds: { value: THREE.DataArrayTexture | null };
   uPrint: { value: THREE.Texture | null };
 }
@@ -38,8 +40,8 @@ export function makeFigureUniforms(a: FigureAssets, skin: THREE.Texture, moves: 
   const v4 = (): { value: THREE.Vector4 } => ({ value: new THREE.Vector4() }), m = a.maps;
   return {
     uPal: { value: Array.from({ length: PALETTE_SIZE }, () => new THREE.Vector4(0.5, 0.5, 0.5, 1)) }, uFig: v4(), uFace: v4(), uWear: { value: new THREE.Vector4(0, 0, 1, 0) }, uLook: v4(), uTint: { value: new THREE.Vector3(1, 1, 1) },
-    uEyeL: v4(), uEyeR: v4(), uMood: { value: new Float32Array(MOODS.length) }, uGaze: v4(), uAir: v4(), uLimb: v4(), uRaise: { value: new THREE.Vector2() }, uLag: { value: new THREE.Vector3() }, uFaceSize: { value: a.cast.head.count },
-    uSkin: { value: skin }, uMoves: { value: moves }, uFine: { value: m.fine }, uStrands: { value: m.strands }, uIris: { value: m.iris }, uFaceMask: { value: m.mask }, uScalp: { value: m.scalp }, uFolds: { value: a.folds }, uPrint: { value: print },
+    uEyeL: v4(), uEyeR: v4(), uMood: { value: new Float32Array(MOODS.length) }, uSkew: { value: 0 }, uGaze: v4(), uLines: { value: new THREE.Vector4( 1, 0, 0, 0 ) }, uAir: v4(), uLimb: v4(), uRaise: { value: new THREE.Vector2() }, uLag: { value: new THREE.Vector3() }, uFaceSize: { value: a.cast.head.count },
+    uSkin: { value: skin }, uMoves: { value: moves }, uFine: { value: m.fine }, uStrands: { value: m.strands }, uIris: { value: m.iris }, uFaceMask: { value: m.mask }, uScalp: { value: m.scalp }, uRelief: { value: m.relief }, uFolds: { value: a.folds }, uPrint: { value: print },
   };
 }
 
@@ -49,6 +51,7 @@ attribute vec2 aLife;
 uniform highp sampler2D uMoves;
 uniform float uMood[ ${MOODS.length} ];
 uniform int uFaceSize;
+uniform float uSkew;
 uniform vec4 uEyeL, uEyeR, uGaze, uAir, uLimb;
 uniform vec3 uLag;
 uniform vec2 uRaise;
@@ -56,8 +59,10 @@ vec4 figMove( int i ) { return texelFetch( uMoves, ivec2( i % ${MOVES_WIDTH}, i 
 void figLive( inout vec3 p, inout vec3 n ) {
 	if ( aLife.x < ${NO_FACE - 1}.0 ) {
 		int id = int( aLife.x + 0.5 );
+		// no face smiles quite evenly; only the blink is the same on both sides
+		float side = 1.0 - uSkew * clamp( p.x * 40.0, - 1.0, 1.0 );
 		for ( int m = 0; m < ${MOODS.length}; m ++ ) {
-			float w = uMood[ m ];
+			float w = uMood[ m ] * ( m == 0 ? 1.0 : side );
 			if ( w > 0.004 ) { p += w * figMove( m * 2 * uFaceSize + id ).xyz; n += w * figMove( ( m * 2 + 1 ) * uFaceSize + id ).xyz; }
 		}
 	} else if ( aSurf.x == 1.0 ) {
@@ -113,14 +118,16 @@ varying vec2 vCloth;
 varying vec2 vShade;
 varying mat3 vToView;
 uniform vec4 uPal[ ${PALETTE_SIZE} ];
-uniform vec4 uFig, uFace, uWear, uLook, uEyeL, uEyeR;
+uniform vec4 uFig, uFace, uWear, uLook, uEyeL, uEyeR, uLines;
 uniform vec3 uTint;
-uniform sampler2D uSkin, uFine, uStrands, uIris, uFaceMask, uScalp, uPrint;
+uniform sampler2D uSkin, uFine, uStrands, uIris, uFaceMask, uScalp, uPrint, uRelief;
 uniform highp sampler2DArray uFolds;
 int figKind;
 vec3 figN, figT;
 float figRough, figMetal, figAo, figF0, figSoft, figSheen, figThin;
 vec3 figFlat;
+// the way the flesh under the skin faces, without its pores and lines: what light that has been inside comes out of
+vec3 figFlesh;
 float figBent = 0.0;
 // how far a place is within the soft cloth round a shoulder
 float figPit = 0.0;
@@ -190,6 +197,9 @@ vec2 figScalp( vec2 uv ) {
 }
 const float FINE = 46.9;                                                               // tiles of 24 mm across the head's chart
 
+// the lowest and highest millimetre of each plane of the relief
+const vec4 RELIEF_LOW = vec4( - 1.2, - 1.3, - 1.9, - 1.7 ), RELIEF_SPAN = vec4( 2.2, 2.0, 3.4, 2.8 );
+float figRelief( vec2 f ) { return dot( RELIEF_LOW + RELIEF_SPAN * texture2D( uRelief, f ), uLines ); }
 // degrees from one direction to another, the short way round
 float figTurn( float a, float b ) { return mod( a - b + 180.0, 360.0 ) - 180.0; }
 // something round under the skin: 1 along its middle, w metres to either side
@@ -290,15 +300,22 @@ void figSkin( inout vec3 col ) {
 	float pore = texture2D( uFine, q ).b, px = texture2D( uFine, q + dFdx( q ) ).b, py = texture2D( uFine, q + dFdy( q ) ).b;
 	float ax = abs( vRest.x ), mid = figStep( 0.052, 0.018, ax ) * figStep( - 0.105, - 0.140, vRest.z ), coarse = ( 0.00015 + 0.00006 * mid ) * close * ( 1.0 - 0.8 * mask.b );
 	n = figBump( n, pore * coarse, px * coarse, py * coarse );
+	// the folds and lines of this face, as deep as its mood makes them
+	float crease = 0.0;
+	if ( inBox ) { float h0 = figRelief( f ); n = figBump( n, h0 * 0.001, figRelief( f + dFdx( f ) ) * 0.001, figRelief( f + dFdy( f ) ) * 0.001 ); crease = figStep( 0.06, 1.15, - h0 ); }
 	figN = dtNormal( vRest, n, 26.0, 0.018 );
 	col *= ( 0.965 + 0.06 * mottle ) * mix( 1.0, 0.90 + 0.13 * pore, close );
+	// skin is never one colour: warmer and paler patches the size of a thumb
+	col *= mix( vec3( 0.975, 1.012, 1.03 ), vec3( 1.03, 0.985, 0.962 ), figStep( 0.30, 0.70, dtTri( vRest, n, 2.6 ).a ) );
+	// little light finds its way out of a crease, and what does is red
+	col *= mix( vec3( 1.0 ), vec3( 0.70, 0.54, 0.49 ), crease * 0.62 );
 	// blood near the surface: cheeks, nose and ears of someone who spends the summer outdoors, and the lips
 	float flush = 0.85 * exp( - figSq( ( ax - 0.044 ) / 0.021 ) - figSq( ( vRest.y - 1.630 ) / 0.018 ) ) * step( vRest.z, - 0.06 ) + exp( - figSq( vRest.x / 0.015 ) - figSq( ( vRest.y - 1.632 ) / 0.013 ) ) * step( vRest.z, - 0.15 ) + 0.9 * figStep( 0.0755, 0.081, ax ) * figStep( 1.60, 1.61, vRest.y ) * figStep( 1.715, 1.70, vRest.y );
 	col *= mix( vec3( 1.0 ), vec3( 1.09, 0.90, 0.86 ), clamp( flush, 0.0, 1.0 ) * ( 0.75 + 0.5 * mottle ) * 0.55 );
 	
 	// thin places glow when the light is behind them
 	figThin = figStep( 0.0765, 0.083, ax ) * figStep( 1.715, 1.70, vRest.y ) * figStep( 1.60, 1.612, vRest.y ) + 0.35 * figStep( - 0.160, - 0.172, vRest.z ) * figStep( 1.645, 1.632, vRest.y );
-	figRough = 0.68 + 0.10 * ( pore - 0.6 ) - 0.05 * mid;
+	figRough = 0.585 + 0.16 * ( pore - 0.6 ) - 0.10 * mid + 0.10 * crease;
 	// sweat gathers on the forehead, the nose, the upper lip and the temples
 	float wet = uLook.y * figStep( 0.30, 0.75, 0.55 * mid + 0.55 * figStep( 1.685, 1.715, vRest.y ) * figStep( - 0.06, - 0.10, vRest.z ) + 0.25 * mottle );
 	// drier where the hair begins, in its shade
@@ -334,27 +351,38 @@ void figSkin( inout vec3 col ) {
 	float jawful = mask.r * sqrt( mask.r ), rank = max( hs.g, h2.g * 0.96 ), grown = max( uFace.y, figStep( 0.44, 0.66, uFace.y ) );
 	// (and no skin shows on the chin of a man who has let it grow)
 	float full = figStep( 0.62, 0.78, uFace.y );
-	float bristle = max( figGrow( figStep( 0.04, 0.95, jawful ) * 0.84, rank, blur ), mix( figSq( figStep( 0.10, 0.80, jawful ) ) * 0.80, figStep( 0.10, 0.42, jawful ) * 0.98, full ) ) * grown;
+	float bristle = max( figGrow( figStep( 0.04, 0.95, jawful ) * 0.84, rank, blur ), mix( figSq( figStep( 0.10, 0.80, jawful ) ) * 0.80, figStep( 0.10, 0.52, jawful + 0.20 * ( rank - 0.50 ) ) * 0.96, full ) ) * grown;
 	bristle = max( bristle, max( figGrow( figStep( 0.04, 0.95, mask.g ) * 0.84, rank, blur ), figSq( figStep( 0.10, 0.80, mask.g ) ) * 0.80 ) * max( grown, uFace.w ) );
 	// scalp: roots of the hair, and the dark they stand in
 	vec2 sc = figScalp( vCloth );
 	float dens = sc.x * uWear.z, root = figGrow( figStep( 0.05, 0.92, dens ) * 0.92, max( max( hs.r, h2.r ), max( hs.g, h2.g ) * 0.80 ), blur );
 	root = max( root * 0.92, max( figSq( figStep( 0.22, 0.95, dens ) ) * 0.90, figStep( 0.02, 0.50, dens ) * 0.84 ) );
 	// in a low sun the gaps between the locks would light up: under real hair it is dark
-	root = max( root, figStep( 0.10, 0.38, dens ) * 0.985 );
+	// the strokes of single hairs: up the forehead, back along the temples
+	float temple = figStep( 0.046, 0.062, ax ), comb = mix( figStrand( vRest.x / ( 0.00085 * lock ), vRest.y * 42.0 ), figStrand( vRest.y / ( 0.00085 * lock ), vRest.z * 42.0 ), temple );
+	root = max( root, mix( figStep( 0.12, 0.44, dens + 0.24 * ( comb - 0.5 ) ), figStep( 0.10, 0.85, dens ), blur ) * 0.985 );
+	// short fine hairs stand in front of the hairline, thinner and thinner: it has no edge
+	{
+		vec2 sq = ( vCloth - vec2( 0.63, 0.17 ) ) / vec2( 0.38, 0.69 );
+		float halo = sq.x > 0.0 && sq.y > 0.0 && sq.x < 1.0 && sq.y < 1.0 ? texture2D( uScalp, sq, 3.2 ).r * uWear.z * ( 1.0 - 0.7 * uLook.x ) : 0.0;
+		float reach = figStep( 0.015, 0.50, halo ), tip = 1.0 - 0.80 * reach;
+		root = max( root, mix( figStep( tip, tip + 0.16, comb ) * 0.88, reach * 0.55, blur ) * figStep( 0.0, 0.10, reach ) );
+	}
 	float hairy = max( max( dots, bristle ), root );
-	col = mix( col, hair * ( mix( 0.40, 0.85, figStep( 0.02, 0.12, figLuma( hair ) ) ) + 0.75 * max( hs.g, h2.g ) ), hairy * mix( 0.94, 1.0, max( root, full * bristle ) ) );
+	// (from afar the dark between the roots is gone, or it would run round the forehead like a band)
+	col = mix( col, hair * mix( mix( 0.40, 0.85, figStep( 0.02, 0.12, figLuma( hair ) ) ) + 0.75 * max( hs.g, h2.g ), 1.15, blur * 0.85 ), hairy * mix( 0.94, 1.0, max( root, full * bristle ) ) );
 	// brows: the strokes of the picture, broken up into hairs that run along them
 	float across = texture2D( uFine, ql.yx * vec2( 0.9, 0.62 ) + 0.13 ).g, bw = figStep( 0.03, 0.92, brow ) * mix( 0.80 + 0.24 * across, 0.90, blur );
 	// between the hairs drawn one by one lies the shade of the finer ones
 	float shade = inBox ? 1.0 - texture2D( uSkin, g, 3.5 ).a : 0.0;
-	bw = max( bw, figStep( 0.10, 0.70, shade ) * ( 0.62 + 0.18 * across ) );
-	brow = bw;
+	bw = max( bw * ( 0.55 + 0.45 * figStep( 0.10, 0.55, shade ) ), figStep( 0.16, 0.80, shade ) * ( 0.40 + 0.26 * across ) );
+	// fuller near the nose, and running out into single hairs past the corner of the eye
+	brow = bw * ( 1.0 - 0.88 * figStep( 0.043, 0.056, ax + 0.006 * ( across - 0.5 ) ) ) * ( 1.0 - 0.45 * figStep( 0.019, 0.011, ax ) );
 	col = mix( col, max( uPal[ 9 ].rgb, vec3( 0.022, 0.016, 0.012 ) ) * ( 0.62 + 0.62 * across ), brow * 0.96 );
 	hairy = clamp( hairy + brow, 0.0, 1.0 );
 	figRough = mix( figRough, 0.58, hairy );
 	figSoft = 1.0 - 0.8 * hairy;
-	figAo *= figShelter( vRest ) * ( 1.0 - 0.45 * under );
+	figAo *= figShelter( vRest ) * ( 1.0 - 0.45 * under ) * ( 1.0 - 0.45 * crease );
 }
 
 // p in units of the eyeball, uv = 1 at the edge of the iris
@@ -368,7 +396,7 @@ void figEye( inout vec3 col ) {
 	vec3 iris = texture2D( uIris, ( tile + clamp( e / 3.0 + 0.5, 0.01, 0.99 ) ) / vec2( 4.0, 2.0 ) ).rgb;
 	// the white is never plain: warm, redder and finely veined towards the corners
 	float out1 = figStep( 1.25, 2.3, abs( vCloth.x ) ), veins = 1.0 - figStep( 0.0, 0.10, abs( texture2D( uDetail, vec2( vCloth.x * 0.11, vCloth.y * 0.34 ) + 0.3 ).a - 0.5 ) );
-	vec3 white = vec3( 0.68, 0.635, 0.60 ) * mix( vec3( 1.0 ), vec3( 0.98, 0.80, 0.75 ), clamp( out1 * 0.8 + veins * 0.30 * figStep( 1.05, 1.9, abs( vCloth.x ) ), 0.0, 1.0 ) );
+	vec3 white = vec3( 0.60, 0.555, 0.515 ) * mix( vec3( 1.0 ), vec3( 0.98, 0.80, 0.75 ), clamp( out1 * 0.8 + veins * 0.30 * figStep( 1.05, 1.9, abs( vCloth.x ) ), 0.0, 1.0 ) );
 	iris = mix( vec3( figLuma( iris ) ), iris, 0.92 );
 	float edge = figStep( 0.93, 1.06, length( e ) );
 	col = mix( iris * 1.25, white, edge );
@@ -379,6 +407,8 @@ void figEye( inout vec3 col ) {
 	// the lids and lashes shade the ball
 	float lid = figStep( 0.06, 0.40, q.y ) * 0.50 + figStep( - 0.26, - 0.50, q.y ) * 0.10, corner = figStep( 0.60, 1.0, abs( q.x ) ) * 0.30;
 	col *= ( 1.0 - lid ) * ( 1.0 - corner );
+	// (a few steps away lashes and lids melt into the white and grey it)
+	col *= 1.0 - 0.24 * figStep( 0.0006, 0.0026, abs( vViewPosition.z ) * figPixel() );
 	col = mix( col, vec3( 1.15 ), spark * 0.62 );
 	figAo = ( 1.0 - 0.75 * lid ) * ( 1.0 - corner ) * figShelter( vRest );
 	figRough = r < 1.05 ? 0.045 : 0.13;
@@ -615,9 +645,12 @@ void figSurface( inout vec3 col ) {
 	else if ( figKind == 11 ) { vec4 d = dtTri( vRest, figN, 30.0 ); figRough = 0.34 + 0.18 * d.b; figMetal = 1.0; }
 	else if ( figKind == 15 ) { figRough = 0.05; figF0 = 0.10; }
 	else if ( figKind == 19 ) {
-		// teeth: ivory, a dark line between them; the tongue in the same mouth
-		if ( vMask < 0.5 ) { float gap = abs( fract( vRest.x * 128.0 ) - 0.5 ); col = vec3( 0.74, 0.70, 0.62 ) * ( 1.0 - 0.45 * figStep( 0.40, 0.49, gap ) ); figRough = 0.16; }
-		else { col *= vec3( 0.62, 0.26, 0.25 ); figRough = 0.35; }
+		// a mouth: ivory teeth, a shade yellower at the neck; the tongue; the gums; the dark behind them
+		if ( vMask < 0.5 ) { col = mix( vec3( 0.50, 0.40, 0.28 ), vec3( 0.58, 0.525, 0.44 ), figStep( 0.55, 0.95, vShade.x ) ); figRough = 0.30; figF0 = 0.030; figSoft = 0.35; }
+		else if ( vMask < 1.5 ) { col = vec3( 0.34, 0.120, 0.110 ); figRough = 0.38; figAo *= 0.55; }
+		else if ( vMask < 2.5 ) { col = vec3( 0.43, 0.165, 0.150 ); figRough = 0.30; }
+		else { col = vec3( 0.075, 0.018, 0.015 ); figRough = 0.55; }
+		col *= figAo;
 	}
 	// after a dive: grass on the knees and hip, dust on the elbow and boots
 	if ( uFig.x > 0.0 && figKind != 1 && figKind != 11 && figKind != 15 && vRest.y < 1.45 ) {
@@ -643,13 +676,24 @@ void figSurface( inout vec3 col ) {
 /** Skin and cloth let light past the terminator; everything else is the standard material. */
 const LIGHTS = /* glsl */`
 void RE_Direct_Figure( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
-	if ( figSoft <= 0.0 ) { RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); return; }
+	if ( figSoft <= 0.0 ) {
+		IncidentLight lamp = directLight;
+		// an eye lies in its socket: nothing that comes from behind the face gets there, whatever a coarse shadow says
+		if ( figKind == 1 ) lamp.color *= figStep( - 0.10, 0.28, dot( normalize( vToView * vec3( 0.0, 0.0, - 1.0 ) ), lamp.direction ) );
+		RE_Direct_Physical( lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); return;
+	}
 	float nl = dot( geometryNormal, directLight.direction );
 	// Stretched skin keeps the direction it had at rest: light that in truth only skims the surface must not flood it, nor show the comb its shadow makes there.
 	float skim = dot( figFlat, directLight.direction );
 	vec3 light = directLight.color * mix( 1.0, figStep( 0.0, 0.35, skim ), figBent * figStep( 0.15, 0.5, nl - skim ) );
-	vec3 wrap = figKind == 0 ? vec3( 0.31, 0.14, 0.085 ) * figSoft : vec3( 0.05 );
-	vec3 soft = clamp( ( nl + wrap ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) ), 0.0, 1.0 );
+	// and nothing shines through a whole head on to the front of the face
+	if ( figKind == 0 && vRest.y > 1.55 ) light *= mix( 1.0, figStep( - 0.45, 0.0, dot( normalize( vToView * vec3( 0.0, 0.0, - 1.0 ) ), directLight.direction ) ), figStep( - 0.085, - 0.120, vRest.z ) );
+	vec3 wrap = figKind == 0 ? vec3( 0.235, 0.135, 0.095 ) * figSoft : vec3( 0.05 );
+	// red light wanders furthest under the skin and forgets its small bumps, blue hardly at all
+	vec3 turn = figKind == 0 ? mix( vec3( dot( figFlesh, directLight.direction ) ), vec3( nl ), vec3( 0.66, 0.82, 0.93 ) ) : vec3( nl );
+	// (it only ever fills the shade: where a fold turns from the light, red arrives from next door)
+	if ( figKind == 0 ) turn = max( turn, vec3( nl ) * vec3( 0.94, 0.98, 1.0 ) );
+	vec3 soft = clamp( ( turn + wrap ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) ), 0.0, 1.0 );
 	reflectedLight.directDiffuse += light * soft * mix( 0.72 + 0.28 * figAo, 1.0, saturate( nl ) ) * BRDF_Lambert( material.diffuseContribution );
 	// ears and nostrils against the light
 	if ( figThin > 0.0 ) reflectedLight.directDiffuse += light * figThin * ( 0.25 + 0.75 * pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 2.0 ) ) * saturate( 0.35 - nl ) * vec3( 0.62, 0.13, 0.055 ) * sqrt( material.diffuseContribution ) * RECIPROCAL_PI;
@@ -680,7 +724,9 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 	float a = dot( normalize( t + geometryNormal * 0.10 ), h ), b = dot( normalize( t - geometryNormal * 0.16 ), h );
 	float calm = 1.0 - 0.80 * uLook.w, s1 = calm * pow( sqrt( max( 0.0, 1.0 - a * a ) ), 90.0 ), s2 = calm * pow( sqrt( max( 0.0, 1.0 - b * b ) ), 26.0 ), lit = figStep( - 0.25, 0.5, nl );
 	reflectedLight.directDiffuse += directLight.color * saturate( ( nl + 0.35 ) / 1.6 ) * BRDF_Lambert( material.diffuseContribution );
-	reflectedLight.directSpecular += directLight.color * lit * figAo * ( vec3( 0.022 ) * s1 + material.diffuseContribution * 0.32 * s2 );
+	// (at the roots it lies in the shade of its neighbours)
+	if ( figKind != 18 ) lit *= figStep( 0.04, 0.50, vShade.x );
+	reflectedLight.directSpecular += directLight.color * lit * figAo * ( vec3( 0.019 ) * s1 + material.diffuseContribution * 0.32 * s2 );
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Hair
@@ -749,11 +795,13 @@ function patch(u: FigureUniforms, cards: boolean) {
 			hs = texture2D( uStrands, vCloth ).rgb;
 			// cards seen from afar would thin out as their mip levels blur, so the test loosens with distance
 			float need = mix( 0.30 + 0.26 * dither, 0.24, far );
-			if ( int( vKind.y + 0.5 ) == 9 ) {
+			// a lock starts as single hairs, not as a cut edge
+			need += 0.34 * ( 1.0 - figStep( 0.0, 0.22, vShade.x ) ) * ( 0.4 + 0.6 * dither ) * ( 1.0 - far );
+			if ( int( vKind.y + 0.5 ) == 11 ) {
 				// lashes: full above, a few fine ones below that are gone two paces away
-				bool under = vCloth.y > 0.785;
-				need = under ? 0.62 + 0.3 * dither + 0.5 * figStep( 0.0002, 0.0006, foot ) : 0.36 + 0.24 * dither;
-				diffuseColor.rgb = max( diffuseColor.rgb, vec3( 0.020, 0.014, 0.011 ) ) * ( under ? 2.4 : 1.2 );
+				bool under = vRest.y < ( vRest.x < 0.0 ? uEyeL.y : uEyeR.y ) - 0.0012;
+				need = under ? 0.70 + 0.3 * dither + 0.5 * figStep( 0.00010, 0.00030, foot ) : 0.36 + 0.34 * dither;
+				diffuseColor.rgb = max( diffuseColor.rgb, vec3( 0.020, 0.014, 0.011 ) ) * ( under ? 3.6 : 1.5 );
 			}
 			if ( hs.r < need ) discard;
 			figT = figFrame( figN, vCloth )[ 1 ];
@@ -773,9 +821,11 @@ function patch(u: FigureUniforms, cards: boolean) {
 			// real hair is greyer than its name: brown is not orange, nor blond yellow
 			diffuseColor.rgb = mix( vec3( figLuma( diffuseColor.rgb ) ), diffuseColor.rgb, 0.70 ) * 0.92;
 			// a beard is finer and lets more light through than the hair on the head
-			if ( jaw ) diffuseColor.rgb = diffuseColor.rgb * 1.5 + vec3( 0.0085, 0.0052, 0.0034 );
+			if ( jaw ) diffuseColor.rgb = diffuseColor.rgb * 1.8 + vec3( 0.0230, 0.0155, 0.0110 );
 			diffuseColor.rgb *= ( 0.42 + 0.95 * hs.g ) * ( 0.80 + 0.40 * hs.b ) * ( 0.86 + 0.28 * vShade.y ) * mix( mix( 0.42, 0.80, figStep( 0.02, 0.12, figLuma( diffuseColor.rgb ) ) ), 1.12, tip );
 			figAo *= mix( 1.0, figShelter( vRest ), 0.5 );
+			// where a lock leaves the skin it stands in the dark of all the others
+			if ( figKind != 18 ) { float out1 = max( figStep( 0.0, 0.42, vShade.x ), 0.72 * far ); figAo *= mix( 0.30, 1.0, out1 ); diffuseColor.rgb *= mix( 0.55, 1.0, out1 ); }
 		}
 	}` : 'figSurface( diffuseColor.rgb );'}`, 'replace');
     s.fragmentShader = inject(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = figRough;', 'replace');
@@ -789,6 +839,7 @@ function patch(u: FigureUniforms, cards: boolean) {
 	vec3 eyeWay = normalize( vViewPosition ), flat3 = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) );
 	float facing = dot( flat3, eyeWay ), size3 = length( flat3 );
 	figFlat = normal;
+	figFlesh = normalize( vToView * vRestN ) * faceDirection;
 	if ( size3 > 0.0${cards ? ' && int( vKind.y + 0.5 ) != 8' : ''} ) {
 		flat3 *= ( facing < 0.0 ? - 1.0 : 1.0 ) / size3;
 		figFlat = flat3;
@@ -806,7 +857,8 @@ function patch(u: FigureUniforms, cards: boolean) {
 	if ( figSheen > 0.0 ) material.specularF90 = 0.05;
 	material.specularColorBlended = mix( material.specularColor, diffuseColor.rgb, figMetal );`);
     s.fragmentShader = inject(s.fragmentShader, '#include <aomap_fragment>', /* glsl */`
-	reflectedLight.indirectDiffuse *= figAo;
+	// light from all round goes through the skin too, and comes out warmer
+	reflectedLight.indirectDiffuse *= figKind == 0 ? mix( vec3( figAo ), vec3( 1.0 ), vec3( 0.10, 0.03, 0.0 ) ) * vec3( 1.09, 0.99, 0.92 ) : vec3( figAo );
 	reflectedLight.indirectSpecular *= figAo * figAo;
 	${cards ? '' : /* glsl */`if ( figKind == 1 ) {
 		// the bright sky in a wet eye, even in the shade: what makes it look alive
@@ -815,7 +867,7 @@ function patch(u: FigureUniforms, cards: boolean) {
 		// and the line of tears along the lower lid
 		vec4 ball = vRest.x < 0.0 ? uEyeL : uEyeR;
 		float tear = figStep( - 0.27, - 0.40, ( vRest.y - ball.y ) / ball.w );
-		reflectedLight.indirectSpecular += irradiance * ( 0.30 * glint + 0.012 + 0.055 * tear );
+		reflectedLight.indirectSpecular += irradiance * ( 0.30 * glint + 0.012 + 0.055 * tear ) * ( 1.0 - 0.7 * figStep( 0.0006, 0.0026, abs( vViewPosition.z ) * figPixel() ) );
 	}`}`);
   };
 }

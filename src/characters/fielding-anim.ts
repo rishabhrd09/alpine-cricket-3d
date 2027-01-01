@@ -408,7 +408,8 @@ function catching(): void {
   }
   // (on the run the leg behind him holds the hips back: he reaches with the arms)
   P.stretch = (run ? 0.12 : 0.4) * w * (1 - done);
-  if (t < 0.25) M.watch(P, m, m.tx, m.ty, m.tz, 20); else look();
+  // he watches it all the way: the ball in the air, and only at the last his hands
+  if (t < 0.25) { const e = smooth(-0.34, -0.06, t); M.watch(P, m, lerp(m.lx, m.tx, e), lerp(m.ly, m.ty, e), lerp(m.lz, m.tz, e), 20); } else look();
 }
 
 /** The ball on the ground, reached at t = 0.22: on the run outside the throwing-side foot with one hand, or with two in front, square to it and down on his haunches, or with a knee down behind it.
@@ -688,7 +689,9 @@ function celebrate(): void {
 function clap(): void { upright(9); clapping(hold(m.t, 0.35, 2.15, 2.6), hash(m.seed * 19) > 0.75 ? 0.5 : 0); }
 /** So near: hands on the head and half away, bent over on his knees, a kick at the turf, or arms flung down and hands on the hips. */
 function despair(): void {
-  const t = m.t, s = m.seed, style = Math.floor(hash(s * 63 + M.serial * 1.9) * 4), k = hold(t, 0.38, 1.3, 1.8), b = breathing() * 0.02, way = hash(s * 7 + 3) > 0.5 ? 1 : -1, off = smooth(0.3, 0.95, t) * k, head = (yaw: number, d: number, z: number): void => M.watch(P, m, m.x + Math.cos(M.yaw + yaw) * d, m.y + Math.sin(M.yaw + yaw) * d, z, 6);
+  const t = m.t, s = m.seed, style = Math.floor(hash(s * 63 + M.serial * 1.9) * 4), k = hold(t, 0.38, 1.3, 1.8), b = breathing() * 0.02, way = hash(s * 7 + 3) > 0.5 ? 1 : -1, off = smooth(0.3, 0.95, t) * k, up = smooth(0.7, 1.15, t),
+    // the eyes go to the turf or the sky, and then back to the batter, who knows it too
+    head = (yaw: number, d: number, z: number): void => { const a = M.yaw + yaw * (1 - 0.7 * up), r = lerp(d, 9, up); M.watch(P, m, m.x + Math.cos(a) * r, m.y + Math.sin(a) * r, lerp(z, 1.5, up), 6); };
   if (style === 1) { shape(0.06 * k, 0.56 * k, 0.34 * k + b); M.want.back += 0.05 * k; M.stride(m, stand(0.17)); M.body(P, m, 8); M.swingArms(P, m); onKnees(k); head(0, 0.8, 0.05); return; }
   if (style === 2) {
     // back with the foot, and through the grass with it

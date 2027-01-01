@@ -18,11 +18,11 @@ export const MAX_ACTORS = 17;
 const HEAD = 20, BALL_AT = 7, SPIN_AT = 10, WAY_AT = 14, TURN_AT = 17, POSE = 7, RODS = 10, BONES = BONE_COUNT * 4, FACE = BONES + 7 + POSE, ACTOR = FACE + 1, RODS_AT = HEAD + MAX_ACTORS * ACTOR, STRIDE = RODS_AT + RODS * POSE;
 
 export interface Actor { who: Person | null; rig: Rig; bat: Pose | null; /** what the face shows: a mood's place in FEELINGS, and how strongly after the point */ feels: number }
-export const FEELINGS: readonly Mood[] = ['calm', 'focus', 'surprise', 'smile', 'joy', 'effort', 'dismay'];
+export const FEELINGS: readonly Mood[] = ['calm', 'focus', 'surprise', 'smile', 'joy', 'effort', 'dismay', 'squint', 'blow', 'talk', 'shout', 'roar'];
 const feel = (kind: Mood, amount: number): number => FEELINGS.indexOf(kind) + clamp(amount, 0, 0.99);
 const ACTS: Partial<Record<Person['act'], number>> = {
-  appeal: feel('effort', 0.85), celebrate: feel('joy', 0.95), raise: feel('joy', 0.8), clap: feel('smile', 0.75), despair: feel('dismay', 0.85),
-  dive: feel('effort', 0.8), diveIn: feel('effort', 0.8), slide: feel('effort', 0.5), throw: feel('effort', 0.6), stump: feel('effort', 0.4), run: feel('effort', 0.3), chat: feel('smile', 0.45), gloves: feel('smile', 0.6), hail: feel('smile', 0.25),
+  appeal: feel('shout', 0.95), celebrate: feel('roar', 0.95), raise: feel('joy', 0.8), clap: feel('smile', 0.75), despair: feel('dismay', 0.85),
+  dive: feel('effort', 0.8), diveIn: feel('effort', 0.8), slide: feel('effort', 0.5), throw: feel('effort', 0.6), stump: feel('effort', 0.4), run: feel('effort', 0.3), chat: feel('talk', 0.95), gloves: feel('smile', 0.6), hail: feel('smile', 0.25),
   catch: feel('focus', 0.8), gather: feel('focus', 0.5), take: feel('focus', 0.6), ready: feel('focus', 0.45), crouch: feel('focus', 0.6),
 };
 export interface Stage {
@@ -69,11 +69,27 @@ export const seamOff = (kind: DeliveryKind): number => { const d = DELIVERIES[ki
 /** The ball as this delivery lets go of it. */
 export function letGo(m: MatchController, q: Quat): void { const b = m.ball; holdSeam(q, b.wx, b.wy, b.wz, m.delivery ? seamOff(m.delivery.kind) : 0.05, b.shiny); }
 
+/** What is on a man's face just now: what he is doing, what has just happened to him, and whose turn it is to speak. */
+function faceOf(m: MatchController, p: Person, n: number): number {
+  if (p === m.facing || (p === m.bowler && m.phase === 'runup')) return feel('focus', 0.8);
+  // two men talking take turns: one speaks, the other listens with half a smile
+  if (p.act === 'chat') return Math.floor(m.now / 2.3 + (p === m.company.scene?.who || p === m.striker ? 0 : 1)) % 2 ? feel('smile', 0.5) : ACTS.chat!;
+  // beaten: the batter blows out his cheeks, the bowler cannot believe it
+  if (m.phase === 'dead' && m.last?.shot?.id === 'miss' && p.act !== 'appeal') {
+    if (p === m.striker && m.phaseT > 0.25 && m.phaseT < 1.9) return feel('blow', 0.85);
+    if (p === m.bowler && m.phaseT < 2.2) return feel('dismay', 0.75);
+  }
+  const given = ACTS[p.act];
+  if (given !== undefined) return given;
+  // and between balls no side has one and the same face
+  return m.phase === 'setup' && (n * 7 + m.nth * 3) % 5 === 0 ? feel('squint', 0.4) : 0;
+}
+
 /** Reads the match as it stands. Call after `match.pose()`. */
 export function capture(m: MatchController, s: Stage): Stage {
   let n = 0;
   const batting = m.everyoneBatting();
-  const add = (p: Person, bat: boolean): void => { if (n >= MAX_ACTORS) return; const a = s.actors[n++]; a.who = p; a.rig = p.rig; a.feels = p === m.facing || (p === m.bowler && m.phase === 'runup') ? feel('focus', 0.8) : ACTS[p.act] ?? 0; if (bat) m.batOf(p, (a.bat ??= makePose())); else a.bat = null; };
+  const add = (p: Person, bat: boolean): void => { if (n >= MAX_ACTORS) return; const a = s.actors[n++]; a.who = p; a.rig = p.rig; a.feels = faceOf(m, p, n); if (bat) m.batOf(p, (a.bat ??= makePose())); else a.bat = null; };
   for (const p of m.men) add(p, false);
   for (const p of batting) add(p, true);
   for (const p of m.umpires) add(p, false);

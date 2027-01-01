@@ -108,8 +108,8 @@ export class Director {
       again((['side', 'front', 'arm'] as const)[this.turn++ % 3], hit, 0.62, 0.85, 0.28);
       return;
     }
-    // so close: the man who bowled it
-    if (f.beaten && f.total === 0 && m.match.format.id !== 'nets' && !m.humanBowls) { add({ on: 'wait', seconds: 0.35 }); add({ on: 'shot', shot: 'groan', who: b.bowler, seconds: 1.75 }); return; }
+    // so close: the man who bowled it (not at the end of an over, when everybody walks across in front of him)
+    if (f.beaten && !f.over && f.total === 0 && m.match.format.id !== 'nets' && !m.humanBowls) { add({ on: 'wait', seconds: 0.35 }); add({ on: 'shot', shot: 'groan', who: b.bowler, seconds: 1.9 }); return; }
     if (f.milestone) { add({ on: 'wait', seconds: 0.6 }); add({ on: 'shot', shot: 'striker', who: b.striker, seconds: 3.2 }); }
   }
 

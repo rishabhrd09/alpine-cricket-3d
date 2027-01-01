@@ -7,7 +7,7 @@
 //   ?s=figures&set=strip&a=dive,throw&times=0.2,0.5   fielding actions; a=bowl:pace or a=umpire signals (signal:six)
 //   ?s=figures&set=api             makes one of everything, calls every method, disposes it, reports
 //   ?s=figures&set=equipment&show=all|bat|ball|wicket|helmet   the same as ?s=equipment
-//   on any of them: mood=smile|joy|effort|focus|surprise|dismay, amount=0..1, watch=x,y,z, settle=frames before the picture
+//   on any of them: mood=smile|joy|effort|focus|surprise|dismay|squint|blow|talk|shout|roar, amount=0..1, watch=x,y,z, settle=frames before the picture
 //   further: kit=whites|gold|navy, lod=0..2, skin=0..5, build=0..1, seed=n, female, gear=cap|helmet|hat|none, sleeves=long, jumper, shades, beard=0..1, hair=name, hide, grime=0..1, yaw=deg
 import * as THREE from 'three';
 import type { LabContext } from './lab.ts';

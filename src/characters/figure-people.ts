@@ -11,7 +11,7 @@ import type { FigureSpec } from './figure.ts';
 import { B } from './skeleton.ts';
 
 /** How a face can move; the order is that of the uniform in the shader. */
-export const MOODS = ['blink', 'focus', 'surprise', 'smile', 'joy', 'effort', 'dismay'] as const;
+export const MOODS = ['blink', 'focus', 'surprise', 'smile', 'joy', 'effort', 'dismay', 'squint', 'talk', 'blow'] as const;
 export type MoodName = (typeof MOODS)[number];
 
 export type Cut = 'textured' | 'crop' | 'parted' | 'quiff' | 'curly' | 'waves' | 'buzz' | 'coils' | 'bald' | 'tail';

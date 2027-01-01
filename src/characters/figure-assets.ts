@@ -142,16 +142,18 @@ export interface FaceMaps {
   iris: THREE.Texture;
   /** over the face box: beard, moustache, lips, sun cream */ mask: THREE.DataTexture;
   /** over the head's whole chart: density of hair, height above its edge */ scalp: THREE.DataTexture;
+  /** over the face box, in millimetres (see RELIEF in figure-material.ts): folds that are always there, lines of a raised brow, of a smile, of a frown */ relief: THREE.DataTexture;
 }
 async function loadFaceMaps(low: boolean, a: number): Promise<FaceMaps> {
-  const [fine, strands, iris, mask, scalp] = await Promise.all([
+  const [fine, strands, iris, mask, scalp, relief] = await Promise.all([
     loadPlanes(new URL('./assets/fine.webp', import.meta.url), 'skin-fine', 512, 512, 4, a, true),
     loadPlanes(new URL('./assets/strands.webp', import.meta.url), 'strands', low ? 512 : 1024, low ? 512 : 1024, 3, a),
     loadImage(new URL('./assets/iris.webp', import.meta.url), 'iris', { srgb: true, anisotropy: a }),
     loadPlanes(new URL('./assets/facemask.webp', import.meta.url), 'face-mask', low ? 256 : 512, low ? 434 : 868, 4, a),
     loadPlanes(new URL('./assets/scalp.webp', import.meta.url), 'scalp', 512, 928, 2, a),
+    loadPlanes(new URL('./assets/relief.webp', import.meta.url), 'skin-relief', low ? 512 : 1024, low ? 867 : 1733, 4, a),
   ]);
-  return { fine, strands, iris, mask, scalp };
+  return { fine, strands, iris, mask, scalp, relief };
 }
 
 /**

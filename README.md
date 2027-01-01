@@ -261,7 +261,7 @@ Four readings show how well the camera sees you: distance, light, frames per sec
 - **Decisions:** run-outs, stumpings, no-balls and leg-before with a review system: an edge detector, ball tracking with umpire's call, and a limited number of reviews.
 - **Pictures:** nine cameras, changed at any moment of a ball, television close-ups between balls, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
 - **Light and weather:** morning dew, midday, golden hour, floodlit dusk and overcast, each changing how the ball swings, seams and bounces. Drizzle wets the paving and the grass, and snow whitens the slopes and the trees.
-- **People:** the players have faces of their own, look where the ball is, and show how the game is going. The crowd chats, sips tea, claps, and gets to its feet for a six.
+- **People:** the players have faces of their own, look where the ball is, and show how the game is going: they shout for a wicket, talk between balls, puff out their cheeks after a near miss. The crowd chats, sips tea, claps, and gets to its feet for a six.
 
 ## What it needs
 

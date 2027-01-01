@@ -443,7 +443,7 @@ export class MatchController implements PlayHost {
   /** The non-striker keeps out of the bowler's way; the batters pass on opposite sides. */
   private lane(): number { return this.action && this.action.run.release[1] < 0 ? 1.35 : -1.35; }
   private setAction(): void { this.action = planAction(this.profile, this.plan.side, this.plan.wide ?? 0, 0, this.bowler.scale, this.nth); }
-  /** balls set up so far: he bowls no two of them alike */ private nth = 0;
+  /** balls set up so far: he bowls no two of them alike */ nth = 0;
   readonly company = new Company(); /** seconds into the dead time at which the batters set off to meet */ private meeting = Infinity;
 
   /** A person bowling changes over or round the wicket. */
@@ -1208,7 +1208,7 @@ export class MatchController implements PlayHost {
     pl.a.step(s, false); pl.b.step(s, false); pl.settle(this.phaseT, s);
     if (this.leaving && this.phaseT > 1.6) { const [x, y] = this.spotOnGround(74, 27); this.leaving.go(x, y, 1.6); this.leaving.watch(x, y, 1); }
     // (once, and not before the hugs are over)
-    if (this.phaseT > (pl.caught || pl.runOut ? 4.3 : 1.1) && this.deadFor > 1.2 && pl.holder && !this.toss && this.carrier === pl.holder && pl.holder !== this.bowler && !this.quick) {
+    if (this.phaseT > (pl.caught || pl.runOut ? 4.3 : 1.1) && this.deadFor > 1.2 && pl.holder && !this.toss && this.carrier === pl.holder && pl.holder !== this.bowler && !this.quick && (this.bowler.act !== 'despair' || this.bowler.t > 1.65)) {
       const h = pl.holder, d = h.distance(this.bowler.x, this.bowler.y);
       if (d < 45 && !h.busy) { h.do('flick', 0.2); h.t = -0.3; h.watch(this.bowler.x, this.bowler.y, 1); h.solve(this.now); h.hand(_a); this.toss = { by: h, from: [..._a], to: this.bowler, t0: this.now + 0.46, time: clamp(0.5 + d / 17, 0.6, 2.2) }; this.receive(this.bowler, h, this.toss.time + 0.46); }
     }
@@ -1234,6 +1234,9 @@ export class MatchController implements PlayHost {
     this.bowler.led = this.bowling;
     if (this.bowling) { this.bowler.blend(s); const a = this.action as BowlingAction; solveRig(bowlingPose(BP, a, this.runT), this.rigFor(this.bowler)); if (s > 0) this.going = this.wasBowling ? Math.hypot(this.rigB.x - this.bowler.x, this.rigB.y - this.bowler.y) / s : 0; this.bowler.x = this.rigB.x; this.bowler.y = this.rigB.y; this.bowler.hd = this.bowler.dir = this.rigB.yaw; this.bowler.hold = Math.max(0, this.bowler.hold - s); this.wasBowling = true; }
     else if (this.wasBowling) { this.wasBowling = false; const p = this.bowler, gx = p.gx, gy = p.gy, had = pl && p.pace; this.rigB.time = this.now - s; p.adopt(this.rigB, 0.3); p.act = 'move'; p.t = 0; p.v = Math.min(4.5, this.going); if (had) { p.gx = gx; p.gy = gy; } else p.stop(); }
+    // the man it is tossed to follows it through the air
+    const to = this.toss && this.now >= this.toss.t0 && this.now < this.toss.t0 + this.toss.time ? this.toss.to : null;
+    if (to?.act === 'catch' && this.spotOf(_b)) to.watch(_b[0], _b[1], _b[2]);
     for (const m of this.men) { if (moving && !m.busy && m.act !== 'take' && m.act !== 'catch') m.watch(b.x, b.y, clamp(b.z, 0.3, 40)); if (m !== this.bowler || !this.bowling) m.step(s); }
     for (const p of this.bats) { if (this.atBat(p)) continue; if (this.live && !pl?.running) p.watch(b.x, b.y, 1); p.step(s); }
     for (const u of this.umpires) { if (this.live && u.act !== 'signal') u.watch(b.x, b.y, Math.min(20, b.z)); u.step(s); }

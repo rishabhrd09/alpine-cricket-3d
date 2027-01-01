@@ -42,6 +42,7 @@ export interface Cast {
   action: { run: { release: Vec3 } } | null;
   /** set from the moment bat or body has touched the ball */ play: { readonly boundary?: number } | null; atCrease: boolean;
   /** 'setup' while the bowler is still choosing his ball */ phase?: string;
+  /** how many balls have been set up, so that two pictures of the same kind need not be framed alike */ nth?: number;
 }
 
 export interface CameraWorld {
@@ -155,6 +156,8 @@ export class CameraRig {
   private frame(s: Stage, m: Cast, w: Aim): void {
     const b = this.b, os = offSign(m.hand), hit = this.struck, live = s.live && m.play !== null && s.ballOn, st = m.striker.rig, bw = m.bowler.rig, portrait = this.portrait;
     const set = (ex: number, ey: number, ez: number, ax: number, ay: number, az: number, fov: number): void => { w.eye[0] = ex; w.eye[1] = ey; w.eye[2] = ez; w.at[0] = ax; w.at[1] = ay; w.at[2] = az; w.fov = fov * portrait; };
+    // the last third of a picture of one man: in to his face, wherever he holds his head
+    const close = (r: Rig, u: number, fov: number): void => { eyesAt(r, v); w.at[0] = lerp(w.at[0], v[0], u); w.at[1] = lerp(w.at[1], v[1], u); w.at[2] = lerp(w.at[2], v[2] - 0.05, u); w.fov = lerp(w.fov, fov * portrait, u); };
     // until he lets go of it the ball is in the bowler's hand
     switch (this.shot === 'ball' && !m.play && !(s.live && s.ballOn) ? 'bowler' : this.shot) {
       case 'broadcast': {
@@ -253,7 +256,7 @@ export class CameraRig {
       case 'umpire': case 'striker': case 'walk': {
         const p = this.subject?.rig ?? m.umpires[0].rig, z = 1.42 * p.scale;
         if (this.shot === 'umpire') { set(p.x + Math.cos(p.yaw + 0.22) * 4.3, p.y + Math.sin(p.yaw + 0.22) * 4.3, 1.5, p.x, p.y, z, 30); w.focus = 4.3; }
-        else if (this.shot === 'striker') { const a = p.yaw - 0.5 + this.t * 0.035; set(p.x + Math.cos(a) * 3.6, p.y + Math.sin(a) * 3.6, 1.45, p.x, p.y, z * 0.96, 27); w.focus = 3.6; }
+        else if (this.shot === 'striker') { const a = p.yaw - 0.5 + this.t * 0.035; set(p.x + Math.cos(a) * 3.6, p.y + Math.sin(a) * 3.6, 1.45, p.x, p.y, z * 0.96, 27); w.focus = 3.6; close(p, smooth(0.5, 1.7, this.t), 14); }
         else { const a = p.yaw + 0.3; set(p.x + Math.cos(a) * 5.2, p.y + Math.sin(a) * 5.2, 1.3, p.x, p.y, z * 0.9, 27); w.focus = 5; }
         w.body = 0.3; w.head = 0.2;
         break;
@@ -263,23 +266,26 @@ export class CameraRig {
         const p = this.subject?.rig ?? bw, x = this.subject ? this.subject.gx : bw.x, y = this.subject ? this.subject.gy : bw.y;
         if (this.cutNext) { const d = Math.atan2(y - p.y, x - p.x) + 0.3 * os; this.spot[0] = x + Math.cos(d) * 3.4; this.spot[1] = y + Math.sin(d) * 3.4; }
         set(this.spot[0], this.spot[1], 1.5, p.x, p.y, 1.36 * p.scale, 24); w.head = 0.12; w.focus = Math.hypot(this.spot[0] - p.x, this.spot[1] - p.y);
+        close(p, Math.max(smooth(2.4, 0.5, Math.hypot(x - p.x, y - p.y)), smooth(0.5, 1.5, this.t)), clamp(62 / Math.max(w.focus, 1), 9, 16));
         break;
       }
       case 'groan': {
         const p = this.subject?.rig ?? bw, a = Math.PI + 0.32 * os;
         set(p.x + Math.cos(a) * 5.4, p.y + Math.sin(a) * 5.4, 1.35, p.x, p.y, 1.28 * p.scale, 24); w.body = 0.3; w.head = 0.2; w.focus = 5.4;
+        close(p, smooth(0.15, 1.1, this.t), 12);
         break;
       }
       case 'kit': {
         // from the off side, a little up the pitch
         const p = this.subject?.rig ?? st, a = os * (0.95 - this.t * 0.03);
         set(p.x + Math.cos(a) * 3.7, p.y + Math.sin(a) * 3.7, 1.42, p.x, p.y, 1.3 * p.scale, 27); w.body = 0.3; w.head = 0.25; w.focus = 3.7;
+        if ((m.nth ?? 0) & 2) close(p, smooth(0.3, 1.3, this.t), 14.5);
         break;
       }
       case 'words': {
         // two of the fielding side: from the wicket, both in the picture if they stand close, else over the shoulder of the one who points
         const p = this.subject?.rig ?? bw, q = this.mate?.rig ?? p, d = Math.hypot(q.x - p.x, q.y - p.y), near = d < 5;
-        if (near) { const x = (p.x + q.x) / 2, y = (p.y + q.y) / 2, a = Math.atan2(-y, 3 - x) + 0.25 * os; set(x + Math.cos(a) * 6.2, y + Math.sin(a) * 6.2, 1.5, x, y, 1.3, 25); w.focus = 6.2; }
+        if (near) { const x = (p.x + q.x) / 2, y = (p.y + q.y) / 2, a = Math.atan2(-y, 3 - x) + 0.25 * os; set(x + Math.cos(a) * 6.2, y + Math.sin(a) * 6.2, 1.5, x, y, lerp(1.5, 1.3, smooth(1.5, 4, d)), clamp(3.6 + 4.7 * (d + 1), 12, 25)); w.focus = 6.2; }
         else { const a = Math.atan2(p.y - q.y, p.x - q.x) + 0.42; set(p.x + Math.cos(a) * 3.3, p.y + Math.sin(a) * 3.3, 1.72, p.x + (q.x - p.x) * 0.25, p.y + (q.y - p.y) * 0.25, 1.35, 30); w.focus = 3.3; }
         w.body = 0.3; w.head = 0.25;
         break;

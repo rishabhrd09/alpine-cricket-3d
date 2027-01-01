@@ -9,9 +9,15 @@ import type { RigSkeleton } from './figure-rig.ts';
 import { B, type Rig } from './skeleton.ts';
 
 /** What a face can be told to show. */
-export type Mood = 'calm' | 'focus' | 'surprise' | 'smile' | 'joy' | 'effort' | 'dismay';
+export type Mood = 'calm' | 'focus' | 'surprise' | 'smile' | 'joy' | 'effort' | 'dismay' | 'squint' | 'blow' | 'talk' | 'shout' | 'roar';
 
-const BLINK = MOODS.indexOf('blink'), FOCUS = MOODS.indexOf('focus'), SMILE = MOODS.indexOf('smile'), EFFORT = MOODS.indexOf('effort'), HEAD = B.HEAD;
+const [BLINK, FOCUS, SURPRISE, SMILE, JOY, EFFORT, DISMAY, SQUINT, TALK, BLOW] = MOODS.map((_, i) => i), HEAD = B.HEAD;
+/** What is more than one thing at once: a word with a smile, an appeal with the whole face, a roar of joy. */
+const MIX: Partial<Record<Mood, readonly (readonly [number, number])[]>> = {
+  joy: [[JOY, 0.94], [SQUINT, 0.42], [SURPRISE, 0.08]], dismay: [[DISMAY, 1], [SQUINT, 0.15]], focus: [[FOCUS, 1], [SQUINT, 0.12]], talk: [[SMILE, 0.42]], shout: [[SURPRISE, 0.38], [EFFORT, 0.26]], roar: [[JOY, 0.82], [EFFORT, 0.20], [SQUINT, 0.35]], blow: [[BLOW, 1]],
+};
+/** Seconds in which each comes up and dies away: a start is quick, a smile spreads and lingers. */
+const RISE = [0, 0.15, 0.05, 0.20, 0.12, 0.07, 0.22, 0.20, 0.035, 0.12], FALL = [0, 0.30, 0.26, 0.60, 0.45, 0.22, 0.55, 0.50, 0.050, 0.20];
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const ramp = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** Share of the way to a goal in `dt` when it takes about `time` to get there. */
@@ -23,8 +29,14 @@ export class Life {
   private readonly temper: number;
   private seed: number;
   private last = -1;
-  private mood = 0;
+  private kind: Mood = 'calm';
   private strength = 0;
+  /** seconds he has felt so */ private held = 0;
+  private readonly goal = new Float32Array(MOODS.length);
+  /** speech: how wide the mouth wants to be and how round, until when, and whether he is between two sentences */ private readonly vowel = [0, 0];
+  private vowelTill = 0;
+  private silent = false;
+  private phraseTill = 0;
   private readonly show = new Float32Array(MOODS.length);
   private blinkAt: number;
   private blink = 1;
@@ -41,12 +53,16 @@ export class Life {
   private readonly trail = new Float32Array(3);
   private readonly limbs = new Float32Array(12);
   private started = false;
+  /** how deep the lines of this face are */ private readonly age: number;
   /** speed of the busiest limb, m/s */ private hard = 0;
 
   constructor(uniforms: FigureUniforms, bones: RigSkeleton, seed: number, umpire: boolean) {
     this.u = uniforms; this.bones = bones; this.seed = (seed * 2654435761) >>> 0;
     this.temper = 0.20 + 0.20 * this.rnd() + (umpire ? 0.12 : 0);
     this.blinkAt = this.rnd() * 4; this.breath = this.rnd() * 6;
+    this.age = umpire ? 1.25 : 0.72 + 0.28 * this.rnd();
+    uniforms.uLines.value.set(this.age, 0, 0, 0);
+    uniforms.uSkew.value = (this.rnd() - 0.5) * 0.44;
   }
 
   /** The eyes go to this point (pitch frame, like the ball) until told otherwise; without arguments they wander. */
@@ -54,9 +70,10 @@ export class Life {
     this.lookAt = x !== undefined;
     if (x !== undefined) { this.target[0] = x; this.target[1] = y ?? 0; this.target[2] = z ?? 1.6; }
   }
-  /** The face eases into one mood at a time; 'calm' lets it go. */
+  /** The face eases from whatever it shows into this; 'calm' lets it go. */
   feel(kind: Mood, amount: number): void {
-    this.mood = kind === 'calm' ? 0 : MOODS.indexOf(kind); this.strength = kind === 'calm' ? 0 : clamp(amount, 0, 1);
+    if (kind !== this.kind) { this.held = 0; this.phraseTill = 0; this.kind = kind; }
+    this.strength = kind === 'calm' ? 0 : clamp(amount, 0, 1);
   }
 
   /** After the skeleton has been posed. `face` is off for figures too far away to have one. */
@@ -106,16 +123,22 @@ export class Life {
   }
 
   private face(root: THREE.Object3D, dt: number): void {
-    const { show, u } = this, now = this.now;
+    const { show, goal, u, kind } = this, now = this.now;
+    this.held += dt;
+    // no expression is held still: it swells and sinks a little, and the widest grin settles into a smile
+    const strength = this.strength * (1 + 0.10 * Math.sin(now * 1.7 + this.temper * 40) + 0.06 * Math.sin(now * 3.9 + this.temper * 90)), tire = kind === 'joy' || kind === 'roar' ? 0.45 * ramp(1.4, 3.6, this.held) : 0;
     // the strain of a swing or a delivery stroke shows by itself
     const strain = 0.75 * ramp(5.5, 11, this.hard), busy = Math.max(this.strength, strain);
-    for (let i = 1; i < show.length; i++) {
-      let goal = i === this.mood ? this.strength : 0;
-      if (i === EFFORT) goal = Math.max(goal, strain, 0.12 * this.tired);
-      else if (i === SMILE && this.mood !== i) goal = this.temper * (1 - busy);
-      else if (i === FOCUS && this.mood !== i) goal = this.lookAt ? 0.08 * (1 - busy) : 0;
-      show[i] += (goal - show[i]) * ease(dt, goal > show[i] ? 0.07 : 0.28);
-    }
+    goal.fill(0);
+    const mix = MIX[kind];
+    if (mix) for (const [i, w] of mix) goal[i] = w * strength * (1 - tire);
+    else if (kind !== 'calm') goal[MOODS.indexOf(kind as (typeof MOODS)[number])] = strength;
+    goal[SMILE] = Math.max(goal[SMILE], tire * 1.3 * strength, kind === 'smile' ? 0 : this.temper * (1 - busy));
+    goal[EFFORT] = Math.max(goal[EFFORT], strain, 0.12 * this.tired);
+    if (kind !== 'focus' && this.lookAt) goal[FOCUS] = Math.max(goal[FOCUS], 0.08 * (1 - busy));
+    goal[SQUINT] = Math.max(goal[SQUINT], this.glare(root) * (1 - 0.6 * goal[JOY]));
+    this.speak(goal, kind);
+    for (let i = 1; i < show.length; i++) show[i] += (Math.min(1, goal[i]) - show[i]) * ease(dt, goal[i] > show[i] ? RISE[i] : FALL[i]);
     this.eyes(root, dt);
     if (now > this.blinkAt) { this.blink = 0; this.blinkAt = now + 1.8 + 4.5 * this.rnd() * (this.lookAt ? 1.4 : 1); }
     this.blink += dt;
@@ -124,6 +147,31 @@ export class Life {
     // the upper lid goes with the eye when it looks down
     show[BLINK] = Math.max(lid * lid * (3 - 2 * lid), clamp(-this.gaze[1] * 0.45, 0, 0.15));
     u.uMood.value.set(show);
+    // skin folds where the muscles under it draw together
+    u.uLines.value.set(this.age, Math.min(1, show[SURPRISE] * 0.95 + show[DISMAY] * 0.7 + show[BLOW] * 0.35) * this.age, Math.min(1, show[SMILE] * 0.62 + show[JOY] + show[EFFORT] * 0.15 + show[SQUINT] * 0.28) * this.age, Math.min(1, show[EFFORT] + show[FOCUS] * 0.55 + show[DISMAY] * 0.3 + show[SQUINT] * 0.45) * this.age);
+  }
+
+  /** How far the sun in his face, or a ball high up in a bright sky, makes him narrow his eyes. */
+  private glare(root: THREE.Object3D): number {
+    const sun = ATMO[1];
+    if (sun < 0.04 || ATMO[28] > 0.5) return 0;
+    // the way the face looks: forward is -z in the rest pose
+    const t = this.bones.turn, o = HEAD * 4, x = t[o], y = t[o + 1], z = t[o + 2], w = t[o + 3], fx = -2 * (x * z + w * y), fy = -2 * (y * z - w * x), fz = -(1 - 2 * (x * x + y * y)), a = root.rotation.y, c = Math.cos(a), s = Math.sin(a);
+    const facing = (fx * c + fz * s) * ATMO[0] + fy * ATMO[1] + (-fx * s + fz * c) * ATMO[2], peak = this.u.uWear.value.x > 0 ? 0.45 : 1;
+    return Math.max(0.42 * ramp(0.35, 0.9, facing) * peak, this.lookAt ? 0.45 * ramp(0.10, 0.34, this.gaze[1] + Math.asin(clamp(fy, -1, 1)) * 0.6) : 0);
+  }
+
+  /** Words: a mouth that opens and rounds a handful of times a second, in sentences with a breath between them; or one long shout. */
+  private speak(goal: Float32Array, kind: Mood): void {
+    const now = this.now, loud = kind === 'shout' ? 1 : kind === 'roar' ? 0.62 : kind === 'talk' ? 0.55 : 0;
+    // out of breath he takes it through his mouth
+    goal[TALK] = Math.max(goal[TALK], 0.30 * this.tired * (0.7 + 0.3 * Math.sin(this.breath)));
+    if (!loud || !this.strength) return;
+    if (kind !== 'talk') { goal[TALK] = Math.max(goal[TALK], loud * this.strength * (0.86 + 0.14 * Math.sin(now * 9 + this.temper * 50)) * (1 - 0.7 * ramp(1.1, 2.2, this.held))); return; }
+    if (now > this.phraseTill) { this.silent = this.held > 0.05 && !this.silent; this.phraseTill = now + (this.silent ? 0.35 + 1.3 * this.rnd() : 0.9 + 1.9 * this.rnd()); }
+    if (now > this.vowelTill) { this.vowel[0] = this.rnd() < 0.24 ? 0.04 : 0.22 + 0.78 * this.rnd(); this.vowel[1] = this.rnd() < 0.3 ? 0.35 * this.rnd() : 0; this.vowelTill = now + 0.085 + 0.13 * this.rnd(); }
+    if (this.silent) return;
+    goal[TALK] = Math.max(goal[TALK], loud * this.strength * this.vowel[0]); goal[BLOW] = Math.max(goal[BLOW], this.strength * this.vowel[1]);
   }
 
   private eyes(root: THREE.Object3D, dt: number): void {

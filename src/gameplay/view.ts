@@ -16,7 +16,7 @@ import type { BallSize } from './ball-look.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
 import { FEELINGS } from './stage.ts';
-import type { Stage } from './stage.ts';
+import type { Actor, Stage } from './stage.ts';
 import { teamOf } from './teams.ts';
 import type { Team } from './teams.ts';
 
@@ -96,6 +96,12 @@ export class MatchView {
     for (const p of todo.slice(0, budget)) this.figure(p);
     return Math.max(0, todo.length - budget);
   }
+  /** Whoever stands within a few steps of a man who is talking: he looks at him. */
+  private near(s: Stage, a: Actor): Actor | null {
+    let best: Actor | null = null, bd = 3.2;
+    for (let i = 0; i < s.count; i++) { const o = s.actors[i], d = Math.hypot(o.rig.x - a.rig.x, o.rig.y - a.rig.y); if (o !== a && o.who && d < bd) { bd = d; best = o; } }
+    return best;
+  }
   private key(p: Person): string { return p.player ? `${p.team}/${p.player.id}/${p.role === 'batter' ? 'bat' : p.lid ? 'close' : p.role === 'bowler' ? 'bowl' : 'field'}/${p.player.name}` : `umpire/${p.seed}`; }
   private figure(p: Person): Figure {
     const k = this.key(p);
@@ -132,7 +138,9 @@ export class MatchView {
       f.root.visible = true;
       f.setMood(FEELINGS[Math.floor(a.feels)], a.feels % 1);
       // eyes on the ball; whoever has it in the hand looks at the stumps he is bowling at
-      if (!s.ballOn || !s.live || FEELINGS[Math.floor(a.feels)] === 'joy' || FEELINGS[Math.floor(a.feels)] === 'dismay') f.watch(); else if (Math.hypot(b0[0] - a.rig.x, b0[1] - a.rig.y) < 1.1 && !a.bat) f.watch(a.rig.x > 9 ? 0 : L, 0, 0.7); else f.watch(b0[0], b0[1], b0[2]);
+      const mood = FEELINGS[Math.floor(a.feels)], mate = p.act === 'chat' ? this.near(s, a) : null;
+      if (mate) f.watch(mate.rig.x, mate.rig.y, 1.64);
+      else if (!s.ballOn || !s.live || mood === 'joy' || mood === 'roar' || mood === 'dismay') f.watch(); else if (Math.hypot(b0[0] - a.rig.x, b0[1] - a.rig.y) < 1.1 && !a.bat) f.watch(a.rig.x > 9 ? 0 : L, 0, 0.7); else f.watch(b0[0], b0[1], b0[2]);
       f.apply(a.rig, dt);
       toScene([a.rig.x, a.rig.y, 1], s.end, _v);
       const size = (1.8 * px * lod) / Math.max(0.5, _v.distanceTo(cam.position));

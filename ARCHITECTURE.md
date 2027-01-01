@@ -111,6 +111,8 @@ One skeleton of 30 bones drives everybody. Walking, running, throwing and pickin
 
 Twenty-two invented people have faces of their own, sixteen of them players, and two can be mixed into a third. Their heads are made by a script from the ICT Face Model (MIT), skin and hands from CC0 MakeHuman pictures and shapes, packed into `characters/assets/` with hair, folds and stubble made for the game ([what each file holds](src/characters/assets/README.md)). `figure-life.ts` keeps them alive: they blink, breathe harder after a run, follow the ball with their eyes, and show strain, joy or disappointment, in replays too. Cloth moves with the wind and the wearer. There are three levels of detail per person.
 
+Ten expressions are packed with each face (`MOODS` in `figure-people.ts`). `figure-life.ts` mixes them into what a man feels, with a rise and a fall of their own, a little unevenness from left to right, speech, and a squint against the sun; `stage.ts` decides who feels what and whose turn it is to talk. The lines that come with them are four planes of relief in `relief.webp` (at rest, brow raised, smiling, frowning), blended in the shader as the muscles draw together. `figure-mouth.ts` makes the teeth, gums and the dark behind them.
+
 ## Telling the match
 
 `narrator.ts` listens to the events of the match, as the sounds and the cameras do, and gathers the facts of each ball. `commentary.ts` turns them into a sentence, and does not use one again while it is still in the ear. `awards.ts` reads the finished cards for the best stand, the best figures and the player of the match. `core/voice.ts` reads lines aloud with voices installed on the computer, never with one that needs the network.
