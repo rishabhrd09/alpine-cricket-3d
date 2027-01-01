@@ -11,7 +11,7 @@
 // decided here: the ball either gets past the bat into a pad or it does not.
 //
 // Written for a right-hander with the off side at -y; a left-hander is the mirror image.
-import { DEG, clamp, clamp01, lerp, smooth } from '../core/math.ts';
+import { DEG, clamp, clamp01, lerp, smooth, wrapAngle } from '../core/math.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
 import { BALL, BAT, copyPose, makeCapsule, makePose, qRotate } from '../physics/cricket-ball.ts';
 import type { Capsule, Pose } from '../physics/cricket-ball.ts';
@@ -54,6 +54,11 @@ class Glide {
   }
   /** Is found `d` further on, and goes to the same place from there. */
   shift(d: number): void { const { to, end } = this; this.x += d; this.go(to, Math.max(this.t0 + this.T, this.t + 0.12), end); }
+  /** Where it will be at `t`, if nothing changes. */
+  at(t: number): number {
+    const u = t - this.t0;
+    return u >= this.T ? this.to + this.end * (u - this.T) : this.x0 + u * (this.v0 + u * (0.5 * this.a0 + u * (this.c3 + u * (this.c4 + u * this.c5))));
+  }
   step(t: number): number {
     this.t = t;
     const u = t - this.t0;
@@ -105,6 +110,8 @@ class Foot {
     this.t0 = t; this.t1 = t1; this.high = d > 0.025 || high > 1 ? Math.min(0.1, 0.022 + d * 0.13) * high : 0;
   }
   step(t: number): void { this.t = t; for (const g of this.all) g.step(t); if (this.next && t >= this.next[4]) this.begin(); else if (this.way && t >= this.way[this.leg][6]) { if (this.leg < this.way.length - 1) this.go(this.leg + 1, this.way[this.leg][6]); else this.way = null; } }
+  /** Whether it is on the ground at `t`, a moment from now, as far as is known. */
+  down(t: number): boolean { return t >= this.t1 && !(this.next && t > this.next[4]); }
   /** 0 to 1 through the step */
   get u(): number { return clamp01((this.t - this.t0) / (this.t1 - this.t0)); }
   private get vz(): number { const u = this.u; return this.base.v + (this.high && u > 0 && u < 1 ? (this.high * 32 * u * (1 - u) * (1 - 2 * u)) / (this.t1 - this.t0) : 0); }
@@ -596,7 +603,7 @@ export class BatterBody {
   private readonly trialPose: BodyPose = makeBodyPose();
 
   /** the push `within` gave the bat, and when */ private readonly shove: Vec3 = [0, 0, 0]; private shoveT = -9;
-  /** how far the hips have come down for the length of the stride */ private sag = 0; private sagV = 0; private tuck = 1; /** how far the bottom hand has let go */ private off = 0; /** where the head points */ private readonly facing: Vec3 = [0, 0, 0];
+  /** how far the hips have come down for the length of the stride */ private sag = 0; private sagV = 0; private tuck = 1; /** how far the bottom hand has let go */ private off = 0; /** which way the head points, round and down, and how fast it is turning */ private readonly facing: [number, number] = [0, 0]; private readonly facingV: [number, number] = [0, 0]; private blind = true;
 
   /** Lets it go: hands high inside the line, or swaying back from a short one. */
   leave(t: number, line: number, height: number): void {
@@ -842,7 +849,7 @@ export class BatterBody {
       const toe = out.p[2] + qRotate(out.q, 0, 1, 0, _q)[2] * BAT.toe;
       if (toe < 0.025) out.p[2] += 0.025 - toe;
       // the ball decides where the bat is while it is near; before and after that, the arms and the body do
-      return this.within(out, Math.max(smooth(-0.05, -0.1, gone), smooth(0.018, 0.055, gone)), t);
+      return this.within(out, Math.max(smooth(-0.004, -0.03, gone), smooth(0.018, 0.055, gone)), t);
     }
     if (this.mode === 'raw') { copyPose(out, this.rawBat); if (t < this.blendTo) { this.carried(this.from.g, this.from.a, this.from.f, _u); this.in.mix(_u, out, smooth(this.tMode, this.blendTo, t), out); } return out; }
     if (this.mode === 'hold') return this.easeBat(t, out);
@@ -989,11 +996,16 @@ export class BatterBody {
       need = Math.max(need, lack * (F.planted ? 1 : Math.max(smooth(0.5, 0.95, u), 1 - smooth(0, 0.3, u))));
     }
     // the hips are already on their way down while a long stride is in the air, and come up again in their own time
+    // (he knows where he is stepping: what the legs will need in a moment he begins to give now)
+    for (const d of SOON) need = Math.max(need, this.short(t + d));
     if (!(dt > 0 && dt < 0.1)) { this.sag = need; this.sagV = 0; }
-    else { const y = need > this.sag ? 44 : 14, j = this.sag - need, q = this.sagV + j * y, e = Math.exp(-y * dt); this.sag = clamp(need + (j + q * dt) * e, this.sag - 2.2 * dt, this.sag + 2.2 * dt); this.sagV = clamp((this.sagV - q * y * dt) * e, -2.2, 2.2); }
+    else {
+      const y = need > this.sag ? 26 : 13, j = this.sag - need, was = this.sagV, q = was + j * y, v = (was - q * y * dt) * Math.exp(-y * dt);
+      this.sagV = clamp(clamp(v, was - 55 * dt, was + 55 * dt), -2.2, 2.6); this.sag = Math.max(0, this.sag + this.sagV * dt);
+    }
     // and never higher than the leg he stands on lets them be
     // (a foot come down out of reach pulls him down to it quickly, not at once)
-    if (held > this.sag) this.sag = dt > 0 && dt < 0.1 ? Math.min(held, this.sag + 4.2 * dt) : held;
+    if (held > this.sag) { const to = dt > 0 && dt < 0.1 ? Math.min(held, this.sag + 4.2 * dt) : held; if (dt > 0) this.sagV = Math.max(this.sagV, Math.min(2.6, (to - this.sag) / dt)); this.sag = to; }
     P.pz -= this.sag;
     // where that puts the shoulders: the bat is held against them
     this.shoulders(P, _p); const T = this.T; T[0] = _p[0]; T[1] = _p[1] * m; T[2] = _p[2]; T[3] = g.yaw.x + g.twist.x;
@@ -1003,10 +1015,10 @@ export class BatterBody {
     this.hands(P, t, dt);
     // bat on ball: there the hands have to be, and what the plan did not foresee the body makes up for
     const from = sw !== null && this.mode === 'stroke' ? Math.abs(t - sw.tContact) : 9;
-    P.rush = this.mode === 'raw' || from < 0.17; P.stretch = this.mode === 'raw' ? 0.3 : 0.3 * smooth(0.165, 0.045, from);
+    P.rush = this.mode === 'raw' || from < 0.17; P.stretch = this.mode === 'raw' ? 0.3 : 0.3 * smooth(0.02, 0.006, from);
     solveRig(P, this.rig); this.ankles(dt);
     // away from the ball it is the other way round: the bat goes where the top hand can take it
-    const h = fistAt(this.rig, m > 0 ? 0 : 1, _p), a = qRotate(this.bat.q, 0, 1, 0, _q), near = Math.max(this.apart(t), smooth(0.01, 0.035, from));
+    const h = fistAt(this.rig, m > 0 ? 0 : 1, _p), a = qRotate(this.bat.q, 0, 1, 0, _q), near = Math.max(this.apart(t), smooth(0.004, 0.018, from));
     for (let i = 0; i < 3; i++) { this.drawn[i] = near > 0 ? h[i] - this.wanted[i] - a[i] * this.on.top : 0; this.bat.p[i] = lerp(this.bat.p[i], this.wanted[i] + this.drawn[i], near); }
     this.solve(dt);
     // the bat stays where it is in the hand when he lets go with the other one
@@ -1020,6 +1032,20 @@ export class BatterBody {
       const x = _q[0] - _p[0], y = _q[1] - _p[1], z = _q[2] - _p[2], bent = Math.asin(clamp(-(x * _v[0] + y * _v[1] + z * _v[2]) / (Math.hypot(x, y, z) || 1), -1, 1));
       const own = this.feet[(i === 0) === (this.m > 0) ? 0 : 1].p.x, to = clamp(this.heels[i] + bent - ANKLE, 0, Math.max(0, 1.25 - own)); this.heels[i] = dt > 0 && dt < 0.1 ? this.heels[i] + (to - this.heels[i]) * (1 - Math.exp(-22 * dt)) : to;
     }
+  }
+
+  /** By how much the legs will be too short at `t`, a moment from now, for feet that are on the ground then. */
+  private short(t: number): number {
+    const g = this.go, P = this.trialPose, m = this.m, k = this.rig.scale;
+    let most = 0;
+    this.compose(P, g.x.at(t), g.y.at(t), g.z.at(t), g.yaw.at(t), g.twist.at(t), g.lean.at(t), g.side.at(t), g.hinge.at(t));
+    for (let i = 0; i < 2; i++) {
+      const st = this.feet[i], j = (i === 0) === (m > 0) ? 0 : 1;
+      if (!st.down(t)) continue;
+      setFoot(P.feet[j], st.x.at(t), st.y.at(t) * m, st.h.at(t) * m, 0, st.p.at(t), true, st.k.at(t));
+      most = Math.max(most, shortfall(P, j, k));
+    }
+    return most;
   }
 
   private lunged = false; /** the finish has been reached and he begins to come out of it */ private eased = false;
@@ -1228,22 +1254,27 @@ export class BatterBody {
   private readonly eye: Vec3 = [18, 0, 2];
   /** The eyes go straight to the ball; the head turns after them as fast as a neck can, also when the ball flies past him. */
   private follow(P: BodyPose, dt: number): void {
-    const e = this.facing, r = this.rig;
-    jointAt(r, B.HEAD, _p, 0, 0.09, -0.08);
+    const f = this.facing, v = this.facingV, r = this.rig;
+    // (from where the head sits on the shoulders, not from the head itself, or the two would chase each other)
+    jointAt(r, B.SPINE2, _p, 0, 0.337, -0.23);
     // folded up under a bouncer he lets it go over him, and does not wring his neck after it
-    if (this.mode === 'duck' && this.watch[0] < _p[0] + 0.7) { P.lx = _p[0] + e[0] * 8; P.ly = _p[1] + e[1] * 8; P.lz = _p[2] + e[2] * 8; return; }
-    _q[0] = this.eye[0] - _p[0]; _q[1] = this.eye[1] - _p[1]; _q[2] = this.eye[2] - _p[2];
-    // looking down at the ball is done with the eyes as much as with the neck
-    const h = Math.hypot(_q[0], _q[1]) || 1e-3, down = Math.atan2(-_q[2], h), nod = down > 0.35 ? 0.35 + (down - 0.35) * 0.55 : down;
-    _q[2] = -h * Math.tan(Math.min(nod, 1.2));
-    const l = Math.hypot(_q[0], _q[1], _q[2]) || 1; for (let i = 0; i < 3; i++) _q[i] /= l;
-    const a = Math.acos(clamp(e[0] * _q[0] + e[1] * _q[1] + e[2] * _q[2], -1, 1));
-    if (!(dt > 0 && dt < 0.12) || e[0] === 0 && e[1] === 0 && e[2] === 0) { for (let i = 0; i < 3; i++) e[i] = _q[i]; }
-    else if (a > 1e-4 && a < 3.1) {
-      const go = Math.min(a * (1 - Math.exp(-32 * dt)), NECK * dt), w0 = Math.sin(a - go) / Math.sin(a), w1 = Math.sin(go) / Math.sin(a);
-      for (let i = 0; i < 3; i++) e[i] = e[i] * w0 + _q[i] * w1;
+    if (this.mode === 'duck' && this.watch[0] < _p[0] + 0.7) v[0] = v[1] = 0;
+    else {
+      const x = this.eye[0] - _p[0], y = this.eye[1] - _p[1], z = this.eye[2] - _p[2];
+      // looking down at the ball is done with the eyes as much as with the neck
+      const h = Math.hypot(x, y) || 1e-3, down = Math.atan2(-z, h), nod = Math.min(1.2, down > 0.35 ? 0.35 + (down - 0.35) * 0.55 : down), first = !(dt > 0 && dt < 0.12) || this.blind;
+      this.blind = false;
+      // what lies at his feet is in no direction: he goes on facing the way he does
+      const turn = [Math.atan2(y, x), nod], sure = [smooth(0.08, 0.5, h), 1];
+      for (let i = 0; i < 2; i++) {
+        const off = i ? f[1] - turn[1] : wrapAngle(f[0] - turn[0]);
+        if (first) { f[i] = turn[i]; v[i] = 0; continue; }
+        const w = 30 * sure[i], q = v[i] + off * w, go = clamp((v[i] - q * w * dt) * Math.exp(-w * dt), -NECK, NECK);
+        v[i] = clamp(go, v[i] - WHIPS * dt, v[i] + WHIPS * dt); f[i] += v[i] * dt;
+      }
     }
-    P.lx = _p[0] + e[0] * 8; P.ly = _p[1] + e[1] * 8; P.lz = _p[2] + e[2] * 8;
+    const c = Math.cos(f[1]) * 8;
+    P.lx = _p[0] + Math.cos(f[0]) * c; P.ly = _p[1] + Math.sin(f[0]) * c; P.lz = _p[2] - Math.sin(f[1]) * 8;
   }
 
   /** The trunk of a pose from the numbers that describe it: some of the lean is in the hips, the rest in the back. */
@@ -1342,6 +1373,10 @@ function legGap(r: Rig, left: boolean, p: Vec3, q: Vec3, n: Vec3): number {
 const TEXTBOOK: Hands = GRIPS.textbook, ONE_HAND = -0.03;
 /** How fast a head turns at most, rad/s. */
 const NECK = 11;
+/** and how quickly it gets going, rad/s2 */
+const WHIPS = 320;
+/** How far ahead his legs know what is coming, seconds. */
+const SOON = [0.04, 0.08, 0.12, 0.16];
 /** Footwork in which he stands beside his feet's line, seat behind the heels, chest over the toes. */
 const S1: ReadonlySet<string> = new Set(['back', 'cut']);
 /** Moments around contact at which the bat has to be within reach of both hands, s. */

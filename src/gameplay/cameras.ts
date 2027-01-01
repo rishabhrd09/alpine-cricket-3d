@@ -28,7 +28,7 @@ export const CAMERAS: readonly { id: CameraId; label: string; note: string }[] =
 /** The cameras that are places to stand, in the order of their keys: slow motion is a tape. */
 export const VIEWS: readonly CameraId[] = CAMERAS.map((c) => c.id).filter((id) => id !== 'replay');
 /** Shots the game chooses for itself. */
-export type ShotId = CameraId | 'mark' | 'kit' | 'groan' | 'umpire' | 'huddle' | 'walk' | 'striker' | 'tracking' | 'crease' | 'side' | 'front' | 'keeper' | 'rope' | 'aerial' | 'arm' | 'analysis';
+export type ShotId = CameraId | 'mark' | 'kit' | 'words' | 'middle' | 'groan' | 'umpire' | 'huddle' | 'walk' | 'striker' | 'tracking' | 'crease' | 'side' | 'front' | 'keeper' | 'rope' | 'aerial' | 'arm' | 'analysis';
 
 /** One moment of a camera: where it is, what it looks at, how long its lens is, and how lazily it gets there. */
 interface Aim { eye: Vec3; at: Vec3; fov: number; near: number; /** seconds of lag for the body and for the head */ body: number; head: number; focus: number | null; roll: number }
@@ -51,7 +51,7 @@ export interface CameraWorld {
 export class CameraRig {
   mode: CameraId = 'chase';
   /** the shot on screen; differs from `mode` while the director has the pictures */ shot: ShotId = 'chase';
-  /** person a close-up is about */ subject: Person | null = null;
+  /** person a close-up is about */ subject: Person | null = null; /** and the one he is with */ mate: Person | null = null;
   /** which crease a run-out is judged at */ creaseEnd: 0 | 1 = 0;
   /** seconds this shot has been up */ t = 0;
   /** distance to what the shot is about, for replays with a shallow focus */ focus: number | null = null;
@@ -276,6 +276,17 @@ export class CameraRig {
         set(p.x + Math.cos(a) * 3.7, p.y + Math.sin(a) * 3.7, 1.42, p.x, p.y, 1.3 * p.scale, 27); w.body = 0.3; w.head = 0.25; w.focus = 3.7;
         break;
       }
+      case 'words': {
+        // two of the fielding side: from the wicket, both in the picture if they stand close, else over the shoulder of the one who points
+        const p = this.subject?.rig ?? bw, q = this.mate?.rig ?? p, d = Math.hypot(q.x - p.x, q.y - p.y), near = d < 5;
+        if (near) { const x = (p.x + q.x) / 2, y = (p.y + q.y) / 2, a = Math.atan2(-y, 3 - x) + 0.25 * os; set(x + Math.cos(a) * 6.2, y + Math.sin(a) * 6.2, 1.5, x, y, 1.3, 25); w.focus = 6.2; }
+        else { const a = Math.atan2(p.y - q.y, p.x - q.x) + 0.42; set(p.x + Math.cos(a) * 3.3, p.y + Math.sin(a) * 3.3, 1.72, p.x + (q.x - p.x) * 0.25, p.y + (q.y - p.y) * 0.25, 1.35, 30); w.focus = 3.3; }
+        w.body = 0.3; w.head = 0.25;
+        break;
+      }
+      // between overs: the two batters come together half-way
+      // (with one of them on his way, until the other walks into the picture)
+      case 'middle': { const u = smooth(4.2, 1.6, Math.abs(st.x - L / 2)); set(L / 2 - 3.6, 8.2, 1.5, lerp(st.x + (st.x < L / 2 ? 0.7 : -0.7), L / 2, u), lerp(st.y, 0.55, u), 1.2, 15.5); w.body = 0.3; w.head = 0.3; w.focus = 8.4; break; }
       case 'huddle': {
         const p = this.subject?.rig ?? bw, a = 2.6 + this.t * 0.16;
         set(p.x + Math.cos(a) * 7.2, p.y + Math.sin(a) * 7.2, 1.75, p.x, p.y, 1.3, 32); w.body = 0.35; w.head = 0.35; w.focus = 7;

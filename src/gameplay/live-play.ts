@@ -61,7 +61,7 @@ export class LivePlay {
   /** human batters run on their own judgement when this is on */ auto: boolean;
   private readonly h: PlayHost;
   private throwing: { by: Person; to: End; at: number; flick: boolean; hurry: boolean; direct: boolean } | null = null;
-  private flight: { to: End; taker: Person | null; take: Cut | null } | null = null;
+  private flight: { to: End; taker: Person | null; take: Cut | null; past: number } | null = null;
   private breaking: { by: Person; end: End; at: number } | null = null;
   private readonly covers: [Person | null, Person | null] = [null, null];
   /** nothing can be run: he padded it away without offering a stroke */ barred = false;
@@ -190,7 +190,7 @@ export class LivePlay {
         const l = Math.hypot(c.x - p.x, c.y - p.y) || 1, v = clamp((l - 0.92) / 0.27, 2, 7.5);
         // no time to go down for one that is on him at once: he sticks out a hand
         if (left < 0.2 && l < 1.2) { if (p.act !== 'catch' && p.act !== 'gather') { const up = c.z > 0.4; p.do(up ? 'catch' : 'gather', 0.1); p.t = up ? -left : 0.22 - left; p.aim(c.x, c.y, c.z); } return; }
-        p.do('dive', 0.1); p.hd = p.dir = Math.atan2(c.y - p.y, c.x - p.x); p.v = clamp(v, p.v - 1.5, p.v + 3); p.aim(c.x, c.y, c.z);
+        const way = Math.atan2(c.y - p.y, c.x - p.x); p.do('dive', 0.1 + 0.05 * Math.abs(wrapAngle(way - p.hd))); p.hd = p.dir = way; p.v = clamp(v, p.v - 1.5, p.v + 3); p.aim(c.x, c.y, c.z);
       }
       return;
     }
@@ -271,7 +271,9 @@ export class LivePlay {
     const t = this.throwing, h = this.h;
     if (!t) return;
     const p = t.by, e = t.to, d = p.distance(STUMPS[e], 0), from = _p, s = h.ball;
-    p.solve(h.now); p.hand(from);
+    // (from the hand as it was last seen; solving him again at this moment would put him a picture ahead of himself)
+    if (!(h.now - p.rig.time < 0.05)) p.solve(h.now);
+    p.hand(from);
     let q: Vec3;
     const taker = this.covers[e] && this.covers[e] !== p ? this.covers[e] : null;
     if (t.direct) q = [STUMPS[e], 0, 0.42];
@@ -287,7 +289,10 @@ export class LivePlay {
     h.emit({ type: 'throw', who: p, to: e, speed: speedOf(s) });
     this.holder = null; this.throwing = null;
     this.track.trace(s, h.env, -240, 6);
-    this.flight = { to: e, taker, take: taker ? this.meet(taker, s.t) : null };
+    // the moment it goes past the stumps, if it goes close enough to hit them: nobody is safe before that
+    let past = Infinity;
+    for (let i = 1, bd = 0.6; i < this.track.n; i++) { const g = Math.hypot(this.track.x[i] - STUMPS[e], this.track.y[i]); if (g < bd && this.track.z[i] < 1) { bd = g; past = this.track.t[i]; } }
+    this.flight = { to: e, taker, take: taker ? this.meet(taker, s.t) : null, past };
     if (this.flight.take && taker) {
       // a little beyond the place where they meet, and as fast as it takes to be there: he turns to the ball for the last steps only
       const k = this.flight.take, back = 0.35, l = Math.hypot(vx, vy) || 1, x = k.x + (vx / l) * back, y = k.y + (vy / l) * back, far = taker.distance(x, y);
@@ -340,7 +345,7 @@ export class LivePlay {
     const c = this.clock, th: Threat = { at: [Infinity, Infinity] };
     const from = (p: Person, x: number, y: number, t: number, dive: boolean): void => { for (const e of [0, 1] as const) th.at[e] = t + returnTime(p, x, y, STUMPS[e], dive); };
     if (this.holder) { from(this.holder, this.holder.x, this.holder.y, Math.max(c - 0.1, this.heldAt), this.holder.act === 'dive'); if (this.holder.distance(STUMPS[0], 0) < 3) th.at[0] = c; if (this.holder.distance(STUMPS[1], 0) < 3) th.at[1] = c; }
-    else if (this.flight) { const f = this.flight, t = f.take ? f.take.t : c + 1.4; th.at[f.to] = t + 0.15; th.at[1 - f.to] = t + 1.35; }
+    else if (this.flight) { const f = this.flight, t = f.take ? f.take.t : c + 1.4; th.at[f.to] = Math.min(t + 0.15, f.past > c ? f.past : Infinity); th.at[1 - f.to] = t + 1.35; }
     else if (this.plan) { const k = this.plan.catchAt ?? this.plan.chaseAt, p = this.plan.catcher ?? this.plan.chaser; if (k && p) from(p, k.x, k.y, k.t, k.dive); }
     return th;
   }

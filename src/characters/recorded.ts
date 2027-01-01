@@ -6,7 +6,8 @@
 // ordinary size. Walks and runs are one cycle each, from the left foot landing, with both sides made alike.
 import { TAU, clamp, clamp01, lerp, smooth } from '../core/math.ts';
 import { CLIP_DATA, GAIT_DATA } from './recorded-data.ts';
-import { aimKnee, carryArm, setFoot } from './skeleton.ts';
+import type { Vec3 } from '../core/math.ts';
+import { B, LEG as WHOLE_LEG, OFFSET, aimKnee, carryArm, rollOver, setFoot } from './skeleton.ts';
 import type { BodyPose } from './skeleton.ts';
 
 export interface Limb { x: number; y: number; z: number; /** foot: heading, pitch. Arm: unused */ hd: number; pitch: number; /** where the knee or elbow points */ kx: number; ky: number; kz: number }
@@ -35,6 +36,27 @@ function unpack(data: string, channels: number): Float32Array[] {
   return out;
 }
 const TRUNK = 12, LEG = 8, ARM = 6;
+const HIP_DROP = -OFFSET[B.THIGH_L * 3 + 1], HIP_OUT = Math.abs(OFFSET[B.THIGH_L * 3]);
+/**
+ * Which way a knee points, put right as a recording is opened. A knee is a hinge: it looks where its toes do, give or take
+ * thirty degrees. Markers cannot tell that of a leg that is all but straight, and there the recorded direction spins right
+ * round within a few pictures. (Someone curled up on the ground is another matter.)
+ */
+function kneesOverToes(c: Float32Array[], at: number, side: 1 | -1): void {
+  const e: Vec3 = [0, 0, 0], K: Vec3 = [0, 0, 0], T: Vec3 = [0, 0, 0], U: Vec3 = [0, 0, 0];
+  const square = (v: Vec3, x: number, y: number, z: number): void => { const d = x * e[0] + y * e[1] + z * e[2]; v[0] = x - d * e[0]; v[1] = y - d * e[1]; v[2] = z - d * e[2]; const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; };
+  for (let i = 0; i < c[0].length; i++) {
+    const f = (n: number): number => c[at + n][i], hd = f(3), { ahead, up } = rollOver(f(4));
+    e[0] = f(0) + Math.cos(hd) * ahead - c[0][i] + Math.sin(c[3][i]) * side * HIP_OUT; e[1] = f(1) + Math.sin(hd) * ahead - c[1][i] - Math.cos(c[3][i]) * side * HIP_OUT; e[2] = f(2) + up - c[2][i] + HIP_DROP + side * Math.sin(c[5][i]) * HIP_OUT;
+    const D = Math.hypot(e[0], e[1], e[2]), long = D / WHOLE_LEG, w = smooth(0.45, 0.65, long);
+    if (w <= 0) continue;
+    for (let n = 0; n < 3; n++) e[n] /= D;
+    square(K, f(5), f(6), f(7)); { const half = (hd - TAU * Math.round(hd / TAU)) / 2; square(T, Math.cos(half), Math.sin(half), 0); }
+    U[0] = e[1] * T[2] - e[2] * T[1]; U[1] = e[2] * T[0] - e[0] * T[2]; U[2] = e[0] * T[1] - e[1] * T[0];
+    const off = Math.atan2(K[0] * U[0] + K[1] * U[1] + K[2] * U[2], K[0] * T[0] + K[1] * T[1] + K[2] * T[2]), a = 0.6 * Math.tanh(Math.sin(off) / 0.6) * (1 - smooth(0.95, 0.985, long));
+    for (let n = 0; n < 3; n++) c[at + 5 + n][i] = lerp(K[n], T[n] * Math.cos(a) + U[n] * Math.sin(a), w);
+  }
+}
 
 // ---- walking and running -------------------------------------------------------------------------------------------
 
@@ -42,7 +64,7 @@ interface Gait { v: number; /** metres in one cycle */ stride: number; /** share
 const gaits = new Map<string, Gait>();
 function gait(name: keyof typeof GAIT_DATA): Gait {
   let g = gaits.get(name);
-  if (!g) { const d = GAIT_DATA[name]; gaits.set(name, (g = { v: d.v, stride: d.v * d.t, duty: d.d, c: unpack(d.data, TRUNK + LEG + ARM) })); }
+  if (!g) { const d = GAIT_DATA[name]; gaits.set(name, (g = { v: d.v, stride: d.v * d.t, duty: d.d, c: unpack(d.data, TRUNK + LEG + ARM) })); kneesOverToes(g.c, TRUNK, 1); }
   return g;
 }
 /** From a stroll to a sprint, in two people's ways of doing it. */
@@ -133,7 +155,7 @@ interface Clip { fps: number; length: number; c: Float32Array[] }
 const clips = new Map<ClipName, Clip>();
 function clip(name: ClipName): Clip {
   let g = clips.get(name);
-  if (!g) { const d = CLIP_DATA[name], c = unpack(d.data, TRUNK + 2 * LEG + 2 * ARM); clips.set(name, (g = { fps: d.fps, length: (c[0].length - 1) / d.fps, c })); }
+  if (!g) { const d = CLIP_DATA[name], c = unpack(d.data, TRUNK + 2 * LEG + 2 * ARM); kneesOverToes(c, TRUNK, 1); kneesOverToes(c, TRUNK + LEG, -1); clips.set(name, (g = { fps: d.fps, length: (c[0].length - 1) / d.fps, c })); }
   return g;
 }
 export const clipLength = (name: ClipName): number => clip(name).length;

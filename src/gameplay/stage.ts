@@ -22,7 +22,7 @@ export const FEELINGS: readonly Mood[] = ['calm', 'focus', 'surprise', 'smile', 
 const feel = (kind: Mood, amount: number): number => FEELINGS.indexOf(kind) + clamp(amount, 0, 0.99);
 const ACTS: Partial<Record<Person['act'], number>> = {
   appeal: feel('effort', 0.85), celebrate: feel('joy', 0.95), raise: feel('joy', 0.8), clap: feel('smile', 0.75), despair: feel('dismay', 0.85),
-  dive: feel('effort', 0.8), diveIn: feel('effort', 0.8), slide: feel('effort', 0.5), throw: feel('effort', 0.6), stump: feel('effort', 0.4), run: feel('effort', 0.3),
+  dive: feel('effort', 0.8), diveIn: feel('effort', 0.8), slide: feel('effort', 0.5), throw: feel('effort', 0.6), stump: feel('effort', 0.4), run: feel('effort', 0.3), chat: feel('smile', 0.45), gloves: feel('smile', 0.6), hail: feel('smile', 0.25),
   catch: feel('focus', 0.8), gather: feel('focus', 0.5), take: feel('focus', 0.6), ready: feel('focus', 0.45), crouch: feel('focus', 0.6),
 };
 export interface Stage {

@@ -43,6 +43,7 @@ import { ROPE, checkField, fieldById, legalise, spotOf, underHelmet } from './fi
 import type { FieldCheck } from './fields.ts';
 import { LivePlay, comesDown, lob } from './live-play.ts';
 import type { PlayHost } from './live-play.ts';
+import { Company } from './company.ts';
 import { Person } from './people.ts';
 import { CREASE } from './running.ts';
 import { Challenge, scenarioById } from './scenarios.ts';
@@ -361,7 +362,7 @@ export class MatchController implements PlayHost {
   }
 
   /** Television is on: now and then the pictures stay with one of them between two balls, and the game waits that long. */ television = false;
-  /** Whom they are with before this ball: the bowler going back to his mark, or the batter seeing to himself. */ interlude: { shot: 'mark' | 'kit'; who: Person; seconds: number } | null = null;
+  /** Whom they are with before this ball: the bowler going back to his mark, or the batter seeing to himself. */ interlude: { shot: 'mark' | 'kit' | 'words'; who: Person; mate?: Person; seconds: number } | null = null;
   /** whom they were with the last time: the next time it is the other man's turn */ private shown: 'mark' | 'kit' = 'kit';
   private between(): 'mark' | 'kit' | null {
     const r = this.result;
@@ -383,9 +384,9 @@ export class MatchController implements PlayHost {
 
   /** Everyone to their marks for the next ball. `cut` lets the pictures jump instead of waiting for people to walk; `asSet` leaves the field as it stands. */
   private prepare(cut: boolean, asSet = false): void {
-    const inn = innings(this.match), pictures = cut && !asSet ? this.between() : null;
+    const inn = innings(this.match), pictures = cut && !asSet ? this.between() : null, routine = this.result !== null && !this.result.overDone && !this.result.record.wicket;
     this.lineUp();
-    this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.timeScale = 1; this.beats = 0;
+    this.phase = 'setup'; this.phaseT = 0; this.runT = 0; this.meeting = Infinity; this.timeScale = 1; this.beats = 0;
     this.play = null; this.review = null; this.offer = null; this.appeal = null; this.delivery = null; this.result = null;
     this.pending = null; this.decision = null; this.decideAt = this.shapeAt = Infinity; this.swung = false; this.advanced = 0; this.later = null; this.wish = null; this.turning = -Infinity; this.wide = false; this.bowled = false; this.stumpedAt = Infinity; this.keeperTake = null;
     this.pitchedAt = null; this.byes = null; this.padded = false; this.shot = null; this.closest = Infinity; this.refer = null; this.wicketPending = null; this.caughtSeen = false; this.feather = false; this.wet = false; this.thin = 0; this.contactAngle = 0;
@@ -411,6 +412,7 @@ export class MatchController implements PlayHost {
     const back = this.keeperBack();
     this.keeper.do('idle', 0.3); near(this.keeper, -back, os * 0.3, 1); this.keeper.go(-back, os * (back > 3 ? 0.55 : 0.12), 1.6); this.keeper.watch(10, 0, 1.2); this.keeper.strafe = false; this.keeper.hold = 0;
     this.bowler.do('idle', 0.3); near(this.bowler, a.start[0], a.start[1], pictures === 'mark' ? 5.4 : this.humanBats || this.humanBowls ? 2.6 : 2); this.bowler.go(a.start[0], a.start[1], 1.7); this.bowler.watch(0, 0, 1); this.bowler.strafe = false; this.bowler.hold = 0;
+    if (!this.quick && !asSet && !this.set) this.company.ready(this.nth + ((this.settings.seed ?? 0) % 89) * 17, [...this.posts], this.keeper, cut); else this.company.clear();
     if (cut) for (const m of this.men) m.stroll();
     this.carrier = this.bowler; this.toss = null;
     // batters
@@ -428,6 +430,9 @@ export class MatchController implements PlayHost {
     this.trail.length = 0; this.struck = -1;
     if (pictures) this.shown = pictures;
     this.interlude = pictures ? { shot: pictures, who: pictures === 'mark' ? this.bowler : st, seconds: pictures === 'mark' ? 2.2 : 2 } : null;
+    // (or two of the men in the field, when they have something to say to each other)
+    const words = this.interlude && routine && this.nth % 2 === 0 ? this.company.scene : null;
+    if (words) this.interlude = { shot: 'words', ...words, seconds: 2.5 };
     if (pictures === 'mark') this.bowler.watch(a.start[0] + (a.start[0] - this.bowler.x) * 4, a.start[1] + (a.start[1] - this.bowler.y) * 4, 0.9);
     // a new picture: everybody is already standing as he stands
     if (cut) for (const p of [...this.men, ...this.everyoneBatting(), ...this.umpires]) p.settle();
@@ -439,6 +444,7 @@ export class MatchController implements PlayHost {
   private lane(): number { return this.action && this.action.run.release[1] < 0 ? 1.35 : -1.35; }
   private setAction(): void { this.action = planAction(this.profile, this.plan.side, this.plan.wide ?? 0, 0, this.bowler.scale, this.nth); }
   /** balls set up so far: he bowls no two of them alike */ private nth = 0;
+  readonly company = new Company(); /** seconds into the dead time at which the batters set off to meet */ private meeting = Infinity;
 
   /** A person bowling changes over or round the wicket. */
   setSide(side: Side): void { if (this.phase !== 'setup' || !this.humanBowls) return; this.side = side; this.plan.side = side; this.setAction(); const a = this.action as BowlingAction; this.bowler.go(a.start[0], a.start[1], 3); this.nonStriker.go(CREASE[1] + 0.35, this.lane(), 2); }
@@ -448,7 +454,7 @@ export class MatchController implements PlayHost {
   /** The bowler sets off. */
   startRunUp(): void {
     if (this.phase !== 'setup' || this.choosing || this.hold) return;
-    this.setAction();
+    this.company.clear(); this.setAction();
     const a = this.action as BowlingAction;
     this.bowler.place(a.start[0], a.start[1], Math.PI); this.bowler.ease(0.35);
     // his limbs carry on from where they are by the clock of the action, which starts now
@@ -966,6 +972,10 @@ export class MatchController implements PlayHost {
     if (this.atCrease && !w) this.body.hold(this.now);
     // the ball makes its way back to the bowler
     this.returnBall();
+    this.company.clear();
+    if (this.quick || nets || w || this.match.done || r.inningsDone) return;
+    if (r.overDone && !r.milestone && !this.set) { this.deadFor = Math.max(time, 2); this.meeting = 0.6; }
+    else if (!runs && this.ball.hitBat && pl.holder && pl.holder !== this.bowler && pl.holder !== this.keeper) this.company.wellFielded(this.nth, pl.holder, this.men);
   }
 
   /** The challenge is decided: whatever the scoreboard says, nothing more is bowled. */
@@ -1018,7 +1028,7 @@ export class MatchController implements PlayHost {
     if (r.inningsDone) { this.phase = 'innings'; this.phaseT = 0; return; }
     if (r.overDone && !this.humanBats && worthDeclaring(this.match)) { this.enough(); return; }
     if (r.overDone && this.cond.overs >= this.match.format.newBall - 1e-6) { this.cond = newBall(this.match.format.ball); this.emit({ type: 'newball' }); }
-    if (r.overDone) { this.phase = 'over'; this.phaseT = 0; this.turnEnds(); startOver(innings(this.match)); if (this.humanBowls) { this.choosing = true; this.giveBall(this.suggest()); } else { this.giveBall(this.suggest()); } this.lineUp(); this.newOver(true); return; }
+    if (r.overDone) { this.phase = 'over'; this.phaseT = 0; this.turnEnds(); startOver(innings(this.match)); if (this.humanBowls) { this.choosing = true; this.giveBall(this.suggest()); } else { this.giveBall(this.suggest()); } this.lineUp(); this.newOver(true); this.meeting = Infinity; this.emit({ type: 'ends', number: Math.floor(innings(this.match).balls / 6) }); return; }
     this.prepare(true);
   }
   /** Moves on from an over or innings break when nothing is waiting for a person. */
@@ -1080,7 +1090,7 @@ export class MatchController implements PlayHost {
       // (the ball waits for the umpires, and so does its clock)
       case 'review': { const r = this.review as Review, was = r.stage; this.now += s; this.rel += s; const over = stepReview(r, dt); if (r.stage === 'verdict' && was !== 'verdict') this.signal(this.umpires[0], r.final ? 'out' : 'notout'); if (over) this.closeReview(); break; }
       case 'dead': this.now += s; this.afterStep(s); if (this.phaseT >= this.deadFor && !this.set) this.next(); break;
-      case 'over': this.now += s; if (!this.choosing && this.phaseT > (this.quick ? 0 : 2.6)) this.continue(); else if (this.quick) this.continue(); break;
+      case 'over': this.now += s; if (!this.choosing && this.phaseT > (this.quick ? 0 : 3.1)) this.continue(); else if (this.quick) this.continue(); break;
       case 'innings': this.now += s; if (this.quick || (this.autopilotAll && this.phaseT > 6)) this.continue(); break;
       case 'result': this.now += s; break;
     }
@@ -1212,6 +1222,12 @@ export class MatchController implements PlayHost {
   }
 
   private movePeople(s: number): void {
+    if (this.phase === 'dead' && this.phaseT > this.meeting) {
+      this.meeting = Infinity;
+      if (this.atCrease && this.facing) { this.atCrease = false; this.facing.adopt(this.body.rig, 0.45); }
+      this.company.between(this.striker, this.nonStriker);
+    }
+    if (this.phase === 'setup' || this.phase === 'dead' || this.phase === 'over') this.company.step(s);
     const b = this.ball, pl = this.play, moving = this.live && !pl?.holder, bowling = this.phase === 'runup' || (this.live && this.runT < (this.action as BowlingAction).run.tEnd && !(this.bowler.v > 0 && this.bowler.hold <= 0 && pl));
     // (and once he has broken off his follow-through it is over, whatever holds him up afterwards)
     this.bowling = bowling && (this.phase === 'runup' || this.runT > 0) && (this.wasBowling || !pl) && !(pl && this.bowler.hold <= 0 && this.runT > (this.action as BowlingAction).run.tRelease + 0.42);
@@ -1232,8 +1248,8 @@ export class MatchController implements PlayHost {
   /** Solves every pose for drawing. */
   pose(): void {
     const t = this.now;
-    for (const m of this.men) { if (m === this.bowler && this.bowling) m.show(this.rigB); else m.solve(t); }
-    for (const p of this.everyoneBatting()) { if (this.atBat(p)) { p.show(this.body.rig); p.x = this.body.rig.x; p.y = this.body.rig.y; p.hd = this.body.rig.yaw; } else p.solve(t); }
+    for (const m of this.men) { if (m === this.bowler && this.bowling) m.show(this.rigB, t, false); else m.solve(t); }
+    for (const p of this.everyoneBatting()) { if (this.atBat(p)) { p.show(this.body.rig, t, true); p.x = this.body.rig.x; p.y = this.body.rig.y; p.hd = this.body.rig.yaw; } else p.solve(t); }
     for (const u of this.umpires) u.solve(t);
     this.handOver();
   }

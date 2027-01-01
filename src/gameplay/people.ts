@@ -6,6 +6,7 @@ import { clamp, lerp, smooth, wrapAngle } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { giveWay, landsAt, movingPose, throwDrive } from '../characters/fielding-anim.ts';
 import type { Action, Mover, Signal } from '../characters/fielding-anim.ts';
+import { Momentum } from '../characters/momentum.ts';
 import { motionOf } from '../characters/motion-body.ts';
 import { B, FIST, PALM, blendRig, copyRig, jointAt, makeBodyPose, makeRig, solveRig } from '../characters/skeleton.ts';
 import type { Rig } from '../characters/skeleton.ts';
@@ -16,10 +17,13 @@ export type Role = 'bowler' | 'keeper' | 'fielder' | 'batter' | 'umpire';
 /** How long each action lasts before the person goes back to standing or moving. Infinity holds until told otherwise. */
 const LASTS: Record<Action, number> = {
   idle: Infinity, ready: Infinity, move: Infinity, run: Infinity, crouch: Infinity, watch: Infinity, lean: Infinity, point: 1.4, gather: 0.6, slide: 1.0, dive: 2, diveIn: 1.75, getup: 0.7,
-  catch: 0.75, throw: 0.85, flick: 0.7, appeal: 2.0, celebrate: 5, clap: 2.6, despair: 1.8, take: 0.7, stump: 0.7, signal: 2.8, raise: 3.2, ground: 0.7, sip: 2,
+  catch: 0.75, throw: 0.85, flick: 0.7, appeal: 2.0, celebrate: 5, clap: 2.6, despair: 1.8, take: 0.7, stump: 0.7, signal: 2.8, raise: 3.2, ground: 0.7, sip: 2, wave: 2.1, hail: 1.3, chat: 2.9, gloves: 1.15,
 };
 /** Actions that root the person to the spot. */
 const STILL = new Set<Action>(['dive', 'diveIn', 'slide', 'getup', 'appeal', 'throw']);
+
+/** Actions in which somebody throws himself about. */
+const WILD = new Set<Action>(['dive', 'diveIn', 'slide', 'getup', 'celebrate']);
 
 /** How hard someone brakes when he pulls up at a place, m/s^2. */
 const PULL_UP = 5.2;
@@ -52,6 +56,7 @@ export class Person implements Mover {
   private readonly from: Rig;
   private fox = 0; private foy = 0;
   private mix = 1; private mixT = 0.2; private elsewhere = false;
+  private readonly weight = new Momentum();
 
   constructor(role: Role, player: Player | null, team: number, seed = 0) {
     this.role = role; this.player = player; this.team = team;
@@ -79,7 +84,7 @@ export class Person implements Mover {
     this.mixT = Math.max(0.01, seconds, (0.8 - this.rig.wp[1]) * 1.5);
   }
   /** The picture has cut: there is nothing left to ease out of. */
-  settle(): void { this.mix = 1; this.spin = 0; motionOf(this).cut(); if (this.v === 0 && this.act === 'idle') this.hd = this.dir = Math.atan2(this.ly - this.y, this.lx - this.x); }
+  settle(): void { this.mix = 1; this.weight.reset(); this.spin = 0; motionOf(this).cut(); if (this.v === 0 && this.act === 'idle') this.hd = this.dir = Math.atan2(this.ly - this.y, this.lx - this.x); }
   /** Continues from a pose solved elsewhere: the bowler's action, the batter's stroke. */
   adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; motionOf(this).carryOn(); this.ease(seconds); }
 
@@ -96,7 +101,7 @@ export class Person implements Mover {
     this.x = length - this.x; this.y = -this.y; this.gx = length - this.gx; this.gy = -this.gy; this.lx = length - this.lx; this.ly = -this.ly; this.tx = length - this.tx; this.ty = -this.ty;
     this.hd += Math.PI; this.dir += Math.PI; this.fox = -this.fox; this.foy = -this.foy;
     for (const r of [this.rig, this.next, this.from]) { r.x = length - r.x; r.y = -r.y; r.yaw += Math.PI; r.ax = length - r.ax; r.ay = -r.ay; r.ayaw += Math.PI; r.sx = length - r.sx; r.sy = -r.sy; for (const k of [0, 1, 3, 4]) r.knees[k] = -r.knees[k]; }
-    motionOf(this).turn(length);
+    motionOf(this).turn(length); this.weight.turn(length);
   }
   distance(x: number, y: number): number { return Math.hypot(this.x - x, this.y - y); }
   /** True once the goal has been reached. */
@@ -156,18 +161,19 @@ export class Person implements Mover {
   solve(time: number): Rig {
     movingPose(P, this, time);
     solveRig(P, this.next);
-    if (this.mix >= 1) return copyRig(this.rig, this.next);
-    const n = this.next, f = this.from, k = smooth(0, 1, this.mix);
-    f.x = this.x + this.fox; f.y = this.y + this.foy;
-    return blendRig(f, n, k, this.rig);
+    if (this.mix >= 1) copyRig(this.rig, this.next);
+    else {
+      const f = this.from; f.x = this.x + this.fox; f.y = this.y + this.foy;
+      blendRig(f, this.next, smooth(0, 1, this.mix), this.rig);
+    }
+    return this.weight.weigh(this.rig, time, WILD.has(this.act));
   }
-  /** Shows a rig solved elsewhere, easing into it. */
-  show(r: Rig): Rig {
+  /** Shows a rig solved elsewhere, easing into it. `exact`: its hands are on a bat and stay there. */
+  show(r: Rig, time: number, exact: boolean): Rig {
     this.elsewhere = false;
-    if (this.mix >= 1) return copyRig(this.rig, r);
-    const f = this.from;
-    f.x = this.x + this.fox; f.y = this.y + this.foy;
-    return blendRig(f, r, smooth(0, 1, this.mix), this.rig);
+    if (this.mix >= 1) copyRig(this.rig, r);
+    else { const f = this.from; f.x = this.x + this.fox; f.y = this.y + this.foy; blendRig(f, r, smooth(0, 1, this.mix), this.rig); }
+    return this.weight.weigh(this.rig, time, true, exact);
   }
   /** The ball in his hand. */
   hand(out: Vec3, side = this.side): Vec3 { const s = side > 0; return jointAt(this.rig, s ? B.HAND_R : B.HAND_L, out, s ? -FIST - 0.012 : FIST + 0.012, -PALM - 0.035, -0.006); }

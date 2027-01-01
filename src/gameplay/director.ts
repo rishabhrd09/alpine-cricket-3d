@@ -13,7 +13,7 @@ import { comesDown } from './live-play.ts';
 
 type Item =
   | { on: 'wait'; seconds: number }
-  | { on: 'shot'; shot: ShotId; who: Person | null; seconds: number }
+  | { on: 'shot'; shot: ShotId; who: Person | null; mate?: Person; seconds: number }
   | { on: 'replay'; shot: ShotId; from: number; to: number; /** the moment that matters, shown slowest */ key: number; pace: number; end?: 0 | 1 };
 
 /** A ball as it was, for its replay: who faced, who bowled, and when things happened on the match clock. */
@@ -80,6 +80,7 @@ export class Director {
       case 'wicket': f.wicket = e.kind; f.who = e.batter; break;
       case 'milestone': f.milestone = true; break;
       case 'over': f.over = true; break;
+      case 'ends': if (this.television && m.company.meeting && e.number % 2 === 1 && !this.studio) { this.plan = [{ on: 'shot', shot: 'middle', who: null, seconds: 9 }]; this.t = 0; this.rig.show('middle'); this.rig.cut(); } break;
       case 'review': if (e.state === 'open') { this.plan = []; } else if (e.state === 'done') { this.third = ''; this.rig.choose(this.view); } break;
       default: break;
     }
@@ -157,7 +158,7 @@ export class Director {
     if (m.phase === 'dead' && !this.planned) this.cue(m);
     let i = this.plan[0];
     if (i) {
-      if (this.t === 0) { if (i.on === 'shot') this.rig.show(i.shot, i.who); else if (i.on === 'replay') { this.rig.creaseEnd = i.end ?? 0; this.rig.show(i.shot); this.rig.cut(); this.at = i.from; } }
+      if (this.t === 0) { if (i.on === 'shot') { this.rig.show(i.shot, i.who); this.rig.mate = i.mate ?? null; } else if (i.on === 'replay') { this.rig.creaseEnd = i.end ?? 0; this.rig.show(i.shot); this.rig.cut(); this.at = i.from; } }
       this.t += dt;
       if (i.on === 'replay') {
         // slow into the moment, slower through it, quick away

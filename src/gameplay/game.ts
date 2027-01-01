@@ -654,7 +654,7 @@ export class Game {
     // whose picture
     this.rig.portrait = portrait;
     let stage = this.live;
-    const rest = playing && (m.phase === 'innings' || m.phase === 'result' || (m.phase === 'over' && this.profile.settings.television && m.phaseT > 0.25));
+    const rest = playing && (m.phase === 'innings' || m.phase === 'result' || (m.phase === 'over' && this.profile.settings.television && m.phaseT > 0.25 && !(this.rig.shot === 'middle' && m.phaseT < 3.1)));
     if (this.mode === 'roam') this.roam.update(dt, this.input, cam);
     else if (this.mode === 'film') {
       const shot = this.film.frame(dt, e, portrait);

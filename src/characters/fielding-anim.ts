@@ -17,7 +17,7 @@ export { strideLength } from './motion-body.ts';
 
 export type Action =
   | 'idle' | 'ready' | 'move' | 'gather' | 'slide' | 'dive' | 'catch' | 'throw' | 'flick' | 'appeal' | 'celebrate' | 'clap' | 'despair' | 'point' | 'crouch' | 'take' | 'stump'
-  | 'signal' | 'watch' | 'lean' | 'run' | 'ground' | 'diveIn' | 'raise' | 'sip' | 'getup';
+  | 'signal' | 'watch' | 'lean' | 'run' | 'ground' | 'diveIn' | 'raise' | 'sip' | 'getup' | 'wave' | 'hail' | 'chat' | 'gloves';
 export type Signal = 'four' | 'six' | 'out' | 'notout' | 'wide' | 'noball' | 'bye' | 'legbye' | 'freehit' | 'review' | 'short' | 'dead';
 
 /** What an animation needs to know about a person. */
@@ -100,13 +100,16 @@ export function movingPose(pose: BodyPose, who: Mover, now: number): BodyPose {
     case 'watch': watching(); break;
     case 'signal': signal(); break;
     case 'lean': leanOnBat(); break;
-    case 'ground': case 'run': case 'raise': batsman(); break;
+    case 'ground': case 'run': case 'raise': case 'gloves': batsman(); break;
     case 'point': {
       upright(9);
       const i = m.side > 0 ? 1 : 0, k = hold(m.t, 0.25, 1.05, 1.4);
       aim(i, k, 1, -m.side * 0.35, 0.08, 0.97, 0, -m.side * 0.4, -1, 0.7); palm(i, k, 1, -m.side * 0.35, 0.05, 0, m.side * 0.3, -1);
       break;
     }
+    case 'wave': waving(); break;
+    case 'hail': hailing(); break;
+    case 'chat': chatting(); break;
     case 'sip': {
       upright(9);
       const k = hold(m.t, 0.4, 1.5, 2);
@@ -128,7 +131,7 @@ export function gait(pose: BodyPose, who: Mover, crouch = 0, lean = 0, now = who
 }
 
 /** What somebody does while he has nothing to do, and which of them: he stays with it for a few seconds and goes over to the next. */
-const idling = (a: Action): boolean => a === 'idle' || a === 'move' || a === 'point' || a === 'sip' || a === 'signal' || a === 'raise' || a === 'clap' || a === 'lean';
+const idling = (a: Action): boolean => a === 'idle' || a === 'move' || a === 'point' || a === 'sip' || a === 'signal' || a === 'raise' || a === 'clap' || a === 'lean' || a === 'wave' || a === 'hail' || a === 'chat' || a === 'gloves';
 /** Nobody stands like a post: he sways and turns a little all the time, as a recorded man does. */
 function alive(k: number): void {
   const s = m.seed, L = 6.6, W = M.want, y = s > 0.5 ? -1 : 1;
@@ -144,7 +147,7 @@ function upright(w: number, low = 0, hip = 0, chest = 0): void {
     // the weight is on one leg, that hip out and up, the other leg loose with its foot a little ahead; after a while it goes over to the other
     const span = 5 + 6 * hash(s * 43), u = time / span + s * 17, n = Math.floor(u), e = smooth(0, 1.15 / span, u - n), side = (k: number): number => { const h = hash(k * 1.73 + s * 61); return h < 0.44 ? 1 : h < 0.88 ? -1 : 0.12; }, now = side(n), over = lerp(side(n - 1), now, e) * easy, loose = hash(n * 2.9 + s * 23), W = M.want;
     M.want.side += 0.058 * over; W.hipBend += 0.135 * over; W.chestBend -= 0.15 * over; W.low += 0.012 * Math.abs(over); W.hipYaw += 0.1 * over; W.chestYaw -= 0.09 * over;
-    alive(easy);
+    alive(easy); if (m.role === 'fielder' || m.role === 'keeper') limber(easy * M.calm, legs);
     legs.width = lerp(legs.width, 0.105 + 0.05 * loose, easy); legs.stagger -= 0.055 * over * (0.5 + loose); legs.out = lerp(legs.out, 0.24 + 0.16 * hash(s * 3), easy);
     // now and then only the toes of that foot are down
     if (easy > 0.8 && e >= 1 && loose > 0.62 && Math.abs(now) > 0.5) { legs.free = now > 0 ? 1 : 0; legs.lift = 0.3 * (loose - 0.3); }
@@ -155,6 +158,32 @@ function upright(w: number, low = 0, hip = 0, chest = 0): void {
   M.swingArms(P, m);
   if (easy > 0) for (const i of [0, 1] as const) M.carried(P, m, i, 0.55 * easy, O.arms[i], 0.25);
   if (easy > 0.5) glance(easy); else look();
+}
+/** The captain moves a man: a straight arm swept across twice towards where he wants him. */
+function waving(): void {
+  upright(9);
+  const t = m.t, i: 0 | 1 = m.side > 0 ? 1 : 0, s = i ? -1 : 1, k = hold(t, 0.35, 1.65, 2.1), a = Math.atan2(m.ty - m.y, m.tx - m.x) - Math.atan2(m.ly - m.y, m.lx - m.x), way = Math.sin(a) > 0 ? 1 : -1, x = Math.cos(Math.max(0, t - 0.25) * 5.2), y = -way * 0.5 * x + s * 0.12;
+  P.chestYaw += 0.16 * y * k; M.measure(P, m.scale);
+  aim(i, k, 1, y, 0.24 + 0.1 * (1 - x * x), 0.9, -0.1, s * 0.5, -1, -0.15); palm(i, k, 0.8, y + way * 0.35, 0.3, 0.1, way, 0.1);
+  const o = (1 - i) as 0 | 1, J = M.joint, H = o ? J.hipR : J.hipL, q = o ? -1 : 1; arm(o, k * 0.9, H[0] - 0.015, H[1] + q * 0.105, H[2] + 0.075, -0.5, q, 0.05, 0.25); palm(o, k * 0.9, 0.72, -q * 0.25, -0.5, 0.05, -q, 0.1);
+  look(9);
+}
+/** Seen you: an arm up, an open hand or a thumb. */
+function hailing(): void {
+  upright(9);
+  const t = m.t, i: 0 | 1 = m.side > 0 ? 1 : 0, s = i ? -1 : 1, k = hold(t, 0.3, 0.85, 1.3), S = i ? M.joint.shR : M.joint.shL, thumb = hash(m.seed * 29 + M.serial) > 0.5;
+  arm(i, k, S[0] + (thumb ? 0.3 : 0.16), S[1] + s * (thumb ? 0.14 : 0.2), S[2] + (thumb ? 0.1 : 0.4), -0.3, s, -0.6, thumb ? 0.9 : -0.1);
+  if (thumb) palm(i, k, 0.5, -s * 0.85, 0.05, -0.2, -s * 0.2, -0.9); else palm(i, k, 0.05, -s * 0.05, 1, 1, 0, 0);
+  look(9);
+}
+/** A word with the man beside him: a hand that talks along, a nod, the other on his hip. */
+function chatting(): void {
+  const t = m.t, s0 = m.seed, k = hold(t, 0.4, 2.3, 2.9), i: 0 | 1 = hash(s0 * 41 + M.serial) > 0.5 ? 1 : 0, s = i ? -1 : 1, J = M.joint;
+  upright(9);
+  const beat = Math.sin(t * 5.1 + s0 * 6) * 0.5 + Math.sin(t * 8.3) * 0.3, open = Math.sin(t * 2.3 + s0 * 3), S = i ? J.shR : J.shL;
+  arm(i, k, S[0] + 0.27 + 0.04 * open, S[1] + s * (0.02 + 0.07 * open), S[2] - 0.3 + 0.055 * beat, -0.6, s * 0.7, -0.6, 0.02); palm(i, k, 0.8, s * 0.3 * open, 0.25 + 0.3 * beat, 0.1, -s * 0.7, 0.6);
+  const o = (1 - i) as 0 | 1, H = o ? J.hipR : J.hipL, q = o ? -1 : 1; if (hash(s0 * 17) > 0.4) { arm(o, k, H[0] - 0.015, H[1] + q * 0.105, H[2] + 0.075, -0.5, q, 0.05, 0.25); palm(o, k, 0.72, -q * 0.25, -0.5, 0.05, -q, 0.1); }
+  look(8); P.headPitch += 0.07 * k * Math.max(0, Math.sin(t * 4.4)); P.lz -= 0.35 * k * Math.max(0, Math.sin(t * 4.4));
 }
 function look(w = 11): void { M.sees(m.lx, m.ly); M.watch(P, m, m.lx, m.ly, m.lz, w); }
 /** Eyes that wander while there is nothing to watch: to a mate, over the crowd, down at the grass, and back. */
@@ -168,17 +197,31 @@ function glance(w: number): void {
 
 // ---- standing about ------------------------------------------------------------------------------------------------
 
-type Habit = 'hang' | 'hips' | 'folded' | 'behind' | 'onehip' | 'knees' | 'cap' | 'brow' | 'loosen' | 'polish' | 'rub' | 'front' | 'shade';
-const FIELD: readonly Habit[] = ['hips', 'hang', 'folded', 'cap', 'behind', 'onehip', 'brow', 'loosen', 'rub', 'hang', 'shade'], UMPIRE: readonly Habit[] = ['behind', 'front', 'behind', 'folded', 'hang', 'behind'], BOWLER: readonly Habit[] = ['polish', 'polish', 'hips', 'polish', 'onehip', 'brow'];
+type Habit = 'hang' | 'hips' | 'folded' | 'behind' | 'onehip' | 'knees' | 'cap' | 'brow' | 'loosen' | 'polish' | 'rub' | 'front' | 'shade' | 'wipe' | 'collar' | 'twist' | 'stretch' | 'bounce' | 'rally';
+const FIELD: readonly Habit[] = ['hips', 'hang', 'folded', 'cap', 'behind', 'onehip', 'brow', 'loosen', 'rub', 'hang', 'shade', 'wipe', 'collar', 'twist', 'stretch', 'bounce', 'rally', 'wipe', 'bounce'], UMPIRE: readonly Habit[] = ['behind', 'front', 'behind', 'folded', 'hang', 'behind'], BOWLER: readonly Habit[] = ['polish', 'polish', 'hips', 'polish', 'onehip', 'brow'];
 
+/** Which habit it is the turn of, which comes next, and how long he has been at this one, for how long. */
+const _turn = { now: 'hang' as Habit, then: 'hang' as Habit, t: 0, span: 1 };
+function turnOf(): typeof _turn {
+  const s = m.seed, list = m.role === 'umpire' ? UMPIRE : m.role === 'bowler' ? BOWLER : FIELD, span = 5.5 + 5 * s, u = time / span + s * 13, n = Math.floor(u);
+  const of = (i: number): Habit => (M.puff > 0.42 && m.role !== 'umpire' ? (hash(s * 91 + i) > 0.45 ? 'knees' : 'hips') : list[Math.floor(hash(s * 311 + i * 1.37) * list.length)]);
+  _turn.now = of(n); _turn.then = of(n + 1); _turn.t = (u - n) * span; _turn.span = span;
+  return _turn;
+}
 /** What each person does with idle hands, for a few seconds at a time. */
 function habits(w: number): void {
   if (w <= 0) return;
-  const s = m.seed, list = m.role === 'umpire' ? UMPIRE : m.role === 'bowler' ? BOWLER : FIELD, span = 5.5 + 5 * s, u = time / span + s * 13, n = Math.floor(u), t = (u - n) * span, next = smooth(span - 0.8, span, t);
-  const of = (i: number): Habit => (M.puff > 0.42 && m.role !== 'umpire' ? (hash(s * 91 + i) > 0.45 ? 'knees' : 'hips') : list[Math.floor(hash(s * 311 + i * 1.37) * list.length)]);
-  const a = of(n), b = of(n + 1);
-  habit(a, w, t);
-  if (next > 0 && b !== a) habit(b, w * next, t - span);
+  const { now, then, t, span } = turnOf(), next = smooth(span - 0.8, span, t);
+  habit(now, w, t);
+  if (next > 0 && then !== now) habit(then, w * next, t - span);
+}
+/** The habits that take the whole body: turning the trunk to and fro, stretching a side, a few small hops to keep the legs warm. */
+function limber(w: number, legs: Stance): void {
+  if (w <= 0) return;
+  const { now, t } = turnOf(), W = M.want;
+  if (now === 'twist') { const g = w * hold(t - 0.3, 0.6, 3.1, 3.9), a = Math.sin((t - 0.3) * 3.1); W.chestYaw += 0.62 * a * g; W.hipYaw += 0.16 * a * g; W.low += 0.02 * g; legs.width = lerp(legs.width, 0.17, g); }
+  else if (now === 'stretch') { const g = w * hold(t - 0.3, 0.8, 2.6, 3.5), d = m.side; W.chestBend -= 0.44 * d * g; W.hipBend -= 0.14 * d * g; W.side += 0.05 * d * g; legs.width = lerp(legs.width, 0.19, g); }
+  else if (now === 'bounce') { const g = w * hold(t - 0.3, 0.4, 2.0, 2.5), a = (t - 0.3) * 5.4; W.low += (0.03 + 0.028 * Math.sin(a * 2)) * g; W.side += 0.035 * Math.sin(a) * g; W.hipLean += 0.07 * g; legs.heel = Math.max(legs.heel, 0.2 * g); }
 }
 /** Hands resting on a knee, hip or shoulder need the trunk to come to them: how much a habit bends the body. */
 function habit(h: Habit, w: number, t: number): void {
@@ -198,6 +241,12 @@ function habit(h: Habit, w: number, t: number): void {
       case 'shade': { const g = hold(t - 0.4, 0.5, 2.8, 3.5); if (main && g > 0) { arm(i, w * g, J.head[0] + 0.12, J.head[1] + s * 0.1, J.head[2] + 0.03, 0.1, s, -0.1, 0.05); palm(i, w * g, 0.1, -s, 0.12, -0.1, 0, -1); } break; }
       case 'loosen': { const g = hold(t - 0.4, 0.5, 2.6, 3.3), a = -t * 3.6; if (main && g > 0) aim(i, w * g, Math.sin(a) * 0.92, s * 0.32, Math.cos(a), 0.88, -0.2, s, -0.3, 0.3); break; }
       case 'rub': { const g = hold(t - 0.3, 0.5, 2.4, 3.1), x = Math.sin(t * 13) * 0.045; if (g > 0) { arm(i, w * g, 0.26 + s * x, s * 0.028, 1.12, -0.4, s, -0.6, 0.05); palm(i, w * g, 0.75, -s * 0.1, 0.65, 0, -s, 0); } break; }
+      case 'wipe': { const g = hold(t - 0.3, 0.4, 2.0, 2.6), x = 0.5 - 0.5 * Math.cos(Math.max(0, t - 0.5) * 6.2); if (g > 0) { arm(i, w * g, H[0] + 0.1, H[1] + s * 0.055, H[2] - 0.02 - 0.17 * x, -0.6, s, 0.1, 0.15); palm(i, w * g, 0.25, -s * 0.1, -0.95, -0.95, -s * 0.3, -0.1); } break; }
+      case 'collar': { const g = hold(t - 0.4, 0.45, 1.5, 2.1), x = Math.sin(t * 8) * 0.012; if (main && g > 0) { arm(i, w * g, S[0] + 0.1, S[1] - s * 0.075, S[2] + 0.02 + x, 0.1, s, -0.7, 0.35); palm(i, w * g, -0.3, -s * 0.6, 0.6, -0.8, -s * 0.2, -0.3); } break; }
+      case 'twist': { const g = hold(t - 0.3, 0.6, 3.1, 3.9); arm(i, w * g, S[0] * 0.4 + 0.24, s * 0.06, S[2] - 0.2, -0.1, s, -0.1, 0.3); palm(i, w * g, 0.1, -s, 0.05, -0.9, 0, -0.3); break; }
+      case 'stretch': { const g = hold(t - 0.3, 0.8, 2.6, 3.5); if (g <= 0) break; if (main) { aim(i, w * g, 0.08, -s * 0.5, 1, 0.94, 0.1, s, 0.2, 0.1); } else { arm(i, w * g, H[0] - 0.015, H[1] + s * 0.105, H[2] + 0.075, -0.5, s, 0.05, 0.25); palm(i, w * g, 0.72, -s * 0.25, -0.5, 0.05, -s, 0.1); } break; }
+      case 'bounce': { const g = hold(t - 0.3, 0.4, 2.0, 2.5), a = Math.sin((t - 0.3) * 5.4 + (i ? Math.PI : 0)); arm(i, w * g, S[0] + 0.2 + 0.05 * a, S[1] + s * 0.02, S[2] - 0.34 + 0.05 * a, -0.8, s * 0.5, -0.4, 0.45); break; }
+      case 'rally': if (i === 0) clapping(w * hold(t - 0.3, 0.3, 1.5, 1.9), 0.08); break;
       case 'polish':
         // the shine goes on against the thigh of the bowling hand
         if (main) { const x = Math.sin(t * 8.5) * smooth(0.3, 0.8, t); arm(i, w, H[0] + 0.115 - Math.abs(x) * 0.01, H[1] + s * 0.05, H[2] - 0.1 + x * 0.075, -0.6, s * 0.8, 0.1, 0.72); palm(i, w, 0.15, 0, -1, -1, -s * 0.15, 0); } break;
@@ -716,6 +765,12 @@ function carryBat(w: number, f: number, l: number, z: number, tilt = m.act === '
   palm(1, w, s * f + c * (nl * z - nz * l), s * l + c * (nz * f - nf * z), s * z + c * (nf * l - nl * f), nf, nl, nz);
 }
 
+/** Where the fist meets the other man's, seen from the body: short of half way by half a glove. */
+function toPartner(): Vec3 {
+  const o = local(m.tx, m.ty, m.tz, _t), d = Math.hypot(o[0], o[1]) || 1, k = (d / 2 - 0.05) / d; o[0] *= k; o[1] *= k;
+  return o;
+}
+
 /** A batter off the leash: walking with the bat, running with it in one hand, sliding it in, raising it to the crowd. */
 function batsman(): void {
   const t = m.t, run = smooth(1.9, 3.2, m.v), a = m.act, s = m.seed;
@@ -736,6 +791,12 @@ function batsman(): void {
   // an open hand up to his partner: come on
   if (a === 'run' && s > 0.45 && M.memo < 1.5) { const g = hold(t - 0.25, 0.25, 0.5, 0.85); arm(0, g, J.shL[0] + 0.34, J.shL[1] + 0.1, J.shL[2] + 0.02, -0.4, 0.8, -0.6, 0.05); palm(0, g, 0.3, 0.1, 0.95, 0.9, 0, -0.3); }
   if (a === 'ground') return;
+  if (a === 'gloves') {
+    // well batted: fist to fist with his partner, half way between them, and a nod
+    const k = hold(t, 0.34, 0.62, 1.1), g = toPartner(), tap = 0.05 * Math.exp(-Math.pow((t - 0.42) / 0.07, 2));
+    arm(0, k, g[0] + tap, g[1], g[2], -0.6, 0.8, -0.5, 0.95); palm(0, k, 1, 0, 0.1, 0, -1, 0); P.lz -= 0.25 * hold(t - 0.5, 0.2, 0.35, 0.7);
+    return;
+  }
   if (a === 'raise') {
     // up it goes to his own first and then round to the rest of the ground, the other arm out
     const k = hold(t, 0.5, 2.5, 3.2), round = lerp(-0.5, 0.65, smooth(0.9, 2.3, t)) * k, lift = 1 - 0.14 * Math.sin(Math.PI * clamp01((t - 1.15) / 0.5)), pump = 0.06 * Math.sin(Math.max(0, t - 0.45) * 7) * Math.exp(-Math.max(0, t - 0.45) * 2.4);

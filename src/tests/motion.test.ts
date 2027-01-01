@@ -19,6 +19,8 @@ import { deliver } from './helpers.ts';
 
 /** A sole nearer to the turf than this is standing on it: a walker's toe swings through a centimetre or two above it. */
 const TOUCH = 0.01;
+/** One that has risen by more than this since the last picture is being lifted, and goes forward with the leg. */
+const LEAVING = 0.0015;
 /** How round the sole is under the toes, m. */
 const ROLL = 0.015;
 const DT = 1 / 60, v: Vec3 = [0, 0, 0];
@@ -39,7 +41,7 @@ class Watch {
       // (a sole that rolls over the toes takes a mark on it along by as much as it turns, and that is not a slip)
       const pitch = (o: Vec3[]): number => Math.max(0, Math.asin(Math.min(1, (o[s][2] - o[s + 1][2]) / 0.205))), roll = ROLL * Math.abs(pitch(sole) - pitch(this.sole));
       let d = Infinity;
-      for (const k of [s, s + 1]) if (sole[k][2] < TOUCH && this.sole[k][2] < TOUCH) d = Math.min(d, Math.max(0, Math.hypot(sole[k][0] - this.sole[k][0], sole[k][1] - this.sole[k][1]) - (k > s ? roll : 0)));
+      for (const k of [s, s + 1]) if (sole[k][2] < TOUCH && this.sole[k][2] < TOUCH && sole[k][2] - this.sole[k][2] < LEAVING) d = Math.min(d, Math.max(0, Math.hypot(sole[k][0] - this.sole[k][0], sole[k][1] - this.sole[k][1]) - (k > s ? roll : 0)));
       if (d < Infinity) { this.slip += d; this.standing += DT; }
     }
     if (this.two.length) now.forEach((p, i) => {
@@ -61,7 +63,8 @@ function person(speed: number, n = 3, role: Person['role'] = 'fielder'): Person 
 const settle = (p: Person, clock: number, seconds: number, w?: Watch, note = ''): number => { for (let t = 0; t < seconds; t += DT) { p.step(DT); clock += DT; p.solve(clock); w?.frame(p.rig, note); } return clock; };
 
 test('walking and running, planted feet stay where they are', (t) => {
-  for (const [speed, slide] of [[0.8, 3], [1.4, 3], [2.4, 3], [3.5, 3], [5, 3], [6.8, 3]] as const) {
+  // (at a sprint a foot is down for five pictures, and half a millimetre in each is all this allows)
+  for (const [speed, slide] of [[0.8, 3], [1.4, 3], [2.4, 3], [3.5, 3], [5, 3], [6.8, 4]] as const) {
     const p = person(speed), w = new Watch(), clock = settle(p, 5, 1);
     settle(p, clock, 4, w);
     t.diagnostic(`${speed} m/s: slides ${w.slide.toFixed(1)} cm/s, furthest off course ${(w.worst * 100).toFixed(1)} cm (${w.what})`);

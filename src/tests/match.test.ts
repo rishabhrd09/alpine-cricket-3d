@@ -291,7 +291,7 @@ test('with television on, the pictures stay with somebody between some of the ba
     const m = make({ format: 't20', seed: 17, humans }), seen: string[] = [], waits: number[] = []; m.television = tv;
     let balls = 0, at = 0, said = false;
     for (let t = 0; t < 700 && balls < 30; t += FRAME) {
-      if (m.phase === 'setup' && m.interlude && !said) { said = true; seen.push(m.interlude.shot); assert.ok(m.interlude.who === (m.interlude.shot === 'mark' ? m.bowler : m.striker), 'the pictures are of the wrong man'); }
+      if (m.phase === 'setup' && m.interlude && !said) { said = true; seen.push(m.interlude.shot); assert.ok(m.interlude.shot === 'words' ? m.men.includes(m.interlude.who) && m.interlude.mate !== undefined : m.interlude.who === (m.interlude.shot === 'mark' ? m.bowler : m.striker), 'the pictures are of the wrong man'); }
       if (cut && m.interlude && m.phaseT > 0.4) m.cutShort();
       const was = m.phase; m.step(FRAME); at = was === 'setup' ? at + FRAME : 0;
       for (const e of m.take()) { if (e.type === 'scored') balls++; if (e.type === 'runup') { waits.push(at); said = false; } }
@@ -301,7 +301,7 @@ test('with television on, the pictures stay with somebody between some of the ba
   };
   const on = play(true), off = play(false), mine = play(true, [true, false]), skipped = play(true, [false, false], true);
   assert.equal(off.seen.length, 0); assert.ok(on.seen.length >= 5 && on.seen.length <= 20, `${on.seen.length} in 30 balls`);
-  assert.ok(new Set(on.seen).size === 2 && mine.seen.length > 0, `${on.seen} | ${mine.seen}`);
+  assert.ok(new Set(on.seen).size >= 2 && mine.seen.length > 0, `${on.seen} | ${mine.seen}`);
   assert.ok(Math.max(...on.waits, ...mine.waits) < 6, `waited ${Math.max(...on.waits, ...mine.waits).toFixed(1)} s for the bowler`);
   assert.ok(Math.max(...skipped.waits) < 3.4, `skipped, and still waited ${Math.max(...skipped.waits).toFixed(1)} s`);
 });

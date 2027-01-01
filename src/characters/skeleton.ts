@@ -81,7 +81,7 @@ export interface BodyPose {
   /** the feet carry on from where they last stood on the ground: a blend leaves them alone instead of stepping them across */ own: boolean;
 }
 
-const foot = (): FootPose => ({ x: 0, y: 0, z: 0, hd: 0, pitch: 0, planted: true, knee: 0, aimed: false, kx: 1, ky: 0, kz: 0 });
+export const foot = (): FootPose => ({ x: 0, y: 0, z: 0, hd: 0, pitch: 0, planted: true, knee: 0, aimed: false, kx: 1, ky: 0, kz: 0 });
 const arm = (): ArmPose => ({ mode: 0, x: 0, y: 0, z: 0, len: 1, px: 0, py: 0, pz: -1, held: false, fx: 0, fy: 0, fz: -1, nx: 1, ny: 0, nz: 0, set: 1, fixed: false, grip: 0.15 });
 export function makeBodyPose(): BodyPose {
   return {
@@ -871,6 +871,39 @@ export function copyRig(d: Rig, s: Rig): Rig {
 export function footOn(r: Rig, side: 0 | 1, out: FootPose): FootPose {
   const o = side * FOOT, c = Math.cos(r.yaw), s = Math.sin(r.yaw), f = r.feet;
   return setFoot(out, r.x + f[o] * c - f[o + 1] * s, r.y + f[o] * s + f[o + 1] * c, r.yaw + f[o + 3], f[o + 2], f[o + 4], f[o + 6] > 0, f[o + 5]);
+}
+
+// ---- a solved figure put right afterwards (see momentum.ts) -----------------------------------------------------------
+
+/** The middle of the pelvis, pitch frame. */
+export const hipsAt = (r: Rig, out: Vec3): Vec3 => toPitch(r, r.wp[0], r.wp[1], r.wp[2], out);
+/** How fast a bone has turned about its joint since `last` (its `n`th entry, which is brought up to date), rad/s. An elbow has two numbers, bend and roll. */
+export function swingOf(r: Rig, bone: number, last: Float32Array, n: number, dt: number, out: Float32Array): void {
+  const o = n * 4, j = bone * 4;
+  if (bone === B.FARM_L || bone === B.FARM_R) {
+    hinge(r.lq, j, _goal);
+    if (dt > 0) { out[0] = (_goal[0] - last[o]) / dt; out[1] = wrapAngle(_goal[1] - last[o + 1]) / dt; out[2] = 0; }
+    last[o] = _goal[0]; last[o + 1] = _goal[1]; return;
+  }
+  if (dt > 0) { for (let c = 0; c < 4; c++) { _qa[c] = r.lq[j + c]; _qb[c] = last[o + c]; } turnRate(_qa, _qb, 0, dt, out, 400); }
+  for (let c = 0; c < 4; c++) last[o + c] = r.lq[j + c];
+}
+/** Turns a bone about its joint by a rotation vector; an elbow by bend and roll, and never past straight. */
+export function turnBone(r: Rig, bone: number, x: number, y: number, z: number): void {
+  const a = Math.hypot(x, y, z), j = bone * 4; if (a < 2e-4) return;
+  if (bone === B.FARM_L || bone === B.FARM_R) { hinge(r.lq, j, _goal); setHinge(r.lq, j, clamp(_goal[0] + x, 0, 2.65), _goal[1] + y); return; }
+  axisAngle(T, 0, x / a, y / a, z / a, a); mul(T, 0, r.lq, j, r.lq, j);
+}
+/** Puts the hips somewhere else, and the legs from there to where the feet are wanted, `dt` after the knees pointed along `knees`. Everything above keeps its bends. */
+export function reseat(r: Rig, x: number, y: number, z: number, feet: readonly [FootPose, FootPose], knees: Float32Array, dt: number): Rig {
+  toRig(r, x, y, z, hip);
+  for (let c = 0; c < 3; c++) r.wp[c] = hip[c];
+  for (let c = 0; c < 4; c++) r.wq[c] = r.lq[c];
+  for (let i = 1; i < BONE_COUNT; i++) fk(r, i);
+  legDt = dt;
+  for (const s of [0, 1] as const) { const k = s * 3, g = r.knees; if (g[k] ** 2 + g[k + 1] ** 2 + g[k + 2] ** 2 > 0.5) aimKnee(feet[s], g[k], g[k + 1], g[k + 2]); for (let c = 0; c < 3; c++) g[k + c] = knees[k + c]; leg(r, s, feet[s]); }
+  knees.set(r.knees);
+  return r;
 }
 
 // Shares of body mass and the points that stand for them (Winter's segment tables, the hands and feet folded in).
