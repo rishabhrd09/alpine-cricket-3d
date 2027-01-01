@@ -9,6 +9,7 @@ import { inject, patchMaterial } from '../core/shading.ts';
 import { DEG, TAU, mulberry32 } from '../core/math.ts';
 import { GeoBuilder, rgb, shade, type P3, type RGB } from './geo.ts';
 import { TERRACES, bankPoint, ringNormal, terraceHeight } from './stadium-bank.ts';
+import { CUSHION, RUNS } from '../physics/boundary.ts';
 import { Kit, PAINT } from './stadium-kit.ts';
 import type { SignName } from './stadium-signs.ts';
 import { FIELD, SITE, facing, ovalPoint } from './site-plan.ts';
@@ -228,16 +229,15 @@ function cushion(kit: Kit, uv: readonly number[], L: number): void {
     if (k) b.tri(a, d, c, shade(white, 0.86)); else b.tri(a, c, d, shade(white, 0.86));
   }
 }
-/** Runs of cushions: middle of the run in degrees, how many, and what is printed on them in turn. Behind the bowler's arm they stay plain. */
-const RUNS: [deg: number, count: number, print: SignName[]][] = [
-  [0, 9, ['plain']], [180, 9, ['plain']],
-  [90, 17, ['plain', 'dairy', 'plain', 'kea', 'plain', 'tarn', 'plain', 'oval']], [270, 17, ['plain', 'tarn', 'plain', 'oval', 'plain', 'dairy', 'plain', 'kea']],
-  [44, 8, ['kea', 'plain', 'oval', 'plain']], [137, 8, ['dairy', 'plain', 'tarn', 'plain']], [221, 8, ['oval', 'plain', 'dairy', 'plain']], [314, 8, ['tarn', 'plain', 'kea', 'plain']],
-];
+/** What is printed on each run of cushions in turn. Behind the bowler's arm they stay plain. */
+const PRINT: Record<number, SignName[]> = {
+  0: ['plain'], 180: ['plain'], 90: ['plain', 'dairy', 'plain', 'kea', 'plain', 'tarn', 'plain', 'oval'], 270: ['plain', 'tarn', 'plain', 'oval', 'plain', 'dairy', 'plain', 'kea'],
+  44: ['kea', 'plain', 'oval', 'plain'], 137: ['dairy', 'plain', 'tarn', 'plain'], 221: ['oval', 'plain', 'dairy', 'plain'], 314: ['tarn', 'plain', 'kea', 'plain'],
+};
 function cushions(kit: Kit, uv: (n: SignName) => readonly number[]): void {
-  const L = 1.94;
-  for (const [deg, count, print] of RUNS) {
-    let a = deg * DEG;
+  const L = CUSHION.length;
+  for (const [deg, count] of RUNS) {
+    const print = PRINT[deg]; let a = deg * DEG;
     const step = (at: number): number => (L + 0.05) / Math.hypot((FIELD.rx + 0.36) * Math.sin(at), (FIELD.rz + 0.36) * Math.cos(at));
     for (let i = 0; i < count / 2; i++) a -= step(a);
     for (let i = 0; i < count; i++) {

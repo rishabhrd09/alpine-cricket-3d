@@ -18,7 +18,8 @@ import type { World } from '../world/world.ts';
 import { hush, speak } from '../core/voice.ts';
 import { FreeRoam } from '../world/free-roam.ts';
 import type { CrowdModule } from '../world/types.ts';
-import { CAMERAS, CameraRig } from './cameras.ts';
+import { CAMERAS, CameraRig, VIEWS } from './cameras.ts';
+import { CameraBar } from './camera-bar.ts';
 import type { CameraId } from './cameras.ts';
 import { Controls } from './controls.ts';
 import { Touch } from './touch.ts';
@@ -53,7 +54,7 @@ import { MatchView, toScene } from './view.ts';
 import type { Webcam } from './webcam.ts';
 
 export type Mode = 'menu' | 'match' | 'roam' | 'film' | 'masterclass';
-const DIGIT = /^Digit([1-7])$/;
+const DIGIT = /^Digit([1-9])$/;
 /** the gamepad in the Masterclass, as the keys it stands for */
 const LESSON_PAD: Partial<Record<PadButton, string>> = { Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown', A: 'Space', X: 'KeyS', Y: 'KeyV', B: 'Escape', Start: 'Escape' };
 
@@ -87,7 +88,8 @@ export class Game {
   private wasMode: Mode = 'menu';
   private simulating = false;
   private plan: Plan | null = null;
-  private batCamera: CameraId = 'chase'; private bowlCamera: CameraId = 'bowler';
+  private readonly cams: CameraBar;
+  private batCamera: CameraId = 'chase'; private bowlCamera: CameraId = 'bowler'; private watchCamera: CameraId = 'broadcast';
 
   constructor(p: GameParts) {
     this.engine = p.engine; this.world = p.world; this.audio = p.audio; this.input = p.input; this.profile = p.profile; this.ui = p.ui; this.crowd = p.crowd;
@@ -101,7 +103,7 @@ export class Game {
     this.menus = new Menus(p.profile, p.engine.quality.name, {
       start: (plan) => void this.start(plan), roam: () => void this.enterRoam(), film: () => void this.playFilm(), masterclass: () => void this.openMasterclass(), resume: () => this.resume(), quit: () => void this.quit(), scorecard: () => this.openCard(), webcam: () => void this.toggleWebcam(true),
       simulate: (n) => void this.simulate(n), declare: () => { this.resume(); this.m.declare(); }, again: () => { if (this.plan) void this.start(this.plan); }, carryOn: () => void this.carryOn(), restart: () => { saveProfile(p.profile); setTimeout(() => location.reload(), 450); },
-      changed: (s) => this.apply(s), fullscreen: () => void toggleFullscreen(), time: (t, sky) => { if (this.demo) void this.changeTime(t, sky); }, sound: (k) => p.audio.ui(k),
+      better: () => p.engine.next, changed: (s) => this.apply(s), fullscreen: () => void toggleFullscreen(), time: (t, sky) => { if (this.demo) void this.changeTime(t, sky); }, sound: (k) => p.audio.ui(k),
     });
     this.hud.onSide = () => this.m.setSide(this.m.plan.side === 'over' ? 'round' : 'over');
     this.hud.onKind = (k) => this.m.setDelivery(k);
@@ -110,7 +112,7 @@ export class Game {
     this.editor.onClose = () => { this.paused = false; };
     this.desk = new Desk(this.lesson, { pick: (c) => { p.audio.ui('select'); void this.openMasterclass(c); }, pause: () => { this.lesson.paused = !this.lesson.paused; }, leave: () => { p.audio.ui('back'); void this.quit(); } });
     this.lesson.onCue = (e, m) => this.sound.on(e, m);
-    this.fingers = new Touch(p.input);
+    this.fingers = new Touch(p.input); this.cams = new CameraBar((id) => this.camera(id)); this.hud.root.append(this.cams.root);
     this.ui.append(this.bars, this.walk, this.hud.root, this.fingers.root, this.caption, this.desk.root, this.card.root, this.editor.root, this.menus.root, this.fade);
     p.input.onGesture = () => p.audio.unlock();
     p.input.handler = { key: (c, e) => this.key(c, e), mouse: (b) => this.mouse(b), wheel: (n) => { if (this.mode === 'match' && !this.paused) this.controls.wheel(n, this.m); }, pad: (b) => this.pad(b) };
@@ -152,7 +154,7 @@ export class Game {
     this.menus.close(); this.leaveRoam(); this.menus.landing = plan.settings.scenario && plan.settings.format === 'test' ? 'challenge' : null;
     const s = plan.settings, humans: [boolean, boolean] = plan.part === 'watch' ? [false, false] : [true, plan.part === 'two'];
     if (plan.part === 'bat' && s.format !== 'nets' && !from) s.first = 0;
-    const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, attack: this.profile.settings.attack, assist: this.profile.settings.assist, difficulty: this.profile.settings.difficulty, seed: s.seed && (this.fixedSeed || from) ? s.seed : Math.floor(Math.random() * 1e9) });
+    const m = new MatchController({ ...(s as MatchSettings), humans, autoRun: this.profile.settings.autoRun, attack: this.profile.settings.attack, assist: this.profile.settings.assist, ballSpeed: this.profile.settings.ballSpeed, difficulty: this.profile.settings.difficulty, seed: s.seed && (this.fixedSeed || from) ? s.seed : Math.floor(Math.random() * 1e9) });
     this.world.setTime(m.settings.tod, m.settings.sky);
     // a side that only bowls bowls first; anything else is up to the toss
     if (from) m.resume(from.state);
@@ -210,7 +212,7 @@ export class Game {
   /** The camera for what the player is about to do. */
   private point(): void {
     const m = this.m;
-    this.director.view = this.webcam?.batting && m.humanBats ? 'helmet' : m.humanBats ? this.batCamera : m.humanBowls ? this.bowlCamera : 'broadcast';
+    this.director.view = this.webcam?.batting && m.humanBats ? 'helmet' : m.humanBats ? this.batCamera : m.humanBowls ? this.bowlCamera : this.watchCamera;
     if (!this.director.busy) this.rig.choose(this.director.view);
   }
 
@@ -218,9 +220,9 @@ export class Game {
     for (const [k, v] of Object.entries(s.volume)) this.audio.setVolume(k as keyof Settings['volume'], v);
     document.documentElement.style.setProperty('--scale', String(s.scale));
     this.director.television = s.television; if (this.m as MatchController | undefined) this.m.television = s.television; this.director.replays = s.replays; this.controls.hints = s.hints;
-    this.batCamera = s.batCamera; this.bowlCamera = s.bowlCamera;
+    this.batCamera = s.batCamera; this.bowlCamera = s.bowlCamera; this.director.follow = s.follow;
     this.view.streaks = s.trail;
-    if (this.m && !this.demo) { const t = this.m.settings; t.assist = s.assist; t.autoRun = s.autoRun; t.difficulty = s.difficulty; this.m.setAttack(s.attack); this.point(); }
+    if (this.m && !this.demo) { const t = this.m.settings; t.assist = s.assist; t.ballSpeed = s.ballSpeed; t.autoRun = s.autoRun; t.difficulty = s.difficulty; this.m.setAttack(s.attack); this.point(); }
     this.webcam?.setAssist(s.assist);
     saveProfile(this.profile);
   }
@@ -391,7 +393,10 @@ export class Game {
       this.card.open(m, { title: `${t[i.side].name} ${i.runs}/${i.wickets}${i.declared ? ' declared' : ''}`, headline: chase ? `${next.name} need ${need} to win${limited ? ` from ${oversText(m.match.format.overs * 6)} overs` : ''}` : `${next.name} to bat`, awards: headlines(m, i), actions: [...(ahead ? [{ label: 'Simulate it', run: () => { go(); void this.simulate('innings'); } }] : []), { label: `${next.name} innings`, primary: true, run: go }] });
     } else {
       this.keep();
-      this.card.open(m, { title: m.match.result || 'Stumps', headline: `${t[0].name} and ${t[1].name}, ${m.match.format.label}`, awards: [playerOfTheMatch(m), ...headlines(m, i)].filter((a) => a !== null), actions: [{ label: 'Menu', run: () => void this.quit() }, { label: 'Play again', primary: true, run: () => { if (this.plan) void this.start(this.plan); } }] });
+      // level after the last ball of a one-day or T20 match: a Super Over settles it, and another if that is level too. Who batted last bats first
+      const p = this.plan, level = /tied/.test(m.match.result) && Number.isFinite(m.match.format.overs) && m.match.order.length === 2 && p && !m.challenge, whole = p?.decides ?? p;
+      const decider = (): void => { if (!whole) return; const { overs, wickets, target, sitting, scenario, ballOvers, ...same } = whole.settings; void this.start({ part: whole.part, decides: whole, settings: { ...same, format: 'superover', first: m.match.order[1] } }); };
+      this.card.open(m, { title: m.match.result || 'Stumps', headline: `${t[0].name} and ${t[1].name}, ${m.match.format.label}${level ? '. A Super Over decides it' : ''}`, awards: [playerOfTheMatch(m), ...headlines(m, i)].filter((a) => a !== null), actions: [{ label: 'Menu', run: () => void this.quit() }, { label: 'Play again', primary: !level, run: () => { if (whole) void this.start(whole); } }, ...(level ? [{ label: 'Super Over', primary: true, run: decider }] : [])] });
     }
     // two hundred ahead on first innings, the player's side may ask the other to bat again
     if (m.phase === 'innings' && canFollowOn(m.match) && m.settings.humans[m.match.innings[0].side]) this.card.offer('Enforce the follow-on', () => { m.followOn = true; });
@@ -413,6 +418,8 @@ export class Game {
     const m = this.m, c = this.profile.career;
     if (this.saved || this.demo || this.part === 'watch' || this.part === 'two' || m.match.format.id === 'nets') return;
     this.saved = true;
+    // a Super Over is the end of the match before it, not another one
+    if (this.plan?.decides) { const w = m.match.winner, h = c.history[0]; if (w !== null && h) { c.tied--; if (w === 0) c.won++; else c.lost++; h.result = `Tied, then ${m.match.result} in the Super Over`; saveProfile(this.profile); } return; }
     c.matches++;
     if (m.match.winner === 0) c.won++; else if (m.match.winner === 1) c.lost++; else c.tied++;
     for (const i of m.match.innings) {
@@ -511,7 +518,7 @@ export class Game {
       case 'KeyR': if (m.requestReview()) this.audio.ui('confirm'); return true;
       case 'KeyF': if (m.humanBowls && (m.phase === 'setup' || m.phase === 'over')) { this.paused = true; this.editor.open(m, this.controls.flipped(m)); this.audio.ui('select'); } return true;
       case 'Enter': case 'NumpadEnter': this.skip(); return true;
-      case 'Camera': this.camera(CAMERAS[(CAMERAS.findIndex((c) => c.id === this.director.view) + 1) % CAMERAS.length].id); return true;
+      case 'Camera': this.cams.open(); return true;
       default: break;
     }
     const bowling = m.humanBowls && (m.phase === 'setup' || m.phase === 'runup') && !m.choosing, n = DIGIT.exec(code);
@@ -521,13 +528,17 @@ export class Game {
   }
   /** On to the next thing worth seeing. */
   private skip(): void { if (this.director.skip()) { this.m.cutShort(); return; } this.m.skip(); }
-  /** 1 to 7. Slow motion is a tape, the others are places to stand. */
+  /** 1 to 9, or the list on the screen, whatever the ball is doing. Slow motion is a tape, the others are places to stand. */
   camera(id: CameraId): void {
     const m = this.m;
     if (id === 'replay') { if (!this.director.openStudio(m)) this.hud.note('Nothing to replay yet'); return; }
-    this.director.choose(id);
-    if (m.humanBats) this.batCamera = id; else if (m.humanBowls) this.bowlCamera = id;
-    this.hud.note(CAMERAS.find((c) => c.id === id)?.label ?? '');
+    // picked with the ball on its way from the bat it is for this ball; before that it is where he means to play from
+    const away = m.play !== null && m.phase !== 'setup', label = CAMERAS.find((c) => c.id === id)?.label ?? '';
+    this.director.choose(id, away && (m.humanBats || m.humanBowls)); this.controls.recut();
+    if (away && (m.humanBats || m.humanBowls)) { this.hud.note(`${label}, for this ball`); return; }
+    const s = this.profile.settings;
+    if (m.humanBats) { this.batCamera = id; if (!this.webcam?.batting) s.batCamera = id; } else if (m.humanBowls) s.bowlCamera = this.bowlCamera = id; else this.watchCamera = id;
+    saveProfile(this.profile); this.hud.note(label);
   }
 
   private mouse(button: number): boolean {
@@ -553,7 +564,7 @@ export class Game {
     if (b === 'Start') { this.pause(); return; }
     if (b === 'Back') { if (!m.requestReview()) this.openCard(); return; }
     if ((b === 'Up' || b === 'Down') && !this.director.busy && this.controls.pickFoot(b === 'Up' ? 'front' : 'back', m)) return;
-    if (b === 'Up' || b === 'Down' || b === 'RS') { const all = CAMERAS.slice(0, 6), k = all.findIndex((c) => c.id === this.director.view); this.camera(all[(k + (b === 'Down' ? 5 : 1)) % 6].id); return; }
+    if (b === 'Up' || b === 'Down' || b === 'RS') { this.camera(VIEWS[(VIEWS.indexOf(this.director.showing) + (b === 'Down' ? VIEWS.length - 1 : 1)) % VIEWS.length]); return; }
     if (b === 'Left') { this.camera('replay'); return; }
     if (b === 'Y' && m.humanBowls && m.phase === 'setup') { this.matchKey('KeyF', new KeyboardEvent('keydown')); return; }
     if (b === 'A' && (this.director.busy || m.phase === 'dead' || m.phase === 'over')) { this.skip(); return; }
@@ -576,9 +587,15 @@ export class Game {
     this.hud.tell(l);
     if (how === 'spoken') speak(l.text, v.master * 0.9, l.tone === 'six' || l.tone === 'wicket' || l.tone === 'four');
   }
+  /** His last six balls: 1 where he swung far too late; and whether he has been told what to do about it. */
+  private lately: number[] = []; private hinted = false;
   private happen(e: MatchEvent): void {
     const m = this.m, t = this.world.stadium.turf;
     this.sound.on(e, m); this.director.on(e, m); this.turf.note(e, m);
+    // four of the last six swings far too late: the ball is quicker than he is, and there is something to be done about it
+    if (e.type === 'release') this.lately = [...this.lately, 0].slice(-6);
+    else if (e.type === 'scored' && m.humanBats && m.body.swing && m.last && m.last.timing > 85 && this.lately.length) this.lately[this.lately.length - 1] = 1;
+    if (e.type === 'setup' && !this.hinted && this.lately.reduce((a, b) => a + b, 0) >= 4 && m.humanBats && m.settings.ballSpeed === 'real' && m.settings.assist !== 'raw') { this.hinted = true; this.hud.note('Too quick? Settings has a slower ball speed', 7); }
     if (e.type === 'setup' || (e.type === 'innings' && e.ended)) this.unwritten = true; else if (e.type === 'result' && this.mode === 'match' && !this.demo && this.part !== 'watch' && m.match.format.id !== 'nets') this.letGo();
     if (this.mode === 'match') { this.hud.on(e, m); const told = this.narrator.on(e, m); if (told) this.tell(told); }
     switch (e.type) {
@@ -665,7 +682,7 @@ export class Game {
     // and what is written over it
     if (playing) {
       const quiet = air.replay || rest || !!m.review;
-      this.hud.quiet(quiet);
+      this.hud.quiet(quiet); this.cams.show(this.director.showing, this.director.canReplay(m));
       this.hud.update(m, this.live, this.paused ? 0 : dt, { flip: this.controls.flipped(m), aim: this.controls.aiming(m), time: this.time, radar: !quiet && (m.humanBats || m.humanBowls || m.live) });
       this.hud.hint(this.paused || quiet ? [] : this.controls.help(m), m.humanBowls);
       const still = this.paused || quiet || !m.humanBats || (m.phase !== 'setup' && m.phase !== 'runup' && m.phase !== 'flight') || this.director.busy, cam1 = this.webcam?.batting ?? false, mind = this.controls.calling(m), guess = cam1 ? this.webcam?.guess ?? '' : '', foot = this.controls.footing, named = mind.called?.name ?? '';
@@ -678,6 +695,7 @@ export class Game {
     if (air.replay) { const [b, s, i, sm] = this.caption.children as unknown as HTMLElement[]; b.textContent = air.studio ? 'Slow motion' : 'Replay'; s.textContent = air.label; i.style.setProperty('--k', String(clamp(air.k, 0, 1))); sm.textContent = air.studio ? '1 to 6 change the angle, arrows wind the tape, Space stops it, Enter goes back' : ''; }
     if (this.mode === 'roam') this.tellPlace(dt);
     this.touch(playing, rest);
+    e.steady = playing && !rest && (m.phase === 'runup' || m.phase === 'flight' || m.phase === 'play');
     if (this.drawing) e.render(dt);
     this.input.endFrame();
   }

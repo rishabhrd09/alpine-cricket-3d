@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { atmo, installShading } from './shading.ts';
 import { PostChain, type Grade } from './post.ts';
 import { ShadowRig } from './shadows.ts';
-import { detectQuality, pixelRatioFor, type MachineInfo, type QualityPreset } from './quality.ts';
+import { Governor, detectQuality, learn, pixelRatioFor, readMeasured, type MachineInfo, type Measured, type QualityName, type QualityPreset } from './quality.ts';
 
 installShading();
 
@@ -32,10 +32,16 @@ export function readMachine(gl: WebGL2RenderingContext | null): MachineInfo {
 }
 
 /** Tier for this machine, from a throwaway context. */
+const MEASURED = 'alpine-cricket/measured';
+const remembered = (): string | null => { try { return localStorage.getItem(MEASURED); } catch { return null; } };
+const remember = (m: Measured): void => { try { localStorage.setItem(MEASURED, JSON.stringify(m)); } catch { /* a private window: it will be measured again */ } };
+let machine = '';
+
 export function autoQuality(): ReturnType<typeof detectQuality> {
   const cv = document.createElement('canvas');
   const gl = cv.getContext('webgl2');
-  const q = detectQuality(readMachine(gl));
+  const m = readMachine(gl), found = detectQuality(m), q = (/swiftshader|llvmpipe|software/i.test(m.gpu) ? null : readMeasured(remembered(), m.gpu)?.tier) ?? found;
+  machine = m.gpu;
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   return q;
 }
@@ -49,18 +55,18 @@ export class Engine implements RendererBackend {
   readonly quality: QualityPreset;
   readonly shadows: ShadowRig;
   readonly post: PostChain;
-  /** Adaptive resolution: the governor lowers this when frames run long. */
-  scale = 1;
+  /** Adaptive resolution: a little fewer pixels when frames run long, all of them and more when there is time. */
+  get scale(): number { return this.governor.scale; }
+  private readonly governor: Governor;
   /** off while a script takes pictures: it sets the pace itself, and would look like a slow machine */ adaptive = true;
   private width = 1;
   private height = 1;
   private frameAvg = 16;
-  private sinceChange = 0;
   private readonly before: ((dt: number) => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset) {
     this.canvas = canvas;
-    this.quality = quality;
+    this.quality = quality; this.governor = new Governor(quality.name === 'ultra' ? 1 : 1.24);
     const r = new THREE.WebGLRenderer({ canvas, antialias: !quality.film, powerPreference: 'high-performance', stencil: false, alpha: false });
     this.renderer = r;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -84,7 +90,7 @@ export class Engine implements RendererBackend {
 
   resize(): void {
     const w = Math.max(2, this.canvas.clientWidth || window.innerWidth), h = Math.max(2, this.canvas.clientHeight || window.innerHeight);
-    this.setSize(w, h, pixelRatioFor(this.quality, window.devicePixelRatio));
+    this.setSize(w, h, pixelRatioFor(this.quality, window.devicePixelRatio, w, h));
   }
 
   setSize(width: number, height: number, pixelRatio: number): void {
@@ -109,21 +115,20 @@ export class Engine implements RendererBackend {
     this.post.render(dt);
   }
 
-  /** Holds the frame rate by trading resolution, slowly enough never to be noticed as a jump. */
   private govern(dt: number): void {
-    const ms = dt * 1000;
-    if (ms > 250) return;            // a stall (tab switch, loading), not a trend
-    this.frameAvg += (ms - this.frameAvg) * 0.04;
-    this.sinceChange += dt;
-    if (!this.adaptive || this.sinceChange < 2.5) return;
-    if (this.frameAvg > 23 && this.scale > 0.62) this.rescale(Math.max(0.62, this.scale - 0.1));
-    else if (this.frameAvg < 13.5 && this.scale < 1) this.rescale(Math.min(1, this.scale + 0.05));
+    if (dt < 0.25) this.frameAvg += (dt * 1000 - this.frameAvg) * 0.04;
+    if (!this.adaptive) return;
+    const g = this.governor;
+    if (g.frame(dt) !== null) this.due = true;
+    // not while a ball is being bowled or chased, unless it cannot be played like this
+    if (this.due && (!this.steady || this.frameAvg > 36)) { this.due = false; this.resize(); }
+    // what it found out is for the next start: the things a tier is made of are built once
+    if (g.verdict && !this.told) { this.told = true; const next = learn(this.quality.name, machine, g.verdict, readMeasured(remembered(), machine)); this.next = next.tier; remember(next); }
   }
-  private rescale(s: number): void {
-    this.scale = s;
-    this.sinceChange = 0;
-    this.setSize(this.width, this.height, pixelRatioFor(this.quality, window.devicePixelRatio));
-  }
+  /** nothing about the picture may change now */ steady = false;
+  private due = false;
+  private told = false;
+  /** the tier the next start will have, where it is left to the machine */ next: QualityName | null = null;
 
   stats(): FrameStats {
     const i = this.renderer.info;

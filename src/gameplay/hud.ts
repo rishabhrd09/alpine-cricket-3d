@@ -190,11 +190,11 @@ export class Hud {
       case 'release': this.toldLeft = 0; this.next = null; this.timed = false; this.hand = m.hand; this.showBall(m.last, this.hand, m, !human); this.cardLeft = 6; if (e.noBall) this.say('No-ball', '', 1.4); break;
       case 'scored': {
         this.showBall(m.last, this.hand, m, true); this.cardLeft = 4.2;
-        if (human && !this.timed && m.last?.grade && m.settings.assist !== 'raw') this.showTiming(m.last, HELP[m.settings.assist].assist);
+        if (human && !this.timed && m.last?.grade && m.settings.assist !== 'raw') this.showTiming(m.last, m);
         break;
       }
-      case 'bat': if (human && m.last?.grade && m.settings.assist !== 'raw') this.showTiming(m.last, HELP[m.settings.assist].assist); break;
-      case 'beaten': if (human && m.last && m.settings.assist !== 'raw') this.showTiming(m.last, HELP[m.settings.assist].assist); break;
+      case 'bat': if (human && m.last?.grade && m.settings.assist !== 'raw') this.showTiming(m.last, m); break;
+      case 'beaten': if (human && m.last && m.settings.assist !== 'raw') this.showTiming(m.last, m); break;
       case 'boundary': this.say(e.runs === 6 ? 'Six' : 'Four', m.last?.shot?.name ?? '', 2.8, e.runs === 6 ? 'six' : 'four'); break;
       case 'wicket': { const p = m.teams[m.batting].players[e.batter]; this.say(p?.name ?? 'Out', m.match.format.id === 'nets' ? `Out: ${e.text}` : `${e.text}, ${e.runs} from ${e.balls}`, 5, 'wicket'); break; }
       case 'milestone': this.say(`${e.runs} for ${m.teams[m.batting].players[e.batter]?.name ?? ''}`, '', 4, 'gold'); break;
@@ -213,8 +213,8 @@ export class Hud {
     const at = named && b.bounce ? `${LENGTH_LABEL[lengthZone(b.bounce[0], m.profile.style)]}, ${LINE_LABEL[lineZone(b.bounce[1], hand)].toLowerCase()}` : '';
     put(this.where, b.wide ? 'Wide' : at);
   }
-  private showTiming(b: LastBall, assist: number): void {
-    const [p, g, w] = timingWindows(assist), t = clamp(b.timing / 1000 / SCALE, -1, 1);
+  private showTiming(b: LastBall, m: MatchController): void {
+    const [p, g, w] = timingWindows(HELP[m.settings.assist].assist, m.slack), t = clamp(b.timing / 1000 / SCALE, -1, 1);
     [w, g, p].forEach((q, n) => { (this.zones.children[n] as HTMLElement).style.width = `${Math.min(100, (q / SCALE) * 100)}%`; });
     this.mark.style.left = `${50 + t * 50}%`;
     put(this.grade, { perfect: 'Perfect', good: 'Good', early: 'Early', late: 'Late', beaten: 'Beaten' }[b.grade as string] ?? ''); this.timing.dataset.grade = b.grade ?? '';

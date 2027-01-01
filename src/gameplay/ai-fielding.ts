@@ -20,22 +20,27 @@ export interface Cut {
 /** Reach without leaving his feet, and at full stretch. */
 export const REACH = 0.55, DIVE = 1.75;
 /** Seconds from the ball being hit to the first step. */
-export const reactionOf = (p: Person, close: number): number => lerp(0.42, 0.27, p.player?.field ?? 0.5) * lerp(0.62, 1, close);
+export const reactionOf = (p: Person, close: number): number => p.reads ? 0 : lerp(0.42, 0.27, p.player?.field ?? 0.5) * lerp(0.62, 1, close);
 
 /** First sample index at which the ball is over the rope, or -1. */
 export function ropeIndex(tr: BallTrack): number { for (let i = 0; i < tr.n; i++) if (ROPE.k(tr.x[i], tr.y[i]) >= 1) return i; return -1; }
 
 const paceAt = (tr: BallTrack, i: number): number => { const j = Math.min(tr.n - 1, i + 1), k = Math.max(0, j - 1), d = tr.t[j] - tr.t[k] || 1; return Math.hypot(tr.x[j] - tr.x[k], tr.y[j] - tr.y[k], tr.z[j] - tr.z[k]) / d; };
 
+/** Seconds over `d` metres, for somebody who may be on his way there already. */
+const cover = (p: Person, d: number): number => { const v = p.reads ? Math.min(p.v, p.top) : 0; return runTime(d + (v * v) / (2 * p.acc), p.top, p.acc) - v / p.acc; };
+
 /** The first place a man can meet the ball. `t0` is when it was hit, on the ball's clock. */
 export function intercept(p: Person, tr: BallTrack, t0: number, reach: number, zMax: number, extra = 0): Cut | null {
+  // (big gloves, and he can lean out on one leg)
+  if (p.reads) { if (reach === REACH) reach = 0.85; else zMax = 1.7; }
   const close = smooth(4, 22, Math.hypot(p.x - tr.x[0], p.y - tr.y[0])), react = reactionOf(p, close) + p.hold + extra, n = tr.n - 1, stays = tr.stopped && ROPE.k(tr.x[n], tr.y[n]) < 1;
   for (let i = 1; i < tr.n; i++) {
     const x = tr.x[i], y = tr.y[i], z = tr.z[i];
     if (z > zMax) continue;
     if (!stays && ROPE.k(x, y) > 0.992) return null;
     const d = Math.hypot(x - p.x, y - p.y) - reach, avail = tr.t[i] - t0 - react;
-    if (d <= 0 ? tr.t[i] - t0 > 0.1 + 0.5 * p.hold : runTime(d, p.top, p.acc) <= avail) return { t: tr.t[i], x, y, z, speed: paceAt(tr, i), need: Math.max(0, d), margin: avail - runTime(d, p.top, p.acc), dive: reach > 1 };
+    if (d <= 0 ? tr.t[i] - t0 > 0.1 + 0.5 * p.hold : cover(p, d) <= avail) return { t: tr.t[i], x, y, z, speed: paceAt(tr, i), need: Math.max(0, d), margin: avail - cover(p, d), dive: reach > 1 };
   }
   // it stops before he gets there: he picks it up where it lies
   if (stays) { const d = Math.hypot(tr.x[n] - p.x, tr.y[n] - p.y) - reach; return { t: t0 + react + runTime(d, p.top, p.acc), x: tr.x[n], y: tr.y[n], z: BALL.radius, speed: 0, need: d, margin: 0, dive: false }; }
@@ -55,7 +60,7 @@ export function catchPoint(p: Person, tr: BallTrack, t0: number, tBounce: number
     const d = Math.hypot(x - p.x, y - p.y), avail = t - t0 - react;
     for (const [reach, dive] of [[REACH, false], [DIVE, true]] as const) {
       if (dive && z > 1.9) continue;
-      const need = Math.max(0, d - reach), rt = runTime(need, p.top, p.acc);
+      const need = Math.max(0, d - reach), rt = cover(p, need);
       if (need > 0 ? rt > avail : d > 0.35 && avail < -0.12) continue;
       const margin = avail - rt;
       // comfortable: on his feet, time in hand, ball between knee and eyes
@@ -101,6 +106,7 @@ export function planField(men: readonly Person[], tr: BallTrack, t0: number, air
   const rope = ropeIndex(tr), ropeT = rope >= 0 ? tr.t[rope] : NaN, tb = Number.isFinite(tr.bounceT) ? tr.bounceT : Infinity;
   const plan: FieldPlan = { t0, catcher: null, catchAt: null, chance: 0, chaser: null, chaseAt: null, backup: null, ropeT, full: rope >= 0 && ropeT < tb };
   if (airborne) for (const p of men) {
+    if (p === skip) continue;
     const c = catchPoint(p, tr, t0, tb);
     if (!c) continue;
     // the keeper and the man with time call for it

@@ -161,7 +161,7 @@ body { margin: 0; overflow: hidden; color: var(--ink); font: 400 1rem/1.4 var(--
 .crossing .strip i { position: absolute; top: 50%; width: 1rem; height: 1rem; margin: -.5rem 0 0 -.5rem; border-radius: 50%; border: 2px solid #0b1218; background: var(--gold); }
 .crossing .strip .other { background: #7fc4e8; }
 .aiming .crossing { top: 4.6rem; }
-.quiet :is(.crossing, .hints, .radar, .timing, .bowl, .meter, .strokes, .stop) { opacity: 0 !important; visibility: hidden; }
+.quiet :is(.crossing, .hints, .radar, .timing, .bowl, .meter, .strokes, .stop, .cams:not(.open)) { opacity: 0 !important; visibility: hidden; }
 
 /* the nine stroke keys, as they lie on the keyboard, and the stroke they would bring at this moment */
 .strokes { position: absolute; left: var(--edge); bottom: 5.2rem; width: 23rem; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); }
@@ -183,6 +183,15 @@ body { margin: 0; overflow: hidden; color: var(--ink); font: 400 1rem/1.4 var(--
 .telling .strokes.bare { bottom: 8.4rem; }
 
 .stop { position: absolute; left: var(--edge); top: 1.1rem; display: flex; align-items: center; gap: .5rem; padding: .42rem .7rem .46rem; border-radius: 8px; background: rgba(9, 15, 21, .62); border: 1px solid var(--line); font: 600 1.08rem/1 var(--display); color: var(--soft); pointer-events: auto; transition: color .15s, background .15s; }
+.cams { position: absolute; left: calc(var(--edge) + 7.4rem); top: 1.1rem; display: grid; justify-items: start; gap: .35rem; pointer-events: none; }
+.cams button { display: flex; align-items: center; gap: .5rem; padding: .42rem .7rem .46rem; border-radius: 8px; background: rgba(9, 15, 21, .62); border: 1px solid var(--line); font: 600 1.08rem/1 var(--display); color: var(--soft); pointer-events: auto; transition: color .15s, background .15s; }
+.cams button:hover { color: var(--ink); background: rgba(9, 15, 21, .85); }
+.cams .view b { color: var(--ink); font-weight: 600; }
+.cams .list { display: none; gap: .22rem; }
+.cams.open .list { display: grid; }
+.cams .list button { min-width: 8.6rem; padding: .34rem .6rem .38rem .45rem; background: rgba(9, 15, 21, .72); }
+.cams .list .on { background: var(--gold); border-color: var(--gold); color: #17120a; } .cams .list .on kbd { background: rgba(23, 18, 10, .14); border-color: rgba(23, 18, 10, .4); color: #17120a; }
+.cams .list .off { opacity: .45; }
 .stop:hover { color: var(--ink); background: rgba(9, 15, 21, .85); }
 .stop i { width: .62rem; height: .85rem; border-left: .2rem solid currentColor; border-right: .2rem solid currentColor; }
 .count { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font: 700 9rem/1 var(--display); color: var(--ink); text-shadow: 0 .3rem 2.4rem rgba(0, 0, 0, .55); animation: count .7s cubic-bezier(.2, .7, .3, 1) both; }
@@ -496,7 +505,7 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 
 /* ---- paused: the menu on the left, what your hands can do on the right ----------------------------------------- */
 
-:has(> .menus[data-screen="pause"]) > .hud :is(.hints, .timing, .bowl, .meter, .strokes, .stop) { opacity: 0 !important; visibility: hidden; }
+:has(> .menus[data-screen="pause"]) > .hud :is(.hints, .timing, .bowl, .meter, .strokes, .stop, .cams) { opacity: 0 !important; visibility: hidden; }
 .paused { position: absolute; inset: 0; }
 .guide { position: absolute; right: var(--edge); top: 50%; transform: translateY(-50%); width: min(62rem, calc(100vw - 33rem)); max-height: calc(100vh - 3rem); display: flex; flex-direction: column; padding: 1rem 1.6rem 1.3rem; border-radius: 12px; background: rgba(10, 16, 22, .93); border: 1px solid var(--line); pointer-events: auto; }
 .guide .tabs { flex: none; margin: 0 -.85rem .9rem; border-bottom: 1px solid var(--line); }
@@ -512,6 +521,12 @@ button.quiet:hover { background: rgba(255, 255, 255, .09); }
 .pairs .keys em { font-style: normal; } .guide .two .pairs.close li { grid-template-columns: 3.6rem 1fr; }
 .guide .note { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); color: var(--ink); font-size: 1.06rem; max-width: 60ch; }
 .fingers .stop { display: none; }
+/* under a thumb the list lies in a row below the buttons at the top, and the button that opens it is one of those */
+.fingers .cams { left: var(--edge); right: var(--edge); top: calc(1.3rem + 44px + env(safe-area-inset-top)); z-index: 2; } .fingers .cams .view { display: none; }
+.fingers .cams .list { flex-wrap: wrap; gap: .4rem; } .fingers .cams.open .list { display: flex; }
+.fingers .hud:has(.cams.open) .toast { display: none; } .fingers .toast { top: calc(1.7rem + 44px + env(safe-area-inset-top)); }
+@media (max-width: 740px) { .fingers .cams { top: calc(7.4rem + env(safe-area-inset-top)); } .fingers .toast { top: calc(7.6rem + env(safe-area-inset-top)); } }
+.fingers .cams .list button { min-width: 0; min-height: 44px; padding: 0 .85rem; } .fingers .cams .list kbd { display: none; }
 @media (max-width: 1000px) {
   .paused { overflow-y: auto; pointer-events: auto; } .paused .home { position: relative; left: 0; width: auto; padding: 1.4rem; margin: 0; }
   .guide { position: relative; right: auto; top: auto; transform: none; width: auto; max-height: none; margin: 0 1rem 1.4rem; } .guide .two { grid-template-columns: 1fr; } .moves > div { grid-template-columns: 1fr; gap: .1rem; }

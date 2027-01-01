@@ -202,11 +202,17 @@ export class Motion {
     for (const f of this.feet) { f.x = length - f.x; f.y = -f.y; f.hd += Math.PI; f.h0 += Math.PI; f.rx = -f.rx; f.ry = -f.ry; f.gx = -f.gx; f.gy = -f.gy; f.ox = -f.ox; f.oy = -f.oy; }
   }
 
+  /** The picture cuts to him standing there: nothing he was doing before is carried on, not even where his feet were. */
+  cut(): void { this.time = NaN; this.anew = true; }
+  private anew = false;
+  /** He goes on from a pose that was made elsewhere: his feet are where that has them. */
+  carryOn(): void { this.anew = false; }
   /** Starts again from the pose on screen if there is one here, otherwise from a natural stand or stride. */
   private restart(m: Walker, vx: number, vy: number): void {
     this.dt = 0; this.x = m.x; this.y = m.y; this.dip = this.dipV = 0; this.yaw = m.hd; this.yawV = 0; this.ax = this.ay = this.bx = this.by = this.bxv = this.byv = 0; this.vx = this.lx = vx; this.vy = this.ly = vy; this.fresh = true; this.puff = 0; this.breath = m.seed; this.still = m.v < 0.3 ? 1 : 0;
     this.swayF = this.swayFv = this.swayL = this.swayLv = 0; this.act = ''; this.like = m.v / m.scale; this.walking = m.v > 0.3; this.phase = frac(m.travelled / strideLength(m.v) + m.seed);
-    const r = m.rig, near = r !== undefined && Number.isFinite(r.time) && Math.hypot(r.x - m.x, r.y - m.y) < 0.4, c = Math.cos(m.hd), s = Math.sin(m.hd), D = (contactOf(m.v) / cadenceOf(m.v)) * m.v;
+    const r = m.rig, near = !this.anew && r !== undefined && Number.isFinite(r.time) && Math.hypot(r.x - m.x, r.y - m.y) < 0.4, c = Math.cos(m.hd), s = Math.sin(m.hd), D = (contactOf(m.v) / cadenceOf(m.v)) * m.v;
+    this.anew = false;
     // the rhythm of a walk already under way is taken from its feet, by setting off with them
     if (near) this.walking = false;
     for (let i = 0; i < 2; i++) {

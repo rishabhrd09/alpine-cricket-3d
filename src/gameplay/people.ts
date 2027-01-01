@@ -45,6 +45,7 @@ export class Person implements Mover {
   readonly acc: number;
   /** seconds before he can react to anything new */ hold = 0;
   /** seconds before he sees what is happening and moves */ wait = 0;
+  /** he has watched this ball all the way and is moving to it already: a keeper, when nobody touches it */ reads = false;
   /** posted so close to the bat that he wears a helmet */ lid = false;
   readonly rig: Rig;
   private readonly next: Rig;
@@ -77,8 +78,10 @@ export class Person implements Mover {
     // nobody is up off the ground in a moment
     this.mixT = Math.max(0.01, seconds, (0.8 - this.rig.wp[1]) * 1.5);
   }
+  /** The picture has cut: there is nothing left to ease out of. */
+  settle(): void { this.mix = 1; this.spin = 0; motionOf(this).cut(); if (this.v === 0 && this.act === 'idle') this.hd = this.dir = Math.atan2(this.ly - this.y, this.lx - this.x); }
   /** Continues from a pose solved elsewhere: the bowler's action, the batter's stroke. */
-  adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; this.ease(seconds); }
+  adopt(r: Rig, seconds = 0.2): void { copyRig(this.rig, r); this.x = r.x; this.y = r.y; this.hd = this.dir = r.yaw; motionOf(this).carryOn(); this.ease(seconds); }
 
   place(x: number, y: number, hd = this.hd): void { this.elsewhere = Math.hypot(x - this.x, y - this.y) > 0.35; this.x = this.gx = x; this.y = this.gy = y; this.hd = this.dir = hd; this.v = this.spin = 0; this.through = false; this.mix = 1; }
   go(x: number, y: number, pace = 1.5, through = false): void { this.gx = x; this.gy = y; this.pace = pace; this.through = through; }
@@ -144,7 +147,7 @@ export class Person implements Mover {
       // (a thrower goes the way round that brings his front shoulder to the target)
       off = wrapAngle(f - q - this.hd) + q;
     // a body takes a moment to start turning and slows down before it gets there; a thrower whips round and is square to his target as the arm comes over
-    const left = aims ? Math.max(0.05, (this.act === 'throw' ? 0.27 : 0.15) - this.t) : 1, rate = aims ? Math.max(5.5, Math.min(15, (1.5 * Math.abs(off)) / left)) : this.v > 3 ? 8 : 5.5, quick = aims ? 150 : 60;
+    const left = aims ? Math.max(0.05, (this.act === 'throw' ? 0.27 : 0.15) - this.t) : 1, rate = aims ? Math.max(5.5, Math.min(11.5, (1.5 * Math.abs(off)) / left)) : this.v > 3 ? 8 : 5.5, quick = aims ? 150 : 60;
     this.spin += clamp(clamp(Math.sign(off) * Math.sqrt(quick * Math.abs(off)) * Math.min(1, Math.abs(off) * 12), -rate, rate) - this.spin, -quick * dt, quick * dt);
     this.hd += this.spin * dt;
   }

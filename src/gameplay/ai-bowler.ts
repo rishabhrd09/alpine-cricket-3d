@@ -137,6 +137,12 @@ export function planBall(c: PlanContext, side: Side): DeliveryPlan {
     const there = kind === 'bouncer' ? 0.08 + gauss(rng) * 0.12 : line + (line - from) * on(spot);
     line = (there + from * on(x)) / (1 + on(x));
   }
+  // nobody lands every ball where he means to: now and then one slips down the leg side, or is pushed so wide that only the umpire reaches it
+  const u = (Math.abs(x) * 9973.17) % 1, loose = (sit.limited ? 0.02 + 0.015 * smooth(0.6, 1, sit.tempo) + (sit.death ? 0.012 : 0) : 0.004) + (1 - b.accuracy) * (sit.limited ? 0.08 : 0.03) + (1 - c.energy) * 0.015;
+  if (u < loose) {
+    const k = u / loose, there = k < 0.58 ? -(0.44 + 0.5 * k) : 0.94 + 0.7 * (k - 0.58), from = releaseY(b.arm, side) * os, on = x / (18.3 - x);
+    line = (there + from * on) / (1 + on) - (spec.swing ? 0.16 * Math.sign(spec.swing) : 0);
+  }
   const effort = clamp(b.style === 'pace' ? lerp(0.93, 1.01, c.energy) + (kind === 'bouncer' || kind === 'yorker' ? 0.03 : 0) + (sit.death ? 0.02 : 0) : 0.97 + gauss(rng) * 0.03, 0.88, 1.06);
   return { kind, side, x: clamp(x, 0.6, 12), y: line * os, seam: 0, effort, wide: 0 };
 }

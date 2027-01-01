@@ -89,7 +89,7 @@ export function createBirds(ctx: WorldContext): WorldModule {
         f.t -= h; f.change -= h;
         if (f.t <= 0) place(f, rnd);
         if (f.change <= 0) settle(f, rnd);
-        if (f.shown) for (const q of f.birds) step(q, h, time, rnd);
+        if (f.shown) for (const q of f.birds) { if (f.kind === 'swallow') shy(q, engine.camera.position, h); step(q, h, time, rnd); }
       }
       write();
       (material.uniforms.uSunLight.value as THREE.Color).copy(sun.color).multiplyScalar(ATMO[28] > 0.02 ? 0 : sun.intensity);
@@ -97,6 +97,12 @@ export function createBirds(ctx: WorldContext): WorldModule {
     },
     dispose() { mesh.removeFromParent(); g.dispose(); material.dispose(); },
   };
+}
+
+/** Small, dark and quick: close to the eye they would be taken for the ball, so they turn away before they are. */
+function shy(q: Bird, eye: THREE.Vector3, dt: number): void {
+  const dx = q.p.x - eye.x, dz = q.p.z - eye.z, d = Math.hypot(dx, dz) || 1;
+  if (d < 38) { const k = (38 - d) * 3.4 * dt / d; q.v.x += dx * k; q.v.z += dz * k; }
 }
 
 /** Somewhere new for a flock to go. */

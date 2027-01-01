@@ -138,7 +138,7 @@ export function chooseStroke(i: ShotIntent, b: BallRead, own?: Partial<Record<St
     if (foot === 'back' || high) kind = b.height > 0.7 || short ? 'pull' : 'flick';
     else if (b.spin) kind = loft ? 'slogsweep' : a > 72 ? 'sweep' : 'flick';
     // off the pads it is lifted with the wrists; from outside off it has to be dragged across
-    else kind = loft ? (b.line < 0.06 || a > 82 ? 'pickup' : 'slog') : 'flick';
+    else kind = loft ? (b.line < 0.06 || (a > 82 && b.line < 0.35) ? 'pickup' : 'slog') : 'flick';
   } else kind = high ? 'hook' : b.spin && foot === 'front' ? (a > 140 ? 'paddle' : 'sweep') : 'glance';
   // Out to hit, he does not ask whether it is in the book: nothing he can reach is out of bounds, and down on one knee a
   // good length on or outside off goes over square leg, whoever bowled it.
@@ -166,12 +166,12 @@ export function chooseStroke(i: ShotIntent, b: BallRead, own?: Partial<Record<St
 
 export type TimingGrade = 'perfect' | 'good' | 'early' | 'late' | 'beaten';
 /** Half-widths in seconds of the perfect, good and playable windows, widened by the assistance level (0..1). */
-export function timingWindows(assist: number): [number, number, number] {
-  return [lerp(0.012, 0.026, assist), lerp(0.03, 0.055, assist), lerp(0.065, 0.12, assist)];
+export function timingWindows(assist: number, slack = 1): [number, number, number] {
+  return [lerp(0.012, 0.026, assist) * slack, lerp(0.03, 0.055, assist) * slack, lerp(0.065, 0.12, assist) * slack];
 }
 /** `error` is the swing's intended contact minus the ball's arrival: negative is early. */
-export function gradeTiming(error: number, assist: number): TimingGrade {
-  const [p, g, w] = timingWindows(assist), e = Math.abs(error);
+export function gradeTiming(error: number, assist: number, slack = 1): TimingGrade {
+  const [p, g, w] = timingWindows(assist, slack), e = Math.abs(error);
   return e <= p ? 'perfect' : e <= g ? 'good' : e > w ? 'beaten' : error < 0 ? 'early' : 'late';
 }
 
@@ -205,6 +205,7 @@ export interface SwingOptions {
   /** 0 the bat goes exactly where and when it was sent, 1 it is drawn to the ball */ assist?: number;
   /** misjudgement of the line, metres in the pitch frame */ lateralError?: number;
   /** misjudgement of the height, metres */ heightError?: number;
+  /** how much wider the timing windows are */ slack?: number;
   /** which edge a badly timed stroke finds, -1..1 */ edgeBias?: number;
   /** forward movement from advancing down the pitch, metres */ advance?: number;
   /** the batter's own way of swinging */ form?: Form;
@@ -269,7 +270,7 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   const xh = (stroke.foot === 'back' && spec.foot === 'front' ? spec.short : full ? spec.full : lerp(spec.full, spec.short, smooth(6.2, 9, path.bounceX))) + (front && spec.foot === 'back' ? spec.fore : 0) + adv - form.late;
   let tArr = path.timeAtX(xh);
   if (!Number.isFinite(tArr)) tArr = tContact;
-  const assist = clamp01(o.assist ?? 0.6), early = tContact - tArr, grade = gradeTiming(early, assist);
+  const assist = clamp01(o.assist ?? 0.6), early = tContact - tArr, grade = gradeTiming(early, assist, o.slack);
   // Assistance brings the bat through when the ball is there and leaves only a share of the mistiming in the swing
   // itself; the rest is felt as direction, height and a poorer part of the bat. An early swing meets it further in front.
   const left = early * (1 - assist), xc = clamp(xh - clamp(early * 6, -0.4, 0.32) * assist, 0.3 + adv, xh + 0.45);
@@ -337,7 +338,7 @@ export function planSwing(stroke: Stroke, hand: Hand, tContact: number, path: Ba
   // difference between the middle of the bat and the edge
   const g = BAT.face + BALL.radius;
   // out of the good window the ball finds the toe, the splice or an edge; past the playable one it beats the bat
-  const [, good, playable] = timingWindows(assist), miss = Math.max(0, (Math.abs(early) - good) / (playable - good)) * assist;
+  const [, good, playable] = timingWindows(assist, o.slack), miss = Math.max(0, (Math.abs(early) - good) / (playable - good)) * assist;
   const across = miss > 0 ? clamp((o.edgeBias ?? 0.6) * (0.03 + 0.045 * miss) * Math.min(1, miss * 3), -0.2, 0.2) + (miss > 1 ? 0.13 * Math.sign(o.edgeBias ?? 1) : 0) : 0;
   const along = (miss > 0 ? (early < 0 ? 0.13 : -0.2) * Math.min(1, miss) : 0) - choke;
   const ax = rv[1] * tv[2] - rv[2] * tv[1], ay = rv[2] * tv[0] - rv[0] * tv[2], az = rv[0] * tv[1] - rv[1] * tv[0];

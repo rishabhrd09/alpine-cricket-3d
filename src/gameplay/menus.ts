@@ -1,7 +1,7 @@
 // Menus: the front page over the valley, setting up a match, settings, controls, the career book, and the pause.
 import { h, put, toggle } from '../core/dom.ts';
 import type { Child } from '../core/dom.ts';
-import type { Career, Profile, Settings } from '../core/profile.ts';
+import type { Career, Profile, Settings, Stand } from '../core/profile.ts';
 import { onDesktop } from '../core/profile.ts';
 import { QUALITY, QUALITY_ORDER } from '../core/quality.ts';
 import type { QualityName } from '../core/quality.ts';
@@ -14,8 +14,9 @@ import { PITCHES } from '../physics/pitch-surface.ts';
 import type { PitchType } from '../physics/pitch-surface.ts';
 import { FORMATS, oversText } from '../physics/cricket-rules.ts';
 import type { FormatId } from '../physics/cricket-rules.ts';
+import { CAMERAS } from './cameras.ts';
 import { DEFAULT_SETTINGS } from './match-controller.ts';
-import type { AssistLevel, MatchSettings } from './match-controller.ts';
+import type { AssistLevel, BallSpeed, MatchSettings } from './match-controller.ts';
 import { DISCLAIMER, NATIONS } from './nations.ts';
 import { EVERYBODY, teamById } from './teams.ts';
 import type { Team } from './teams.ts';
@@ -26,9 +27,10 @@ import type { GuideFor } from './guide.ts';
 export type Screen = 'home' | 'setup' | 'challenge' | 'elevens' | 'settings' | 'controls' | 'career' | 'pause' | 'simulate';
 /** What the person does: everything for their side, one discipline, both sides on one keyboard, or nothing but watch. */
 export type Part = 'both' | 'bat' | 'bowl' | 'two' | 'watch';
-export interface Plan { settings: Partial<MatchSettings>; part: Part }
+export interface Plan { settings: Partial<MatchSettings>; part: Part; /** the tied match this Super Over decides */ decides?: Plan }
 export interface MenuActions {
   start(p: Plan): void; roam(): void; film(): void; masterclass(): void; resume(): void; quit(): void; scorecard(): void; webcam(): void; simulate(balls: number | 'innings' | 'wicket'): void; declare(): void; again(): void; carryOn(): void; restart(): void;
+  /** the quality this machine was measured to manage, once it is known */ better(): QualityName | null;
   changed(s: Settings): void; fullscreen(): void; time(t: TimeOfDay, sky: Sky): void; sound(kind: 'move' | 'select' | 'back' | 'confirm'): void;
 }
 
@@ -39,13 +41,22 @@ const IN_WHITES: readonly { sitting?: number; label: string; note: string }[] = 
 ];
 export const TIME_LABEL: Record<TimeOfDay, string> = { morning: 'Morning dew', midday: 'Midday', golden: 'Golden hour', dusk: 'Floodlit dusk', overcast: 'Overcast' };
 const HELP_NOTE: Record<AssistLevel, string> = {
-  arcade: 'The ball comes slower, shows where it will pitch, and the bat finds it.', authentic: 'Near full pace. You read the length and pick the moment.', raw: 'Nothing is corrected. With the webcam, your bat is the bat.',
+  arcade: 'A ring shows where the ball will pitch and when to press, and the bat finds it.', authentic: 'You read the length and pick the moment.', raw: 'Nothing is corrected. With the webcam, your bat is the bat.',
 };
+const SPEED_NOTE: Record<BallSpeed, string> = {
+  real: 'As in the middle: a fast ball takes half a second to reach you, a spinner eight tenths.', easy: 'Everything a fifth slower until you hit it.', slow: 'A third slower until you hit it, to learn on.',
+};
+/** The cameras most people play from, and his own if it is another. */
+function standing(main: Stand, now: Stand): [Stand, string][] {
+  const usual: Stand[] = main === 'chase' ? ['chase', 'helmet', 'broadcast', 'square'] : ['bowler', 'broadcast', 'stump', 'square'], name = (id: Stand): string => (id === 'chase' ? 'Behind the batter' : id === 'bowler' ? 'With the bowler' : CAMERAS.find((c) => c.id === id)?.label ?? id);
+  return (usual.includes(now) ? usual : [...usual, now]).map((id) => [id, name(id)]);
+}
+const SPEEDS: [BallSpeed, string][] = [['real', 'Real'], ['easy', 'Easier'], ['slow', 'Slow']];
 const CONTROLS: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
   ['Batting', [['A D or mouse', 'Aim the stroke'], ['J or left click', 'Along the ground'], ['K or right click', 'Over the top'], ['L', 'Defend'], ['U I O', 'Pull, push for one, cover drive'], ['N M ,', 'Sweep, flick, cut'], ['K with another', 'The same stroke in the air'], ['L with another', 'The same stroke with soft hands'], ['Hold', 'Shapes up early; let go to play it'], ['W S', 'Front foot, back foot'], ['Z X', 'Across the crease before the ball'], ['Shift', 'Down the pitch'], ['Q', 'Leave, or duck'], ['G', 'Attacking mode on or off, not in Tests']]],
   ['Running', [['W or Space', 'Run'], ['S', 'Wait, or go back'], ['E', 'Dive for the line']]],
   ['Bowling', [['W A S D or mouse', 'Move the target'], ['1 to 9, 0 and -', 'Choose the delivery'], ['Q E', 'Tilt the seam'], ['Z X or wheel', 'Effort'], ['Tab', 'Over or round the wicket'], ['Space or click', 'Run in, gather, release'], ['F', 'Set the field']]],
-  ['At any time', [['C', 'Webcam batting on or off'], ['1 to 7', 'Cameras; Shift and a number while bowling'], ['R', 'Ask for a review'], ['B', 'Scorecard and charts'], ['Enter', 'Skip what is on the screen'], ['H', 'Show or hide the hints'], ['V', 'Walk about'], ['M', 'Back to the match'], ['F11', 'Fullscreen'], ['P or Esc', 'Pause, with the controls beside it']]],
+  ['At any time', [['C', 'Webcam batting on or off'], ['1 to 9', 'Cameras, at any moment; 8 the ball, 9 side on. Shift and a number while bowling'], ['R', 'Ask for a review'], ['B', 'Scorecard and charts'], ['Enter', 'Skip what is on the screen'], ['H', 'Show or hide the hints'], ['V', 'Walk about'], ['M', 'Back to the match'], ['F11', 'Fullscreen'], ['P or Esc', 'Pause, with the controls beside it']]],
   ['Masterclass', [['Left and right', 'Another batter'], ['Up and down', 'Another stroke'], ['1 to 4', 'Side on, front, behind, hands'], ['S', 'Full, half or quarter speed'], ['Space', 'Stop and go on'], [', and .', 'Wind the tape back and forward'], ['H', 'Show or hide the desk'], ['Esc', 'Menu']]],
   ['On foot', [['W A S D', 'Walk'], ['Shift', 'Jog'], ['Mouse', 'Look; click to hold the pointer'], ['E', 'Read what is in front of you'], ['T', 'Change the time of day'], ['M', 'Play a match']]],
   ['Gamepad', [['Left stick', 'Aim, or move the target'], ['A B X Y', 'Ground, loft, defend, run'], ['Right stick', 'Flick for a stroke; with the right trigger over the top, with the left one softly'], ['Bumpers', 'Leave and advance; change the delivery'], ['Right stick, bowling', 'Seam; triggers for effort'], ['Back', 'Review'], ['Start', 'Pause']]],
@@ -175,6 +186,7 @@ export class Menus {
           h('h3', {}, 'Time and weather'), this.choice<TimeOfDay>((Object.keys(TIME_LABEL) as TimeOfDay[]).map((t) => [t, TIME_LABEL[t]]), p.tod, (v) => { this.act.time(v, p.sky ?? 'fair'); set({ tod: v }); }), h('div.gap'), this.choice<Sky>((Object.keys(SKIES) as Sky[]).map((k) => [k, SKIES[k].label]), p.sky ?? 'fair', (v) => { this.act.time(p.tod, v); set({ sky: v }); }), h('p.note', {}, SKIES[p.sky ?? 'fair'].note || CONDITIONS[p.tod].note),
           h('h3', {}, 'Pitch'), this.choice<PitchType>((Object.keys(PITCHES) as PitchType[]).map((t) => [t, PITCHES[t].label]), p.pitch, (v) => set({ pitch: v })), h('p.note', {}, PITCHES[p.pitch].note),
           h('h3', {}, 'Help'), this.choice<AssistLevel>([['arcade', 'Arcade'], ['authentic', 'Authentic'], ['raw', 'Raw 1:1']], p.assist, (v) => { this.profile.settings.assist = v; this.act.changed(this.profile.settings); set({ assist: v }); }), h('p.note', {}, HELP_NOTE[p.assist]),
+          h('h3', {}, 'Ball speed'), this.choice<BallSpeed>(SPEEDS, this.profile.settings.ballSpeed, (v) => { this.profile.settings.ballSpeed = v; this.act.changed(this.profile.settings); set({ ballSpeed: v }); }), h('p.note', {}, SPEED_NOTE[this.profile.settings.ballSpeed]),
           this.whites ? null : h('div', {}, h('h3', {}, 'Your batting'), this.choice<'book' | 'attack'>([['book', 'By the book'], ['attack', 'Attacking']], this.profile.settings.attack ? 'attack' : 'book', (v) => { this.profile.settings.attack = v === 'attack'; this.act.changed(this.profile.settings); this.act.sound('select'); redraw(); }), h('p.note', {}, this.profile.settings.attack ? 'Open stance, on the move as the ball is bowled, every stroke allowed. G switches it while you bat.' : 'Textbook stance and strokes. G switches to attacking while you bat.')),
           this.opponents(p))));
   }
@@ -184,19 +196,21 @@ export class Menus {
   private settings(): HTMLElement {
     const s = this.profile.settings, changed = (): void => this.act.changed(s), note = h('p.note'), redraw = (): void => { this.act.sound('select'); changed(); this.root.replaceChildren(this.settings()); };
     const tier = s.quality === 'auto' ? this.quality : s.quality;
-    put(note, tier === this.quality ? `Drawing at ${QUALITY[this.quality].label.toLowerCase()} quality.` : 'Takes effect when the game starts again.');
-    const flag = (label: string, k: 'autoRun' | 'attack' | 'television' | 'replays' | 'trail' | 'hints', about: string): HTMLElement => h('label.switch', {}, h('input', { type: 'checkbox', checked: s[k], onchange: (e: Event) => { s[k] = (e.target as HTMLInputElement).checked; this.act.sound('select'); changed(); } }), h('i'), h('span', {}, h('b', {}, label), h('span', {}, about)));
+    const found = s.quality === 'auto' ? this.act.better() : null, name = (q: QualityName): string => QUALITY[q].label.toLowerCase();
+    put(note, found && found !== this.quality ? `Drawing at ${name(this.quality)} quality. Measured here while you played: ${name(found)} suits this machine ${QUALITY_ORDER.indexOf(found) > QUALITY_ORDER.indexOf(this.quality) ? 'and looks better' : 'better'}. It starts with that next time.` : tier === this.quality ? `Drawing at ${name(this.quality)} quality.` : 'Takes effect when the game starts again.');
+    const flag = (label: string, k: 'autoRun' | 'attack' | 'television' | 'replays' | 'trail' | 'hints' | 'follow', about: string): HTMLElement => h('label.switch', {}, h('input', { type: 'checkbox', checked: s[k], onchange: (e: Event) => { s[k] = (e.target as HTMLInputElement).checked; this.act.sound('select'); changed(); } }), h('i'), h('span', {}, h('b', {}, label), h('span', {}, about)));
     const vol = (label: string, k: keyof Settings['volume']): HTMLElement => this.slider(label, s.volume[k], (v) => { s.volume[k] = v; changed(); }, (v) => `${Math.round(v * 100)}%`);
-    return h('section.sheet.settings', { 'aria-label': 'Settings' }, this.head('Settings', tier === this.quality ? null : h('button.primary', { type: 'button', onclick: () => this.act.restart() }, 'Restart now')),
+    return h('section.sheet.settings', { 'aria-label': 'Settings' }, this.head('Settings', tier === this.quality && !(found && found !== this.quality) ? null : h('button.primary', { type: 'button', onclick: () => this.act.restart() }, 'Restart now')),
       h('div.columns', {},
         h('div', {}, h('h3', {}, 'Picture'), this.choice<QualityName | 'auto'>([['auto', 'Automatic'], ...QUALITY_ORDER.map((q): [QualityName, string] => [q, QUALITY[q].label])], s.quality, (v) => { s.quality = v; redraw(); }), note,
           this.slider('Size of the display', (s.scale - 0.75) / 0.65, (v) => { s.scale = 0.75 + v * 0.65; changed(); }, (v) => `${Math.round((0.75 + v * 0.65) * 100)}%`),
-          h('h3', {}, 'Batting camera'), this.choice<Settings['batCamera']>([['chase', 'Behind the batter'], ['helmet', 'Helmet'], ['broadcast', 'Broadcast']], s.batCamera, (v) => { s.batCamera = v; redraw(); }),
-          h('h3', {}, 'Bowling camera'), this.choice<Settings['bowlCamera']>([['bowler', 'With the bowler'], ['broadcast', 'Broadcast'], ['stump', 'Stump']], s.bowlCamera, (v) => { s.bowlCamera = v; redraw(); }),
+          h('h3', {}, 'Batting camera'), this.choice<Settings['batCamera']>(standing('chase', s.batCamera), s.batCamera, (v) => { s.batCamera = v; redraw(); }),
+          h('h3', {}, 'Bowling camera'), this.choice<Settings['bowlCamera']>(standing('bowler', s.bowlCamera), s.bowlCamera, (v) => { s.bowlCamera = v; redraw(); }),
+          h('h3', {}, 'Ball speed'), this.choice<BallSpeed>(SPEEDS, s.ballSpeed, (v) => { s.ballSpeed = v; redraw(); }), h('p.note', {}, SPEED_NOTE[s.ballSpeed]),
           h('h3', {}, 'Ball'), this.choice<Settings['ball']>([['true', 'True size'], ['clear', 'Easy to see'], ['large', 'Large']], s.ball, (v) => { s.ball = v; redraw(); }), h('p.note', {}, 'Only while you play. Replays always show its true size.')),
         h('div', {}, h('h3', {}, 'Sound'), vol('Everything', 'master'), vol('Bat and ball', 'sfx'), vol('Crowd', 'crowd'), vol('Valley', 'ambience'), vol('Menus', 'ui'),
           h('h3', {}, 'Commentary'), this.choice<Settings['commentary']>([['written', 'Written'], ...(canSpeak() ? [['spoken', 'Read aloud'] as [Settings['commentary'], string]] : []), ['off', 'Off']], s.commentary, (v) => { s.commentary = v; redraw(); })),
-        h('div', {}, h('h3', {}, 'Play'), flag('Batters judge their own runs', 'autoRun', 'You can still call'), flag('Attacking mode', 'attack', 'Batters move about the crease and any stroke is on. Not in Tests. G while batting'), flag('Television pictures', 'television', 'Close-ups, umpires and huddles between balls. Space skips them'), flag('Replays', 'replays', 'Boundaries and wickets again in slow motion'), flag('Ball streak', 'trail', 'A faint trail behind a fast ball'), flag('Key hints', 'hints', 'Keys on the screen while you play'))),
+        h('div', {}, h('h3', {}, 'Play'), flag('Batters judge their own runs', 'autoRun', 'You can still call'), flag('Attacking mode', 'attack', 'Batters move about the crease and any stroke is on. Not in Tests. G while batting'), flag('Camera goes with the ball', 'follow', 'Once it is hit, all the way to the fielder or the rope'), flag('Television pictures', 'television', 'Close-ups, umpires and huddles between balls. Space skips them'), flag('Replays', 'replays', 'Boundaries and wickets again in slow motion'), flag('Ball streak', 'trail', 'A faint trail behind a fast ball'), flag('Key hints', 'hints', 'Keys on the screen while you play'))),
       h('p.note', {}, onDesktop() ? 'Settings and career are saved on this computer.' : 'Settings and career are saved in this browser.'));
   }
 

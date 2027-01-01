@@ -8,7 +8,7 @@ import { mulberry32 } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { batFeel } from '../physics/bat-impact.ts';
 import { newBall } from '../physics/ball-condition.ts';
-import { FENCE, ROPE, collideFence, collideRope } from '../physics/boundary.ts';
+import { CUSHION, FENCE, ROPE, collideFence, collideRope, cushioned } from '../physics/boundary.ts';
 import { CONDITIONS } from '../physics/conditions.ts';
 import { INERTIA } from '../physics/constants.ts';
 import { BALL, KMH, PITCH, STEP, collideCapsule, collideStumps, createBall, deflectOffStump, launchBall, makeCapsule, speedOf, stepBall } from '../physics/cricket-ball.ts';
@@ -42,7 +42,7 @@ test('no contact ever makes energy: ground, rope, pickets and pads', () => {
     stepBall(s, STEP, env ? Object.assign(Object.create(env) as SurfaceEnv, { wind: undefined }) : null);
     assert.ok(s.bounces === 1 && energy(s) <= e0 * 1.0005 + 0.1, `ground ${e0} to ${energy(s)}`);
     launchBall(s, [0, 0, 0.05 + rng() * 0.2], [rng() * 40, r(20), r(10)], [r(200), r(200), r(200)]);
-    const e1 = energy(s); (i % 2 ? collideRope : collideFence)(s, 1, 0);
+    const e1 = energy(s); if (i % 3) collideRope(s, 1, 0, i % 3 === 1); else collideFence(s, 1, 0);
     assert.ok(energy(s) <= e1 + 1e-6, `boundary ${e1} to ${energy(s)}`);
     launchBall(s, [0.2, r(0.1), 0.4], [-300 * rng(), r(5), r(5)], [r(200), r(200), r(200)]);
     const e2 = energy(s); collideCapsule(s, 0.3, s.y, 0.4, pad);
@@ -150,13 +150,16 @@ test('pads swallow nearly all of a fast ball', () => {
   assert.ok(energy(s) < 0.07 * 0.5 * 36 * 36, `${energy(s)}`);
 });
 
-test('the rope stops a slow ball and throws a fast one over; the pickets give a little back', () => {
-  launchBall(s, [0, 0, R], [2, 0, 0]);
-  assert.ok(collideRope(s, 1, 0) > 0 && s.vx < 0.3 && s.vz < 1.5, `${s.vx} ${s.vz}`);
-  launchBall(s, [0, 0, R], [20, 0, 0]); collideRope(s, 1, 0);
-  assert.ok((s.vz * s.vz) / (2 * 9.81) > ROPE.height, `rises ${s.vz} m/s`);
-  launchBall(s, [0, 0, ROPE.height + R + 0.01], [20, 0, 0]);
-  assert.equal(collideRope(s, 1, 0), 0); assert.equal(s.vx, 20);
+test('a ball hops over the rope and is stopped or thrown up by a cushion, never over the fence; the pickets give a little back', () => {
+  const rise = (v: number, cushion: boolean): number => { launchBall(s, [0, 0, R], [v, 0, 0]); collideRope(s, 1, 0, cushion); return (s.vz * s.vz) / (2 * 9.81); };
+  rise(4, true); assert.ok(s.vx <= 0 && s.vz < 1, `stopped by the foam: ${s.vx} ${s.vz}`);
+  for (const v of [3, 6, 10, 16, 24, 32]) {
+    const bare = rise(v, false); assert.ok(bare > 0.03 && bare < 0.4 && s.vx > 0.5 * v && s.vx < 0.85 * v, `${v} m/s over the rope: ${bare.toFixed(2)} m`);
+    const foam = rise(v, true); if (v > CUSHION.over) assert.ok(foam > CUSHION.height - 0.02 && foam < FENCE.height, `${v} m/s over a cushion: ${foam.toFixed(2)} m`);
+  }
+  for (const cushion of [false, true]) { launchBall(s, [0, 0, (cushion ? CUSHION : ROPE).height + R + 0.01], [20, 0, 0]); assert.equal(collideRope(s, 1, 0, cushion), 0); assert.equal(s.vx, 20); }
+  // behind the bowler's arm there are cushions, between the runs there is none
+  assert.ok(cushioned(0) && cushioned(Math.PI) && !cushioned(0.4) && !cushioned(-2));
   launchBall(s, [0, 0, 0.5], [18, 0, 0]);
   assert.equal(collideFence(s, 1, 0), 18);
   assert.ok(s.vx < -3 && s.vx > -9, `${s.vx}`);

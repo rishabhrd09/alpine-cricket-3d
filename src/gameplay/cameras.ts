@@ -1,4 +1,4 @@
-// The cameras: seven a player can choose, and the shots a television director cuts to when the ball is dead.
+// The cameras: nine a player can choose at any moment of a ball, and the shots a television director cuts to when the ball is dead.
 //
 // Every shot is described in the pitch frame of the end being bowled to, so "behind the bowler's arm" is the same shot
 // from either end, and is turned into the scene in one place.
@@ -13,7 +13,7 @@ import type { Rig } from '../characters/skeleton.ts';
 import type { Person } from './people.ts';
 import type { Stage } from './stage.ts';
 
-export type CameraId = 'broadcast' | 'chase' | 'helmet' | 'bowler' | 'stump' | 'spider' | 'replay';
+export type CameraId = 'broadcast' | 'chase' | 'helmet' | 'bowler' | 'stump' | 'spider' | 'replay' | 'ball' | 'square';
 export const CAMERAS: readonly { id: CameraId; label: string; note: string }[] = [
   { id: 'broadcast', label: 'Broadcast', note: 'High behind the bowler\'s arm' },
   { id: 'chase', label: 'Batter', note: 'Over the batter\'s shoulder' },
@@ -22,7 +22,11 @@ export const CAMERAS: readonly { id: CameraId; label: string; note: string }[] =
   { id: 'stump', label: 'Stump', note: 'From the middle stump' },
   { id: 'spider', label: 'Spider', note: 'Flies after the ball' },
   { id: 'replay', label: 'Slow motion', note: 'The last ball again at quarter speed' },
+  { id: 'ball', label: 'Ball', note: 'With the ball, from the hand to the rope' },
+  { id: 'square', label: 'Side on', note: 'Square of the wicket, the whole flight in view' },
 ];
+/** The cameras that are places to stand, in the order of their keys: slow motion is a tape. */
+export const VIEWS: readonly CameraId[] = CAMERAS.map((c) => c.id).filter((id) => id !== 'replay');
 /** Shots the game chooses for itself. */
 export type ShotId = CameraId | 'mark' | 'kit' | 'groan' | 'umpire' | 'huddle' | 'walk' | 'striker' | 'tracking' | 'crease' | 'side' | 'front' | 'keeper' | 'rope' | 'aerial' | 'arm' | 'analysis';
 
@@ -36,7 +40,7 @@ const v: Vec3 = [0, 0, 0];
 export interface Cast {
   hand: Hand; striker: { rig: Rig }; bowler: { rig: Rig }; keeper: { x: number }; umpires: readonly { rig: Rig }[];
   action: { run: { release: Vec3 } } | null;
-  /** set from the moment bat or body has touched the ball */ play: object | null; atCrease: boolean;
+  /** set from the moment bat or body has touched the ball */ play: { readonly boundary?: number } | null; atCrease: boolean;
   /** 'setup' while the bowler is still choosing his ball */ phase?: string;
 }
 
@@ -61,6 +65,7 @@ export class CameraRig {
   /** smoothed ball, and the way it is going */ private readonly b: Vec3 = [0, 0, 1]; private readonly way: Vec3 = [1, 0, 0];
   private struck = 0;
   /** where the man with the long lens has sat down */ private readonly spot = [0, 0];
+  /** which way the ball is going over the ground, in radians, how fast, and whether it has been fielded */ private going = Math.PI; private pace = 0; private ended = false; private readonly rest: Vec3 = [0, 0, 3];
   private readonly world: CameraWorld;
 
   constructor(world: CameraWorld) { this.world = world; }
@@ -68,18 +73,24 @@ export class CameraRig {
   /** Changes the picture. The next frame is a clean cut. */
   show(shot: ShotId, subject: Person | null = this.subject): void { if (shot !== this.shot || subject !== this.subject) { this.shot = shot; this.subject = subject; this.t = 0; this.cutNext = true; } }
   cut(): void { this.cutNext = true; }
+  /** The same, but the camera flies there instead of cutting. */
+  glide(shot: ShotId): void { if (shot !== this.shot) { this.shot = shot; this.t = 0; } }
+  /** Seconds since the ball was hit, nothing before that. */
+  get hit(): number { return this.struck; }
   choose(mode: CameraId): void { this.mode = mode; this.show(mode); }
   bump(k: number): void { this.shake = Math.min(1, this.shake + k); }
 
   update(dt: number, s: Stage, m: Cast, camera: THREE.PerspectiveCamera): void {
-    this.t += dt;
+    this.t += dt; this.aspect = camera.aspect;
     if (s.end !== this.end) { this.end = s.end; this.cutNext = true; }
+    if (this.shot === 'ball' && this.inTheWay(s, m)) this.cutNext = true;
     const w = this.want, cut = this.cutNext, k = cut ? 1 : 1 - Math.exp(-dt / 0.09);
     if (s.ballOn) {
       for (let c = 0; c < 3; c++) { const n = cut ? s.ball[c] : lerp(this.b[c], s.ball[c], k); if (!cut && dt > 0) this.way[c] = damp(this.way[c], (n - this.b[c]) / dt, 3, dt); this.b[c] = n; }
     }
     if (cut) this.way.fill(0);
     this.struck = m.play && s.live ? this.struck + dt : 0;
+    this.travel(dt, s, m, cut);
     w.near = 0.25; w.body = 0.12; w.head = 0.12; w.focus = null; w.roll = 0;
     this.frame(s, m, w);
     // never under the turf or inside a bank
@@ -88,6 +99,7 @@ export class CameraRig {
     const e = cut ? 1 : 1 - Math.exp(-dt / Math.max(1e-3, w.body)), h = cut ? 1 : 1 - Math.exp(-dt / Math.max(1e-3, w.head));
     for (let c = 0; c < 3; c++) { this.eye[c] += (w.eye[c] - this.eye[c]) * e; this.at[c] += (w.at[c] - this.at[c]) * h; }
     this.fov += (w.fov - this.fov) * (cut ? 1 : 1 - Math.exp(-dt / 0.28)); this.roll += (w.roll - this.roll) * h;
+    if (m.play && s.live && s.ballOn && AFTER.has(this.shot)) this.keep(s.ball, camera.aspect);
     this.cutNext = false;
     this.focus = w.focus;
 
@@ -101,11 +113,50 @@ export class CameraRig {
     if (camera.near !== w.near || camera.fov !== this.fov) { camera.near = w.near; camera.fov = this.fov; camera.updateProjectionMatrix(); }
   }
 
+  /** Hit straight back at the camera that came down the pitch behind it: the picture changes to one from behind the bat, and does not spin round. */
+  private inTheWay(s: Stage, m: Cast): boolean {
+    if (!m.play) { this.first = true; return false; }
+    const v = Math.hypot(s.way[0], s.way[1]);
+    if (!this.first || v < 1) return false;
+    this.first = false;
+    const ex = this.eye[0] - s.ball[0], ey = this.eye[1] - s.ball[1];
+    return v > 8 && Math.abs(wrapAngle(Math.atan2(ey, ex) - Math.atan2(s.way[1], s.way[0]))) < 1;
+  }
+  private first = true; private aspect = 16 / 9;
+
+  /** However quick it is, an operator who knows his work does not let the ball out of his picture. */
+  private keep(ball: Vec3, aspect: number): void {
+    const e = this.eye, ax = this.at[0] - e[0], ay = this.at[1] - e[1], az = this.at[2] - e[2], bx = ball[0] - e[0], by = ball[1] - e[1], bz = ball[2] - e[2], A = Math.hypot(ax, ay, az), B = Math.hypot(bx, by, bz);
+    if (A < 1e-3 || B < 0.4) return;
+    const half = (this.fov * Math.PI) / 360, lim = 0.74 * Math.min(half, Math.atan(Math.tan(half) * aspect)), off = Math.acos(clamp((ax * bx + ay * by + az * bz) / (A * B), -1, 1));
+    if (off <= lim) return;
+    const k = (off - lim) / off, n = Math.max(1e-4, Math.sin(off)), p = Math.sin((1 - k) * off) / n / A, q = Math.sin(k * off) / n / B;
+    this.at[0] = e[0] + (ax * p + bx * q) * B; this.at[1] = e[1] + (ay * p + by * q) * B; this.at[2] = e[2] + (az * p + bz * q) * B;
+  }
+
+  /** Which way the ball is going, for the camera that goes with it. */
+  private travel(dt: number, s: Stage, m: Cast, cut: boolean): void {
+    const v = Math.hypot(s.way[0], s.way[1]);
+    if (!m.play) { this.going = Math.PI; this.ended = false; this.pace = v; return; }
+    // over the rope, or over everything: he holds his picture, and the ball may bounce off the fence as it likes
+    if (m.play.boundary && !cut) { this.pace = damp(this.pace, v, 4, dt); return; }
+    if (this.struck <= dt || (cut && !this.ended)) this.going = v > 1 ? Math.atan2(s.way[1], s.way[0]) : Math.atan2(s.ball[1], s.ball[0] - 1);
+    // it has been gathered: from here on it is thrown, and the camera stays where it is and watches
+    if (this.struck > 0.15 && v < 0.4) {
+      // (a few steps to the side, out of the line of the throw)
+      if (!this.ended) { const c = Math.cos(this.going), n = Math.sin(this.going), e = this.eye, side = (e[0] - s.ball[0]) * -n + (e[1] - s.ball[1]) * c >= 0 ? 4.6 : -4.6; this.rest[0] = s.ball[0] - c * 6.4 - n * side; this.rest[1] = s.ball[1] - n * 6.4 + c * side; this.rest[2] = clamp(e[2], 2.2, 3.6); }
+      this.ended = true;
+    }
+    else if (v > 1.5 && !this.ended) this.going += clamp(wrapAngle(Math.atan2(s.way[1], s.way[0]) - this.going), -3.2 * dt, 3.2 * dt);
+    this.pace = damp(this.pace, v, 4, dt);
+  }
+
   /** The chosen shot at this moment. */
   private frame(s: Stage, m: Cast, w: Aim): void {
     const b = this.b, os = offSign(m.hand), hit = this.struck, live = s.live && m.play !== null && s.ballOn, st = m.striker.rig, bw = m.bowler.rig, portrait = this.portrait;
     const set = (ex: number, ey: number, ez: number, ax: number, ay: number, az: number, fov: number): void => { w.eye[0] = ex; w.eye[1] = ey; w.eye[2] = ez; w.at[0] = ax; w.at[1] = ay; w.at[2] = az; w.fov = fov * portrait; };
-    switch (this.shot) {
+    // until he lets go of it the ball is in the bowler's hand
+    switch (this.shot === 'ball' && !m.play && !(s.live && s.ballOn) ? 'bowler' : this.shot) {
       case 'broadcast': {
         const ex = L + 64, ey = 0.9, ez = 10.4;
         if (!live) { set(ex, ey, ez, 7.4, 0, 1.15, 8.4); break; }
@@ -132,6 +183,34 @@ export class CameraRig {
         const dx = w.at[0] - w.eye[0], dy = w.at[1] - w.eye[1], dz = w.at[2] - w.eye[2], d = Math.max(0.4, Math.hypot(dx, dy, dz)), k = 12 / d;
         w.at[0] = w.eye[0] + dx * k; w.at[1] = w.eye[1] + dy * k; w.at[2] = w.eye[2] + clamp(dz * k, -7, 9);
         w.near = 0.035; w.body = 0.045; w.head = s.live && !m.play ? 0.1 : 0.16; w.roll = 0.03 * os;
+        break;
+      }
+      case 'square': {
+        // from beyond cover, over the heads of the ring: the ball leaves the hand on one side of the picture and is hit on the other
+        const ey = os * 41;
+        // (an upright screen has to open up for the two wickets to fit)
+        const wide = Math.max(30.5, (2 * Math.atan(11.8 / 41 / this.aspect) * 180) / Math.PI);
+        set(9.3, ey, 6.4, 9.3, 0, 0.55, wide); w.fov = wide;
+        if (m.play && s.ballOn) { const d = Math.hypot(b[0] - 9.3, b[1] - ey, b[2] - 6.4), u = smooth(0.1, 0.8, Math.max(hit, s.live ? 0 : 1)); w.at[0] = lerp(9.3, b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.55, Math.max(1, b[2] * 0.9), u); w.fov = lerp(wide, clamp((2 * Math.atan(9.5 / d) * 180) / Math.PI, 11, 50) * portrait, u); }
+        w.head = 0.16;
+        break;
+      }
+      case 'ball': {
+        if (!m.play) {
+          // down the pitch behind it, over the bowler's shoulder first and then lower, as far as the batter's toes
+          const x = Math.max(b[0] + 3.1, 5.6), z = lerp(1.5, 2.55, smooth(13, 21, x));
+          set(x, b[1] * 0.75 + os * 0.34, z, Math.min(b[0], 6) * 0.35, b[1] * 0.3, 0.72, 45); w.body = 0.085; w.head = 0.12;
+          break;
+        }
+        // and away with it, wherever it goes
+        const far = Math.hypot(b[0], b[1]), back = 6.2 + Math.min(4, this.pace * 0.12), c = Math.cos(this.going), n = Math.sin(this.going), u = smooth(0, 0.9, this.ended ? 1 : hit);
+        if (this.ended) { w.eye[0] = this.rest[0]; w.eye[1] = this.rest[1]; w.eye[2] = this.rest[2]; } else {
+          // (a little to one side of it, so that the batter does not stand before the lens)
+          const side = 1.5 * (1 - smooth(4, 34, far)) * (n * os > 0.2 ? -1 : 1) * os;
+          w.eye[0] = b[0] - c * back - n * side; w.eye[1] = b[1] - n * back + c * side; w.eye[2] = Math.max(2.5 + smooth(10, 50, far) * 0.9, b[2] + 1.5 - smooth(4, 16, b[2]) * 1.1); }
+        const d = Math.hypot(b[0] - this.eye[0], b[1] - this.eye[1]);
+        w.at[0] = b[0] + (this.ended ? 0 : c * 2.5); w.at[1] = b[1] + (this.ended ? 0 : n * 2.5); w.at[2] = Math.max(0.6, b[2] * 0.95); w.fov = (this.ended ? clamp((2 * Math.atan(4.2 / Math.max(3, d)) * 180) / Math.PI, 11, 48) : 48) * portrait;
+        w.body = this.ended ? 0.5 : lerp(0.5, 0.24, u); w.head = lerp(0.16, 0.1, u);
         break;
       }
       case 'bowler': {
@@ -212,3 +291,5 @@ export class CameraRig {
 
 function place(o: THREE.Vector3, p: Vec3, end: 0 | 1): void { if (end) o.set(L - p[0], p[2], p[1]); else o.set(p[0], p[2], -p[1]); }
 const target = new THREE.Vector3();
+/** the cameras that go after a ball that has been hit */
+const AFTER: ReadonlySet<ShotId> = new Set<ShotId>(['broadcast', 'chase', 'bowler', 'spider', 'ball', 'square', 'stump', 'rope']);

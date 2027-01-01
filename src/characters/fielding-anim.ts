@@ -424,7 +424,7 @@ function slide(): void {
   M.body(P, m, 25, 0.9); M.swingArms(P, m);
   const J = M.joint, S = main ? J.shR : J.shL, hit = smooth(0.04, 0.26, t), take = smooth(0.32, 0.56, t);
   // the hand goes down behind the ball with the fingers first, scoops it and comes up to the shoulder
-  arm(main, k, lerp(lerp(S[0] + 0.3, clamp(g[0], S[0] - 0.1, S[0] + 0.55), hit), S[0] + 0.2, take), lerp(lerp(S[1], clamp(g[1], S[1] - 0.42, S[1] + 0.42), hit), S[1] + s * 0.08, take), lerp(lerp(S[2] - 0.35, 0.075, hit), S[2] - 0.32, take), -0.6, -s * 0.5, lerp(0.35, -0.6, take), 0.15 + 0.6 * smooth(0.28, 0.34, t)); palm(main, k * (1 - take), 0.5, s * 0.2, -0.85, 0.85, s * 0.2, 0.42);
+  arm(main, k, lerp(lerp(S[0] + 0.3, clamp(g[0], S[0] - 0.1, S[0] + 0.55), hit), S[0] + 0.2, take), lerp(lerp(S[1], clamp(g[1], S[1] - 0.42, S[1] + 0.42), hit), S[1] + s * 0.08, take), lerp(lerp(S[2] - 0.35, 0.115, hit), S[2] - 0.32, take), -0.6, -s * 0.5, lerp(0.35, -0.6, take), 0.15 + 0.6 * smooth(0.28, 0.34, t)); palm(main, k * (1 - take), 0.5, s * 0.2, -0.85, 0.85, s * 0.2, 0.42);
   // the other arm balances him, out to its side, and pushes off the front knee
   const O1 = off ? J.shR : J.shL, knee = hold(t - 0.52, 0.14, 0.24, 0.42);
   arm(off, d, O1[0] + 0.24, O1[1] + s * 0.42, O1[2] - 0.12 - 0.1 * take, -0.7, s * 0.4, -0.6, 0.12); palm(off, d * 0.6, 0.6, s * 0.7, 0.1, 0.1, 0, -1);

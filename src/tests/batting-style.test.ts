@@ -57,7 +57,7 @@ test('named batters look for their own strokes: Kohri through cover, Smythe to l
   let s = 7; const rng = (): number => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   for (const id of ['nobody', 'khurana', 'weir', 'nambiar', 'tanner']) {
     const c = n[id] = {} as Record<string, number>;
-    for (let k = 0; k < 8; k++) for (const path of balls) {
+    for (let k = 0; k < 24; k++) for (const path of balls) {
       const d = decideBat({ player: { name: id, bat: 0.88, power: 0.72, attack: 0.55, ...(id === 'nobody' ? {} : { signature: id }) }, hand: 'right', faced: 60, sit: { tempo: 0.14, wicketCost: 30, limited: false }, delivery: { kmh: 138, spin: false, kind: 'seam' }, path, ghost: path, field: field.spots.map((q) => spotOf(q, 'right')), keeperUp: false, freeHit: false, rng } as unknown as BatContext);
       const what = d.kind === 'stroke' ? d.stroke!.kind : d.kind;
       c[what] = (c[what] ?? 0) + 1;

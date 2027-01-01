@@ -120,10 +120,14 @@ test('pressing in time meets the ball; pressing late or early does not', () => {
   assert.ok(late <= n / 2, `${late} of ${n} still met far too late`);
 });
 
-test('the raw setting gives no help and slows the ball least', () => {
-  const a = make({ format: 'nets', humans: [true, false], seed: 2, assist: 'arcade' }), r = make({ format: 'nets', humans: [true, false], seed: 2, assist: 'raw' });
-  until(a, () => a.phase === 'flight'); until(r, () => r.phase === 'flight');
-  assert.ok(a.timeScale < r.timeScale && r.timeScale < 1);
+test('help is one thing and the speed of the ball another: full pace for everybody who does not ask for less', () => {
+  for (const assist of ['arcade', 'authentic', 'raw'] as const) for (const [ballSpeed, scale] of [['real', 1], ['easy', 0.8], ['slow', 0.62]] as const) {
+    const m = make({ format: 'nets', humans: [true, false], seed: 2, assist, ballSpeed });
+    until(m, () => m.phase === 'flight');
+    assert.equal(m.timeScale, scale);
+    // the faster it comes, the more a helping hand forgives; without one it forgives nothing
+    assert.equal(m.slack, assist === 'raw' || ballSpeed === 'slow' ? 1 : m.slack); assert.ok(assist === 'raw' ? m.slack === 1 : ballSpeed === 'slow' || m.slack > 1);
+  }
 });
 
 test('a ball left alone goes through to the keeper', () => {
@@ -286,7 +290,7 @@ test('with television on, the pictures stay with somebody between some of the ba
   const play = (tv: boolean, humans: [boolean, boolean] = [false, false], cut = false): { seen: string[]; waits: number[] } => {
     const m = make({ format: 't20', seed: 17, humans }), seen: string[] = [], waits: number[] = []; m.television = tv;
     let balls = 0, at = 0, said = false;
-    for (let t = 0; t < 420 && balls < 16; t += FRAME) {
+    for (let t = 0; t < 700 && balls < 30; t += FRAME) {
       if (m.phase === 'setup' && m.interlude && !said) { said = true; seen.push(m.interlude.shot); assert.ok(m.interlude.who === (m.interlude.shot === 'mark' ? m.bowler : m.striker), 'the pictures are of the wrong man'); }
       if (cut && m.interlude && m.phaseT > 0.4) m.cutShort();
       const was = m.phase; m.step(FRAME); at = was === 'setup' ? at + FRAME : 0;
@@ -296,7 +300,7 @@ test('with television on, the pictures stay with somebody between some of the ba
     return { seen, waits };
   };
   const on = play(true), off = play(false), mine = play(true, [true, false]), skipped = play(true, [false, false], true);
-  assert.equal(off.seen.length, 0); assert.ok(on.seen.length >= 3 && on.seen.length <= 11, `${on.seen.length} in 16 balls`);
+  assert.equal(off.seen.length, 0); assert.ok(on.seen.length >= 5 && on.seen.length <= 20, `${on.seen.length} in 30 balls`);
   assert.ok(new Set(on.seen).size === 2 && mine.seen.length > 0, `${on.seen} | ${mine.seen}`);
   assert.ok(Math.max(...on.waits, ...mine.waits) < 6, `waited ${Math.max(...on.waits, ...mine.waits).toFixed(1)} s for the bowler`);
   assert.ok(Math.max(...skipped.waits) < 3.4, `skipped, and still waited ${Math.max(...skipped.waits).toFixed(1)} s`);

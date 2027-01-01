@@ -311,7 +311,7 @@ export class BatterBody {
   /** He has seen where it will pitch and shapes up for a stroke: most of the way there before the bat starts on its way. */
   prime(sw: Swing, t: number): void {
     if (this.mode !== 'ready' || this.advanced > 0) return;
-    const S = this.plan(sw), f = this.room, B = this.to, [front, rear] = this.feet, low = this.low, k = low ? 0.45 : S.back ? 0.7 : 0.5, t1 = t + (S.back ? 0.22 : 0.24), g = this.go;
+    const S = this.plan(sw, 0.6), f = this.room, B = this.to, [front, rear] = this.feet, low = this.low, k = low ? 0.45 : S.back ? 0.7 : 0.5, t1 = t + (S.back ? 0.22 : 0.24), g = this.go;
     for (const c of ['x', 'y', 'z'] as const) g[c].go(lerp(g[c].to, B[c], c === 'z' && low ? 0.35 : k), t1);
     g.yaw.go(lerp(g.yaw.to, LOADS[this.shape.load].yaw, 0.5), t1); g.twist.go(-0.08, t1); g.lean.go(lerp(g.lean.to, B.lean, k * 0.5), t1);
     if (S.back) { rear.to(lerp(rear.x1, f[2], 0.85), lerp(rear.y1, f[3], 0.85), lerp(rear.h1, S.bh, 0.3), 0, t, t + 0.2); front.to(lerp(front.x1, f[0], 0.8), lerp(front.y1, f[1], 0.8), lerp(front.h1, S.fh, 0.4), 0.2, t + 0.05, t + 0.27); }
@@ -325,7 +325,7 @@ export class BatterBody {
     // nobody plays the same stroke twice: a little more or less of everything, never enough to look like another man's
     const vary = (n: number): number => { const h = (i: number): number => hash(sw.tContact * 13.37 + sw.C[1] * 41 + n * 5.31 + i); return h(1) + h(2) - 1; };
     this.end = varied(chooseFinish(sw.kind, sw.power, sw.loft, this.style.flair, hash(sw.tContact * 7.77 + this.seed * 3.1), endsOf(this.style, sw.kind)), vary);
-    const tc = sw.tContact, T = tc - t, S = this.plan(sw), [fx, fy, bx, by] = this.room, B = this.to, V = this.rate, W = LOADS[this.shape.load], [front, rear] = this.feet, g = this.go;
+    const tc = sw.tContact, T = tc - t, S = this.plan(sw, clamp(0.2 + 1.6 * T, 0.3, SIDEWAYS)), [fx, fy, bx, by] = this.room, B = this.to, V = this.rate, W = LOADS[this.shape.load], [front, rear] = this.feet, g = this.go;
     const { fk, bk } = S, fh = S.fh + 0.1 * vary(1), bh = S.bh + 0.08 * vary(2), fp = Math.max(0, S.fp + 0.08 * vary(3)), bp = Math.max(0, S.bp + 0.1 * vary(4)), L = freely(liftOf(this.style, sw.kind), vary);
     // The bat is at its highest a fifth of a second before the ball; called late, he has to hurry it up and down.
     const late = this.late = 1 - smooth(0.2, 0.36, T);
@@ -369,7 +369,7 @@ export class BatterBody {
   }
 
   /** Where feet, hips and shoulders belong at contact. */
-  private plan(sw: Swing): typeof this.steps {
+  private plan(sw: Swing, far = SIDEWAYS): typeof this.steps {
     let sp = shapeOf(this.style, sw.kind);
     const m = this.m, k = this.rig.scale, b = this.body, f = this.room, R = this.rate;
     // nobody goes down on one knee to a ball at the height of the other
@@ -438,6 +438,9 @@ export class BatterBody {
     // a cut is hit off the back foot: both feet go to where his weight is on that one, the front leg long
     if (feet === 'cut') { const d = clamp(b.x - lerp(f[2], f[0], sp.w), -0.16, 0.16); f[0] += d + 0.03; f[2] += d; }
     S.fk = fk; S.bk = bk; this.clearLegs(sw);
+    // and he gets no further to the side than his legs take him in the time there is: the rest is for his arms
+    const over = b.y - clamp(b.y, this.go.y.x - far, this.go.y.x + far);
+    if (over !== 0) { b.y -= over; b.Y -= over; f[1] -= over; f[3] -= over; }
     const B = this.to; B.x = b.x; B.y = b.y; B.z = b.z; B.yaw = yaw; B.twist = twist; B.lean = b.lean; B.side = b.side; B.hinge = b.hinge;
     S.fh = fh; S.bh = bh; S.back = feet === 'back' || feet === 'cut' || feet === 'open'; S.feet = feet;
     return S;
@@ -1034,7 +1037,7 @@ export class BatterBody {
       this.after(sw, end, t, tc + (dead(sw) ? 0.34 : clamp(last + 0.05, 0.26, 0.44))); this.lunged = this.eased = false;
     } else if (this.stage === 2 && !this.lunged && t > tc + 0.028) {
       // following the bat through the ball has drawn him forward: he goes on from there instead of falling back
-      this.lunged = true; pulled(this.rig, this.pose.yaw, _n); this.go.x.shift(_n[0]); this.go.y.shift(_n[1] * this.m); this.go.z.shift(_n[2]);
+      this.lunged = true; pulled(this.rig, this.pose.yaw, _n); this.go.x.shift(_n[0]); this.go.y.shift(_n[1] * this.m); this.go.z.shift(_n[2]); this.rig.drawn.fill(0);
     } else if (this.stage === 2 && !this.eased && t > tc + last + 0.04) {
       // nobody freezes there: the trunk goes on coming up while he watches the ball go, and the back foot is drawn after him
       this.eased = true; const g = this.go, r = this.feet[1], f = this.feet[0], t1 = t + 0.55, k = this.rig.scale;
@@ -1304,6 +1307,8 @@ function approach(to: Vec3, v: Vec3, a: Vec3, b: Vec3, n: Vec3): number {
 const PASSING = [-0.075, -0.06, -0.045, -0.03, -0.02, -0.01, 0.005, 0.03, 0.06] as const;
 /** hips to back foot in a drive, for a man of ordinary height, m */
 const TRAIL = 0.64;
+/** Metres to either side a batter goes for a ball, at the most. */
+const SIDEWAYS = 0.85;
 const OVER: ReadonlySet<string> = new Set(['drive', 'ondrive', 'coverdrive', 'squaredrive']);
 /** A knee that does not point where the toes do, but `turn` to the left of them. */
 function turnKnee(P: BodyPose, i: number, turn: number): void {

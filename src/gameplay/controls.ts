@@ -42,6 +42,10 @@ export class Controls {
   /** 1 when the picture looks from the batter towards the bowler, -1 the other way round. */
   private facing(m: MatchController): 1 | -1 { this.camera.getWorldDirection(D); return (m.end ? -D.x : D.x) >= 0 ? 1 : -1; }
 
+  /** which way a key that is held down turns him, from the picture there was when it went down */ private sense: 1 | -1 = 1;
+  /** when the picture last changed under a mouse at rest */ private parked = 0;
+  /** Another camera: what he had in mind stays, until he points at something again. */
+  recut(): void { this.parked = performance.now(); }
   newBall(): void { if (this.source !== 'mouse') this.aim = 0; this.waiting = false; this.struck = null; this.picked = 'auto'; }
   bowled(m: MatchController): void { if (m.humanBats) this.seen.bat++; else if (m.humanBowls) this.seen.bowl++; }
 
@@ -57,10 +61,10 @@ export class Controls {
       if (Math.hypot(i.lx, i.ly) > 0.3) { this.source = 'pad'; from(i.lx, i.ly); }
       else if (turn) {
         // a tap moves it to the next gap, holding it sweeps round
-        this.source = 'keys'; const first = this.turning === 0; this.turning += dt;
-        this.aim = wrapAngle((this.aim - turn * f * os * (first ? 14 : this.turning > 0.17 ? 210 * dt : 0)) / DEG) * DEG;
+        this.source = 'keys'; const first = this.turning === 0; this.turning += dt; if (first) this.sense = f;
+        this.aim = wrapAngle((this.aim - turn * this.sense * os * (first ? 14 : this.turning > 0.17 ? 210 * dt : 0)) / DEG) * DEG;
       }
-      else if (this.source === 'mouse' || performance.now() - i.mouseAt < 60) {
+      else if ((this.source === 'mouse' && i.mouseAt > this.parked) || performance.now() - i.mouseAt < 60) {
         this.source = 'mouse';
         toScene([m.striker.rig.x, m.striker.rig.y, 0.9], m.end, V).project(this.camera);
         const dx = (i.x - clamp(V.x, -0.8, 0.8)) * this.camera.aspect, dy = i.y - clamp(V.y, -0.75, 0.75);

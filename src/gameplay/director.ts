@@ -9,6 +9,7 @@ import type { MatchController } from './match-controller.ts';
 import type { Person } from './people.ts';
 import { makeStage } from './stage.ts';
 import type { Recorder, Stage } from './stage.ts';
+import { comesDown } from './live-play.ts';
 
 type Item =
   | { on: 'wait'; seconds: number }
@@ -19,15 +20,18 @@ type Item =
 interface Tape { striker: Person; bowler: Person; keeper: Person; umpires: readonly Person[]; hand: Hand; action: Cast['action']; released: number; struck: number; stumps: number; stumpsEnd: 0 | 1; taken: number; stopped: number }
 
 /** What is on the air, for the captions. */
+const LIVE = {};
 export interface OnAir { replay: boolean; label: string; /** 0..1 through it */ k: number; studio: boolean; paused: boolean }
 
 const ANGLES: readonly ShotId[] = ['arm', 'chase', 'side', 'front', 'stump', 'spider'];
-export const ANGLE_LABEL: Partial<Record<ShotId, string>> = { arm: 'Behind the arm', chase: 'Behind the batter', side: 'Square of the wicket', front: 'Close on the bat', stump: 'Stump camera', spider: 'From above', keeper: 'Behind the keeper', crease: 'Along the crease', rope: 'At the rope' };
+export const ANGLE_LABEL: Partial<Record<ShotId, string>> = { arm: 'Behind the arm', chase: 'Behind the batter', side: 'Square of the wicket', front: 'Close on the bat', stump: 'Stump camera', spider: 'From above', ball: 'With the ball', square: 'Side on', helmet: 'From the helmet', bowler: 'Behind the bowler', broadcast: 'Behind the arm', keeper: 'Behind the keeper', crease: 'Along the crease', rope: 'At the rope' };
 
 export class Director {
   readonly rig: CameraRig;
   private readonly tape: Recorder;
   /** the player's own camera for what he is doing now */ view: CameraId = 'chase';
+  /** another one, picked while the ball was on its way from the bat: until the next ball */ private once: CameraId | null = null;
+  /** go after the ball when it is hit, from the cameras that stand still */ follow = true;
   television = true; replays = true;
   private readonly stage: Stage = makeStage();
   private readonly cast: Cast & { striker: { rig: Stage['actors'][number]['rig'] }; bowler: { rig: Stage['actors'][number]['rig'] }; keeper: { x: number } };
@@ -48,7 +52,16 @@ export class Director {
   /** A new match, or back from somewhere else. */
   reset(): void { this.plan = []; this.studio = null; this.third = ''; this.ball = null; this.planned = false; this.tape.clear(); this.onAir.replay = false; this.rig.choose(this.view); this.rig.cut(); }
   /** The player picks a camera. */
-  choose(id: CameraId): void { this.view = id; if (!this.busy) this.rig.choose(id); }
+  choose(id: CameraId, forThisBall = false): void {
+    if (forThisBall) this.once = id; else { this.view = id; this.once = null; }
+    if (this.studio || this.third !== '') return;
+    // slow motion goes on, from the side he asked for; a close-up makes way
+    const i = this.plan[0];
+    if (i?.on === 'replay' && id !== 'replay') { i.shot = id; this.rig.show(id); return; }
+    this.plan = []; this.rig.choose(id);
+  }
+  /** The camera a player thinks of as his at this moment. */
+  get showing(): CameraId { return this.once ?? (this.rig.shot === 'ball' ? 'ball' : this.view); }
   get busy(): boolean { return this.plan.length > 0 || this.studio !== null || this.third !== ''; }
   /** True while old pictures are shown and the match has to wait for them. */
   get holding(): boolean { return this.studio !== null || this.plan[0]?.on === 'replay'; }
@@ -56,7 +69,7 @@ export class Director {
   on(e: MatchEvent, m: MatchController): void {
     const f = this.facts;
     switch (e.type) {
-      case 'setup': this.plan = []; this.planned = false; this.third = ''; f.boundary = 0; f.wicket = ''; f.who = -1; f.milestone = f.over = f.beaten = false; f.total = 0; if (!this.studio) { this.rig.choose(this.view); if (e.cut) this.rig.cut(); if (m.interlude && this.television) { this.t = 0; this.plan = [{ on: 'shot', ...m.interlude }]; } } break;
+      case 'setup': this.once = null; this.plan = []; this.planned = false; this.third = ''; f.boundary = 0; f.wicket = ''; f.who = -1; f.milestone = f.over = f.beaten = false; f.total = 0; if (!this.studio) { this.rig.choose(this.view); if (e.cut) this.rig.cut(); if (m.interlude && this.television) { this.t = 0; this.plan = [{ on: 'shot', ...m.interlude }]; } } break;
       case 'release': this.ball = { striker: m.striker, bowler: m.bowler, keeper: m.keeper, umpires: [...m.umpires], hand: m.hand, action: m.action, released: m.now - m.clock, struck: 0, stumps: 0, stumpsEnd: 0, taken: 0, stopped: 0 }; break;
       case 'bat': case 'body': if (this.ball && !this.ball.struck) this.ball.struck = m.now; this.rig.bump(e.type === 'bat' ? clamp(e.speed / 70, 0.08, 0.5) : 0.25); break;
       case 'stumps': if (this.ball && !this.ball.stumps) { this.ball.stumps = m.now; this.ball.stumpsEnd = e.end; } this.rig.bump(0.45); break;
@@ -90,7 +103,7 @@ export class Director {
       return;
     }
     if (f.boundary) {
-      add({ on: 'wait', seconds: f.boundary === 6 ? 1.1 : 0.9 }); add({ on: 'shot', shot: f.milestone ? 'striker' : 'umpire', who: f.milestone ? b.striker : b.umpires[0], seconds: f.milestone ? 2.8 : 1.7 });
+      add({ on: 'wait', seconds: f.boundary === 6 ? comesDown(m.ball) : 0.9 }); add({ on: 'shot', shot: f.milestone ? 'striker' : 'umpire', who: f.milestone ? b.striker : b.umpires[0], seconds: f.milestone ? 2.8 : 1.7 });
       again((['side', 'front', 'arm'] as const)[this.turn++ % 3], hit, 0.62, 0.85, 0.28);
       return;
     }
@@ -106,11 +119,12 @@ export class Director {
 
   /** The last ball again at quarter speed, from any side, until the player has seen enough. */
   openStudio(m: MatchController): boolean {
-    if (!this.ball || this.studio || m.live || m.phase === 'review' || this.tape.to - this.tape.from < 1) return false;
+    if (!this.canReplay(m) || !this.ball) return false;
     this.plan = []; this.studio = { playing: true, angle: 'arm' }; this.at = Math.max(this.tape.from, this.ball.released - 0.5);
     this.rig.show('arm'); this.rig.cut();
     return true;
   }
+  canReplay(m: MatchController): boolean { return this.ball !== null && !this.studio && !m.live && m.phase !== 'review' && this.tape.to - this.tape.from >= 1; }
   private closeStudio(): void { this.studio = null; this.rig.choose(this.view); this.rig.cut(); }
   studioKey(code: string): boolean {
     const s = this.studio;
@@ -153,10 +167,15 @@ export class Director {
       } else if (this.t >= i.seconds) this.next();
       i = this.plan[0];
     }
+    // off after the ball: from behind the batter the camera flies, from in front of it or out of a helmet it has to cut
+    if (this.follow && !this.once && !this.plan.length && m.play && live.live && this.rig.shot === this.view && m.phase === 'play') {
+      if (this.view === 'chase' && this.rig.hit > 0.1) this.rig.glide('ball');
+      else if ((this.view === 'bowler' || this.view === 'helmet' || this.view === 'stump') && this.rig.hit > 0.4) this.rig.show('ball');
+    }
     this.rig.update(dt, live, m, camera);
     return live;
   }
-  private next(): void { this.plan.shift(); this.t = 0; if (!this.plan.length) this.rig.choose(this.view); else if (this.plan[0].on !== 'replay') this.rig.cut(); }
+  private next(): void { this.plan.shift(); this.t = 0; if (!this.plan.length) this.rig.choose(this.once ?? this.view); else if (this.plan[0].on !== 'replay') this.rig.cut(); }
 
   /** One moment of the tape, with the people who were there. */
   private rerun(at: number, dt: number, camera: THREE.PerspectiveCamera): Stage {
@@ -164,7 +183,7 @@ export class Director {
     this.tape.sample(at, s);
     const rig = (p: Person): Stage['actors'][number]['rig'] => s.actors.find((a) => a.who === p)?.rig ?? p.rig;
     c.hand = b.hand; c.striker.rig = rig(b.striker); c.bowler.rig = rig(b.bowler); c.keeper.x = rig(b.keeper).x; c.umpires = b.umpires.map((u) => ({ rig: rig(u) })); c.action = b.action;
-    c.play = b.struck && at >= b.struck ? c : null; c.atCrease = !b.struck || at < b.struck + 0.7; s.live = at >= b.released;
+    c.play = b.struck && at >= b.struck ? LIVE : null; c.atCrease = !b.struck || at < b.struck + 0.7; s.live = at >= b.released;
     // the camera works in real time even when the tape is slow: a slow cameraman is still a cameraman
     this.rig.update(Math.max(dt, 1e-4), s, c, camera);
     return s;

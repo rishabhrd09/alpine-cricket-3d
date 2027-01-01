@@ -36,6 +36,8 @@ export type Controls = 'human' | 'auto';
 
 /** Seconds from picking the ball up to letting go of a throw. */
 const WIND = 0.3, FLICK = 0.16;
+/** As far from his own feet as a man on them gets a hand to the ball, stretching for it, m. */
+const REACH = 1.6;
 
 export class LivePlay {
   readonly a: Runner; readonly b: Runner;
@@ -249,9 +251,10 @@ export class LivePlay {
       // close to the stumps with a man short: run it in; otherwise throw
       if (d < 4.5 && best > d / 5.5) { p.go(STUMPS[e], 0.35 * Math.sign(p.y || 1), p.top); p.do('move', 0.15); if (p.distance(STUMPS[e], 0) < 1.3) this.breaking = { by: p, end: e, at: c + 0.05 }; return; }
       // nobody throws while he is still rushing off the other way or spinning round: he pulls up, turns on his feet, and then lets go
-      const aim = Math.atan2(-p.y, STUMPS[e] - p.x), off = Math.abs(wrapAngle(aim - p.hd)), on = p.v * Math.max(0, Math.cos(p.dir - aim)), astray = Math.sqrt(Math.max(0, p.v * p.v - on * on));
+      // (how far he has to come round counts from side on: the front shoulder goes to the target first)
+      const aim = Math.atan2(-p.y, STUMPS[e] - p.x), q = d < 9 ? 0 : p.side * 1.5, off = Math.abs(wrapAngle(aim - q - p.hd) + q), on = p.v * Math.max(0, Math.cos(p.dir - aim)), astray = Math.sqrt(Math.max(0, p.v * p.v - on * on));
       if (!down && astray > 1.8) return;
-      if (off > (down ? 1.9 : act === 'idle' ? 1.2 : 2.2)) { p.watch(STUMPS[e], 0, 1); if (act !== 'idle') p.do('idle', down ? 0.25 : 0.15); return; }
+      if (off > (down ? 1.9 : act === 'idle' ? 1.3 : 2.1)) { p.watch(STUMPS[e], 0, 1); if (act !== 'idle') p.do('idle', down ? 0.25 : 0.15); return; }
       const flick = d < 9, hurry = best > -0.7;
       this.throwing = { by: p, to: e, at: Math.max(c, ready), flick, hurry, direct: hurry && best > -0.15 && (d < 24 || !this.covers[e]) };
     } else if (!this.running && this.over) return;
@@ -412,8 +415,8 @@ export class LivePlay {
     if (this.holder) return;
     if (this.airborne && s.bounces > 0) { this.airborne = false; if (this.plan?.catcher) { this.plan.catcher = null; this.plan.catchAt = null; this.assign(); } }
     const plan = this.plan;
-    if (plan?.catcher && plan.catchAt && c >= plan.catchAt.t) { this.attempt(plan.catcher, plan.catchAt, true); return; }
-    if (plan && !plan.catcher && plan.chaser && plan.chaseAt && c >= plan.chaseAt.t) { if (plan.chaser.distance(plan.chaseAt.x, plan.chaseAt.y) < 2.4) this.attempt(plan.chaser, plan.chaseAt, false); else this.react(this.airborne); return; }
+    if (plan?.catcher && plan.catchAt && c >= plan.catchAt.t) { if (plan.catcher.distance(s.x, s.y) < (plan.catchAt.dive ? 2.9 : 2.1)) this.attempt(plan.catcher, plan.catchAt, true); else this.react(this.airborne, plan.catcher); return; }
+    if (plan && !plan.catcher && plan.chaser && plan.chaseAt && c >= plan.chaseAt.t) { if (plan.chaser.distance(s.x, s.y) < (plan.chaseAt.dive ? 2.4 : REACH)) this.attempt(plan.chaser, plan.chaseAt, false); else this.react(this.airborne); return; }
     if (this.flight) {
       const f = this.flight;
       for (const e of [0, 1] as const) {
@@ -524,6 +527,9 @@ function arrive(d: number, t: number, end: number, a: number): number {
   // too far to have any speed to lose at the end
   return q <= 0 ? d / t : end + a * (t - Math.sqrt(q));
 }
+
+/** A ball gone for six: seconds until it is down, and everybody has seen where. */
+export const comesDown = (s: { z: number; vz: number }): number => clamp(1.06 * (s.vz + Math.sqrt(Math.max(0, s.vz * s.vz + 19.6 * Math.max(0, s.z)))) / 9.8 + 0.5, 1.1, 2.6);
 
 /** Height a ball thrown or lobbed from a to b reaches at a share u of its flight, for tosses between players. */
 export function lob(a: Vec3, b: Vec3, u: number, time: number, out: Vec3): Vec3 {

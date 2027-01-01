@@ -16,7 +16,7 @@ import type { Sky } from '../physics/weather-play.ts';
 import type { Conditions, TimeOfDay } from '../physics/conditions.ts';
 import { PitchSurface } from '../physics/pitch-surface.ts';
 import type { PitchType } from '../physics/pitch-surface.ts';
-import { collideFence, collideRope } from '../physics/boundary.ts';
+import { collideFence, collideRope, cushioned } from '../physics/boundary.ts';
 import { BallTrack, DELIVERIES, OVERSTEP, buildDelivery, fresh, isWide, launchDelivery, rest, tire } from '../physics/cricket-bowling.ts';
 import type { BowlerProfile, Delivery, DeliveryKind, DeliveryPlan, Fatigue, Rhythm, Side } from '../physics/cricket-bowling.ts';
 import { chooseStroke, gradeTiming, planSwing } from '../physics/cricket-swing.ts';
@@ -41,7 +41,7 @@ import { aiRhythm, chooseBowler, chooseField, chooseSide, planBall } from './ai-
 import type { MatchEvent } from './events.ts';
 import { ROPE, checkField, fieldById, legalise, spotOf, underHelmet } from './fields.ts';
 import type { FieldCheck } from './fields.ts';
-import { LivePlay, lob } from './live-play.ts';
+import { LivePlay, comesDown, lob } from './live-play.ts';
 import type { PlayHost } from './live-play.ts';
 import { Person } from './people.ts';
 import { CREASE } from './running.ts';
@@ -63,7 +63,7 @@ export interface MatchSettings {
   /** ids of the two sides, home first */ teams: [string, string];
   /** side batting first */ first: 0 | 1;
   /** which sides a person plays */ humans: [boolean, boolean];
-  assist: AssistLevel;
+  assist: AssistLevel; /** how fast the ball comes while a person bats */ ballSpeed: BallSpeed;
   /** batters run for themselves on a safe single */ autoRun: boolean;
   /** the player's batters are out to hit everything, by any means; never in a Test */ attack: boolean;
   /** 0 gentle to 1 merciless, for the computer's side */ difficulty: number;
@@ -73,12 +73,15 @@ export interface MatchSettings {
   /** a moment of the Test challenge to start from (scenarios.ts): the player is always the home side */ scenario?: string; /** a Test of one innings each, of so many overs */ sitting?: number;
   /** a wicket in the nets costs nothing */ seed: number;
 }
-export const DEFAULT_SETTINGS: MatchSettings = { format: 't5', teams: ['kea', 'falcons'], first: 0, humans: [true, false], assist: 'arcade', autoRun: true, attack: false, difficulty: 0.5, pitch: 'true', tod: 'golden', sky: 'fair', ballOvers: 0, seed: 7 };
+export const DEFAULT_SETTINGS: MatchSettings = { format: 't5', teams: ['kea', 'falcons'], first: 0, humans: [true, false], assist: 'arcade', ballSpeed: 'real', autoRun: true, attack: false, difficulty: 0.5, pitch: 'true', tod: 'golden', sky: 'fair', ballOvers: 0, seed: 7 };
 
-/** What each level of help does: how much the bat is drawn to the ball, how fast the ball comes, how much late movement gets through. */
-export const HELP: Record<AssistLevel, { assist: number; scale: number; movement: number }> = {
-  arcade: { assist: 0.94, scale: 0.62, movement: 0.05 }, authentic: { assist: 0.78, scale: 0.8, movement: 0.3 }, raw: { assist: 0, scale: 0.92, movement: 0 },
+/** What each level of help does: how much the bat is drawn to the ball, how much more it forgives at full pace, how much late movement gets through. */
+export const HELP: Record<AssistLevel, { assist: number; slack: number; movement: number }> = {
+  arcade: { assist: 0.94, slack: 0.4, movement: 0.05 }, authentic: { assist: 0.78, slack: 0.2, movement: 0.3 }, raw: { assist: 0, slack: 0, movement: 0 },
 };
+/** Ball time per second while a person bats: as it is in the middle, half a second from hand to bat for a fast one, or slower to learn on. */
+export type BallSpeed = 'real' | 'easy' | 'slow';
+export const BALL_SPEED: Record<BallSpeed, number> = { real: 1, easy: 0.8, slow: 0.62 };
 /** Seconds of ball time from pressing the button to the bat meeting the ball. */
 export const LEAD = 0.21;
 
@@ -357,11 +360,11 @@ export class MatchController implements PlayHost {
 
   /** Television is on: now and then the pictures stay with one of them between two balls, and the game waits that long. */ television = false;
   /** Whom they are with before this ball: the bowler going back to his mark, or the batter seeing to himself. */ interlude: { shot: 'mark' | 'kit'; who: Person; seconds: number } | null = null;
-  private shown = 0;
+  /** whom they were with the last time: the next time it is the other man's turn */ private shown: 'mark' | 'kit' = 'kit';
   private between(): 'mark' | 'kit' | null {
     const r = this.result;
     if (!this.television || !r || this.quick || this.set || this.humanBowls || this.match.format.id === 'nets') return null;
-    const b = r.record, turn = this.shown % 2 ? 'kit' : 'mark';
+    const b = r.record, turn = this.shown === 'mark' ? 'kit' : 'mark';
     // a new man in, a new man on; never after anything that has had pictures of its own
     if (b.wicket) return strikerLine(innings(this.match)).balls === 0 ? 'kit' : null;
     if (r.overDone) return 'mark';
@@ -421,9 +424,11 @@ export class MatchController implements PlayHost {
     p.end = this.end;
     e.bounceScale = p.bounceScale * hardness(this.cond); e.gripScale = p.gripScale; e.seamScale = p.seamScale; e.outfieldScale = p.outfieldScale; e.rho = p.rho; e.wind = p.wind;
     this.trail.length = 0; this.struck = -1;
-    if (pictures) this.shown++;
+    if (pictures) this.shown = pictures;
     this.interlude = pictures ? { shot: pictures, who: pictures === 'mark' ? this.bowler : st, seconds: pictures === 'mark' ? 2.2 : 2 } : null;
     if (pictures === 'mark') this.bowler.watch(a.start[0] + (a.start[0] - this.bowler.x) * 4, a.start[1] + (a.start[1] - this.bowler.y) * 4, 0.9);
+    // a new picture: everybody is already standing as he stands
+    if (cut) for (const p of [...this.men, ...this.everyoneBatting(), ...this.umpires]) p.settle();
     this.emit({ type: 'setup', cut });
     if (inn.freeHit) this.emit({ type: 'freehit' });
   }
@@ -537,6 +542,8 @@ export class MatchController implements PlayHost {
     const s = this.preview(mode, power);
     return s ? this.playStroke(s, LEAD) : false;
   }
+  /** How much wider than at the slowest the windows are for his timing: the ball comes faster and his fingers do not. */
+  get slack(): number { return 1 + HELP[this.settings.assist].slack * ((BALL_SPEED[this.settings.ballSpeed] - BALL_SPEED.slow) / (1 - BALL_SPEED.slow)); }
   /** Plays a stroke that will meet the ball `lead` seconds of ball time from now (a tracked swing already under way). */
   playStroke(stroke: Stroke, lead: number): boolean {
     if (this.phase !== 'flight' || this.swung) return false;
@@ -545,7 +552,7 @@ export class MatchController implements PlayHost {
     const h = HELP[this.settings.assist], adv = this.advanced, dev = this.lateMovement(1.4 + adv), all = this.attacking && stroke.loft > 0.4 && stroke.power > 0.6;
     // (everything he has goes into it, and it forgives him a little less)
     if (all) stroke = { ...stroke, power: Math.min(1, stroke.power * 1.09) };
-    const sw = planSwing(stroke, this.hand, this.now + lead, this.path, { assist: h.assist * (all ? 0.93 : 1), form: formOf(this.body.style, stroke.kind), advance: adv, lateralError: -dev[0] * h.movement, heightError: -dev[1] * h.movement, edgeBias: this.rng() < 0.62 ? 0.8 : -0.8 });
+    const sw = planSwing(stroke, this.hand, this.now + lead, this.path, { assist: h.assist * (all ? 0.93 : 1), slack: this.slack, form: formOf(this.body.style, stroke.kind), advance: adv, lateralError: -dev[0] * h.movement, heightError: -dev[1] * h.movement, edgeBias: this.rng() < 0.62 ? 0.8 : -0.8 });
     if (!sw) return false;
     this.commit(sw, this.now);
     return true;
@@ -609,7 +616,7 @@ export class MatchController implements PlayHost {
     this.last = { kind: d.kind, label: d.label, kmh: d.kmh, noBall: d.noBall, wide: false, shot: null, grade: null, timing: 0, bounce: Number.isFinite(g.bounceX) ? [g.bounceX, g.bounceY] : null, stumps: g.crossing(0, _b) ? [_b[1], _b[2]] : null, deviation: 0, runs: 0, symbol: '', text: '' };
     // the keeper moves to where it will arrive
     if (g.crossing(this.keeper.gx + 0.3, _a)) this.keeperTake = { t: g.timeAtX(this.keeper.gx + 0.3), y: _a[1], z: _a[2] };
-    this.timeScale = this.humanBats && !this.quick ? HELP[this.settings.assist].scale : 1;
+    this.timeScale = this.humanBats && !this.quick ? BALL_SPEED[this.settings.ballSpeed] : 1;
     // whoever comes down the pitch is on his way as the ball leaves the hand; anything else shows later
     if (!this.humanBats) this.decideAt = this.now + (d.spin ? 0.04 : SIGNATURE_BATTING[this.striker.player?.signature ?? '']?.chargePace ? 0.02 : 0.13);
     else if (!this.raw) this.shapeAt = Math.max(this.now + (d.spin ? 0.24 : 0.12), this.path.timeAtX(1.5) - 0.44);
@@ -809,7 +816,7 @@ export class MatchController implements PlayHost {
     if (stroke) { this.emit({ type: 'beaten', gap, x: s.x, y: s.y, z: s.z }); if (this.last && !this.last.shot) this.last.shot = { id: 'miss', name: gap < 0.06 ? 'Beaten' : 'Play and miss' }; const sw = this.body.swing; if (this.last && sw) { this.last.grade = Math.abs(sw.early) > 0.1 ? 'beaten' : sw.grade; this.last.timing = sw.early * 1000; } }
     else if (this.last && !this.last.shot) this.last.shot = { id: 'leave', name: this.body.mode === 'duck' ? 'Ducks under it' : 'Leaves it' };
     this.byes = this.wide ? null : 'bye';
-    this.startPlay(false);
+    this.keeper.reads = true; this.startPlay(false); this.keeper.reads = false;
     const k = this.keeperTake;
     // a keen keeper goes up for anything that passes close
     if (stroke && gap < 0.05 && !this.wide && this.rng() < 0.3) this.feather = true;
@@ -826,7 +833,7 @@ export class MatchController implements PlayHost {
     const s = this.ball, pl = this.play as LivePlay, d = Math.hypot(s.x, s.y);
     pl.cross(full);
     this.emit({ type: 'boundary', runs: full ? 6 : 4, angle: this.contactAngle, distance: d });
-    const [ox, oy] = this.outward(s.x, s.y), sp = collideRope(s, ox, oy);
+    const [ox, oy] = this.outward(s.x, s.y), a = Math.atan2((this.end ? s.y : -s.y) / ROPE.ry, ((this.end ? PITCH.length - s.x : s.x) - ROPE.centreX) / ROPE.rx), sp = collideRope(s, ox, oy, cushioned(a, ROPE.rx, ROPE.ry));
     if (sp > 0) this.emit({ type: 'rope', x: s.x, y: s.y, z: s.z, speed: sp });
   }
   /** Outside the rope: into the pickets, or up on the bank. */
@@ -904,6 +911,8 @@ export class MatchController implements PlayHost {
     if (this.quick) this.signal(this.umpires[0], r.final ? 'out' : 'notout');
     if (r.given && !r.final && this.play) this.play.runs = 0;
     this.phase = 'play'; this.review = null;
+    // once the finger is up the ball is dead, whatever the pictures say afterwards
+    if (r.given && r.kind !== 'runout' && this.play && !this.play.holder && !this.play.dead) { this.play.dead = true; this.play.deadAt = this.clock; }
   }
 
   // ---- settling the ball ---------------------------------------------------------------------------------------------
@@ -939,7 +948,7 @@ export class MatchController implements PlayHost {
       this.celebrate(); time = nets ? 2.6 : 5.6;
       if (!nets) this.dismiss(out);
       if (w.kind === 'bowled' || w.kind === 'runout') this.signal(this.umpires[w.kind === 'runout' && w.atStrikersEnd ? 1 : 0], 'out');
-    } else if (pl.boundary) { this.signal(this.umpires[0], pl.boundary === 6 ? 'six' : 'four'); time = pl.boundary === 6 ? 4.4 : 3.4; this.react(pl.boundary); }
+    } else if (pl.boundary) { this.signal(this.umpires[0], pl.boundary === 6 ? 'six' : 'four'); time = pl.boundary === 6 ? 3.3 + comesDown(this.ball) : 3.4; this.react(pl.boundary); }
     else if (wide) { this.signal(this.umpires[0], 'wide'); time = 1.9; }
     else if (d.noBall) { this.signal(this.umpires[0], 'noball'); time = 2; }
     else if (o.byes) { this.signal(this.umpires[0], o.byes); time = 1.9; }
@@ -1034,6 +1043,8 @@ export class MatchController implements PlayHost {
     this.end = (1 - this.end) as 0 | 1; this.pitch.end = this.end;
     for (const p of [...this.men, ...this.bats, ...this.umpires]) p.turn(L);
     this.ball.x = L - this.ball.x; this.ball.y = -this.ball.y;
+    // (a ball on its way back to the bowler turns with the rest)
+    if (this.toss) { this.toss.from[0] = L - this.toss.from[0]; this.toss.from[1] = -this.toss.from[1]; }
     this.umpires.reverse();
     for (const w of this.wickets) w.reset();
   }
@@ -1064,7 +1075,8 @@ export class MatchController implements PlayHost {
         break;
       case 'runup': this.runUp(s); break;
       case 'flight': case 'play': this.liveStep(s); break;
-      case 'review': { const r = this.review as Review, was = r.stage; this.now += s; const over = stepReview(r, dt); if (r.stage === 'verdict' && was !== 'verdict') this.signal(this.umpires[0], r.final ? 'out' : 'notout'); if (over) this.closeReview(); break; }
+      // (the ball waits for the umpires, and so does its clock)
+      case 'review': { const r = this.review as Review, was = r.stage; this.now += s; this.rel += s; const over = stepReview(r, dt); if (r.stage === 'verdict' && was !== 'verdict') this.signal(this.umpires[0], r.final ? 'out' : 'notout'); if (over) this.closeReview(); break; }
       case 'dead': this.now += s; this.afterStep(s); if (this.phaseT >= this.deadFor && !this.set) this.next(); break;
       case 'over': this.now += s; if (!this.choosing && this.phaseT > (this.quick ? 0 : 2.6)) this.continue(); else if (this.quick) this.continue(); break;
       case 'innings': this.now += s; if (this.quick || (this.autopilotAll && this.phaseT > 6)) this.continue(); break;
@@ -1140,7 +1152,8 @@ export class MatchController implements PlayHost {
     const k = this.keeperTake, m = this.keeper;
     if (!k) return;
     const left = k.t - this.clock;
-    if (left < 0.75 && m.act === 'crouch') { m.do('take', 0.3); m.t = -left; m.strafe = true; m.aim(m.gx + 0.34, k.y, clamp(k.z, 0.1, 2.4)); m.go(m.gx, clamp(k.y, m.y - 3, m.y + 3), 5); }
+    // (a fifth of a second to read the line, and then he goes)
+    if (left < (Math.abs(k.y - m.y) > 0.9 ? 0.95 : 0.75) && this.clock > 0.2 && m.act === 'crouch') { m.do('take', 0.3); m.t = -left; m.strafe = true; m.aim(m.gx + 0.34, k.y, clamp(k.z, 0.1, 2.4)); m.go(m.gx, clamp(k.y, m.y - 3, m.y + 3), 5); }
     if (m.act === 'take') m.t = Math.min(m.t, -left);
   }
 
@@ -1220,20 +1233,44 @@ export class MatchController implements PlayHost {
     for (const m of this.men) { if (m === this.bowler && this.bowling) m.show(this.rigB); else m.solve(t); }
     for (const p of this.everyoneBatting()) { if (this.atBat(p)) { p.show(this.body.rig); p.x = this.body.rig.x; p.y = this.body.rig.y; p.hd = this.body.rig.yaw; } else p.solve(t); }
     for (const u of this.umpires) u.solve(t);
+    this.handOver();
   }
   everyoneBatting(): Person[] { const i = innings(this.match), out = [this.bats[i.striker], this.bats[i.nonStriker]]; if (this.leaving && !out.includes(this.leaving)) out.push(this.leaving); return out.filter(Boolean); }
   /** Still in his stance or stroke, moved by the stroke model. */
   atBat(p: Person): boolean { return this.atCrease && p === this.facing; }
   /** The bat a batter is holding. */
   batOf(p: Person, out: Pose): Pose { if (this.atBat(p)) return copyPose(out, this.batPose(this.now, _pose)); return batFromHand(p.rig, 1, out, p.act === 'lean' || p.act === 'idle' ? 0.35 : 0); }
+  /** What the ball was with in the last picture, where it was and how it was moving; and how far it still is from the hand it has just come to. */
+  private readonly seen = { with: null as unknown, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, now: -1, end: 0 as 0 | 1 };
+  private readonly gap: Vec3 = [0, 0, 0]; private gapAt = -1; private gapFor = 0.06;
+  /** A hand closes on the ball where the ball is: what is left between the two goes in a few hundredths of a second, never from one picture to the next. */
+  private handOver(): void {
+    const k = this.seen, now = this.now, dt = now - k.now, on = this.spotOf(_b), who = !on ? null : this.toss ? (now < this.toss.t0 ? this.toss.by : this.toss) : (this.carrier ?? this.play?.holder ?? this.ball), fresh = dt > 0.07 || dt < 0 || k.end !== this.end || this.phase === 'setup';
+    if (who !== k.with && who && k.with && !fresh && !(this.phase === 'flight' && who === this.ball)) {
+      const dx = k.x + k.vx * dt - _b[0], dy = k.y + k.vy * dt - _b[1], dz = k.z + k.vz * dt - _b[2], d = Math.hypot(dx, dy, dz);
+      this.gapAt = d < 1.8 ? now : -1; this.gapFor = clamp(d / 14, 0.04, 0.12); this.gap[0] = dx; this.gap[1] = dy; this.gap[2] = dz;
+    } else if (fresh) this.gapAt = -1;
+    k.with = who; if (!on) return;
+    this.close(_b);
+    if (!fresh && dt > 0) { k.vx = (_b[0] - k.x) / dt; k.vy = (_b[1] - k.y) / dt; k.vz = (_b[2] - k.z) / dt; } else if (fresh) k.vx = k.vy = k.vz = 0;
+    k.x = _b[0]; k.y = _b[1]; k.z = _b[2]; k.now = now; k.end = this.end;
+  }
+  private close(out: Vec3): void {
+    if (this.gapAt < 0) return;
+    const u = (this.now - this.gapAt) / this.gapFor;
+    if (u >= 1) { this.gapAt = -1; return; }
+    const q = 1 - smooth(0, 1, u); for (let c = 0; c < 3; c++) out[c] += this.gap[c] * q;
+    out[2] = Math.max(out[2], BALL.radius);
+  }
   /** Where the ball is, whoever has it; false when it is out of sight. */
-  ballAt(out: Vec3): boolean {
+  ballAt(out: Vec3): boolean { const on = this.spotOf(out); if (on) this.close(out); return on; }
+  private spotOf(out: Vec3): boolean {
     const s = this.ball;
     // it stays in the hand until the arm comes through
     if (this.toss && this.now < this.toss.t0) { this.toss.by.hand(this.toss.from); out[0] = this.toss.from[0]; out[1] = this.toss.from[1]; out[2] = this.toss.from[2]; return true; }
     if (this.toss) { const u = clamp01((this.now - this.toss.t0) / this.toss.time); this.toss.to.hand(_b); lob(this.toss.from, _b, u, this.toss.time, out); if (u >= 1) { this.carrier = this.toss.to; this.toss = null; } return true; }
-    const h = this.play?.holder ?? this.carrier;
-    if (h) { if (h === this.bowler && (this.bowling || this.phase === 'setup')) ballInHand(h.rig, this.profile.arm, out); else h.hand(out); return true; }
+    const h = this.carrier ?? this.play?.holder;
+    if (h) { if (h === this.bowler && (this.bowling || this.phase === 'setup')) ballInHand(h.rig, this.profile.arm, out); else h.hand(out); out[2] = Math.max(out[2], BALL.radius); return true; }
     out[0] = s.x; out[1] = s.y; out[2] = s.z;
     return !this.wet;
   }

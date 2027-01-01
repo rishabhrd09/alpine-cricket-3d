@@ -125,6 +125,8 @@ Every stroke but the ones played on one knee can be played off either foot. **W*
 
 Swing as the ball reaches you: the ring around the landing spot closes at the right moment, and the bar after the ball shows how early or late you were, in milliseconds.
 
+**The ball comes at its real speed.** At 145 km/h it is half a second from the bowler's hand to your bat, at 90 km/h eight tenths, and it loses about a quarter of its pace on the way, as in the middle. If that is too quick to begin with, *Ball speed* in the match setup and in *Settings* has two slower choices: *Easier* and *Slow*. With the webcam the last moments are always a little slower, because the camera sees you with a delay.
+
 The camera stands a little to the off side of the batter and above his helmet, so that he never hides the ball or the place where it pitches. While you play, the ball is drawn larger than life and leaves a short tail that shows its swing; *Settings* has it at its true size, easy to see, or large. Replays always show its true size.
 
 ### Running
@@ -156,13 +158,15 @@ Three presses make a ball: the first starts the run-up, the second is the gather
 | Key | |
 |---|---|
 | **C** | Webcam batting on or off |
-| **1** to **7** | Broadcast, batter, helmet, bowler, stump, spider camera, slow-motion studio (with **Shift** while bowling) |
+| **1** to **9** | Broadcast, batter, helmet, bowler, stump, spider camera, slow-motion studio, with the ball, side on (with **Shift** while bowling) |
 | **R** | Ask for a review |
 | **B** | Scorecard and charts |
 | **V** | Walk about; **M** goes back to the match |
 | **Enter** | Skip what is on the screen |
 | **F11**, or **Ctrl+Cmd+F** on a Mac | Fullscreen |
 | **P** or **Esc** | Pause, and carry on |
+
+**Cameras.** Change them whenever you like: before the ball, while it is in the air, or while it runs to the rope. What you choose before the ball is kept, for batting and for bowling separately; what you choose once it has been hit is for that ball only. The *Camera* button on the screen opens the same list. As it comes, the picture goes with the ball from the bat to the fielder or the boundary; *Camera goes with the ball* in *Settings* turns that off.
 
 On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read, **T** to change the time of day, **Y** the weather.
 
@@ -255,7 +259,7 @@ Four readings show how well the camera sees you: distance, light, frames per sec
 - **Formats:** Nets, Super Over, T5, T10, T20, One-Day, Target Chase, Tests of one or two innings in whites, the [Test challenge](#test-cricket), and a free walk through the valley. Play one role, both sides, or just watch.
 - **Physics:** the ball is stepped 960 times a second with drag, Magnus lift, conventional and reverse swing, seam, wear and dew. The bat is swept through space, so a 160 km/h ball cannot pass through it.
 - **Decisions:** run-outs, stumpings, no-balls and leg-before with a review system: an edge detector, ball tracking with umpire's call, and a limited number of reviews.
-- **Pictures:** seven cameras, television close-ups between balls, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
+- **Pictures:** nine cameras, changed at any moment of a ball, television close-ups between balls, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.
 - **Light and weather:** morning dew, midday, golden hour, floodlit dusk and overcast, each changing how the ball swings, seams and bounces. Drizzle wets the paving and the grass, and snow whitens the slopes and the trees.
 - **People:** the players have faces of their own, look where the ball is, and show how the game is going. The crowd chats, sips tea, claps, and gets to its feet for a six.
 
@@ -263,14 +267,14 @@ Four readings show how well the camera sees you: distance, light, frames per sec
 
 Graphics are chosen to suit the machine and can be changed in *Settings*. How each level is built is described in [ARCHITECTURE.md](ARCHITECTURE.md#quality-levels).
 
-| Level | Meant for | Sharpest render scale |
+| Level | Meant for | Sharpest render scale on a monitor |
 |---|---|---|
 | Low | Integrated graphics, older laptops | 1.0 |
 | Medium | Apple M1, Intel Iris Xe, GTX 1050 | 1.25 |
 | High | Apple M1 Pro and M2, RTX 2060, RX 6600 | 1.5 |
 | Ultra | Apple M3 Max, RTX 4070 and up, for 4K screens | 2.0 |
 
-These pairings are estimates from the work each level gives the graphics card, not measurements on each machine. If a level feels heavy the game lowers its render scale by itself. 8 GB of memory is enough for Medium; have 16 GB for High and Ultra.
+These pairings are estimates from the work each level gives the graphics card, not measurements on each machine. If frames come late the game draws a little fewer pixels, and all of them again as soon as there is time. It also remembers how the machine did: left on *Auto*, the next start goes one level up or down if that suits it better. Phones start at Low or Medium, drawn finely enough for their small, sharp screens; the game has not been tried on every phone. 8 GB of memory is enough for Medium; have 16 GB for High and Ultra.
 
 Browsers: a current Chrome, Edge, Firefox, or Safari 17 and newer. For webcam batting any 720p camera with 30 frames a second will do.
 
@@ -297,4 +301,4 @@ npm install --no-save playwright && npx playwright install chromium
 
 ## Credits
 
-The shapes of the faces and the way they move are made from the [ICT Face Model](https://github.com/USC-ICT/ICT-FaceKit) of the USC Institute for Creative Technologies ([MIT License](public/licenses/ICT-FaceKit.txt)). Bodies, skins, teeth and lashes are made from [MakeHuman](http://www.makehumancommunity.org) base and community assets, released under CC0. Walking, running, throwing and other movement comes from recordings of the Carnegie Mellon University Graphics Lab [Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217. Body tracking is Google's [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Fonts are Barlow and Barlow Condensed (SIL Open Font License). Rendering uses three.js, postprocessing, N8AO and three-mesh-bvh. Every sponsor, every face, and the four sides of the white-ball matches are invented; the names in the Test elevens are those of real cricketers, who have nothing to do with this game.
+The shapes of the faces and the way they move are made from the [ICT Face Model](https://github.com/USC-ICT/ICT-FaceKit) of the USC Institute for Creative Technologies ([MIT License](public/licenses/ICT-FaceKit.txt)). Bodies, skins, teeth and lashes are made from [MakeHuman](http://www.makehumancommunity.org) base and community assets, released under CC0. Walking, running, throwing and other movement comes from recordings of the Carnegie Mellon University Graphics Lab [Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217. Body tracking is Google's [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Fonts are Barlow and Barlow Condensed (SIL Open Font License). Rendering uses three.js, postprocessing, N8AO and three-mesh-bvh. Every sponsor, every face, every player and the four local sides are invented. No real cricketer, team or board has anything to do with this game.

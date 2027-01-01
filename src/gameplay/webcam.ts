@@ -9,6 +9,7 @@ import type { VisionSettings } from '../vision/calibration-ui.ts';
 import { VisionSession } from '../vision/vision-session.ts';
 import type { Stroke, StrokeEvent } from '../vision/vision-session.ts';
 import { strokeLabel } from '../physics/cricket-swing.ts';
+import { BALL_SPEED } from './match-controller.ts';
 import type { AssistLevel, MatchController } from './match-controller.ts';
 
 export interface WebcamHost {
@@ -20,6 +21,8 @@ export interface WebcamHost {
 /** Metres in front of the stumps where bat and ball usually meet. */
 const HIT = 1.5;
 /** How much of a player's timing error reaches the game, by the help he has asked for. */
+/** the fastest the ball comes at a player with a real bat, ball time per second */
+const WAITS: Record<AssistLevel, number> = { arcade: BALL_SPEED.slow, authentic: BALL_SPEED.easy, raw: 1 };
 const ERROR: Record<AssistLevel, number> = { arcade: 0.16, authentic: 0.75, raw: 1 };
 
 export class Webcam {
@@ -74,8 +77,8 @@ export class Webcam {
     return this.back > 1.2 ? 'resume' : null;
   }
 
-  /** The bowler has let go. */
-  released(m: MatchController): void { this.scale = m.timeScale; this.due = 0; }
+  /** The bowler has let go. A whole swing in front of a camera takes longer than a finger on a key: with help on the ball gives it that time. */
+  released(m: MatchController): void { if (this.session.running && m.humanBats) m.timeScale = Math.min(m.timeScale, WAITS[m.settings.assist]); this.scale = m.timeScale; this.due = 0; }
 
   /** Once a frame: the bat itself in raw mode, and otherwise a little more time as the ball arrives. */
   frame(m: MatchController, _dt: number): void {
