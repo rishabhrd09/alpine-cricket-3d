@@ -9,7 +9,7 @@ import { BatterBody } from '../characters/batting-anim.ts';
 import { B, jointAt } from '../characters/skeleton.ts';
 import type { Input } from '../core/input.ts';
 import { Controls } from '../gameplay/controls.ts';
-import type { MatchController } from '../gameplay/match-controller.ts';
+import { MatchController } from '../gameplay/match-controller.ts';
 import { deliver } from './helpers.ts';
 
 /** Balls as a batter sees them: line in metres outside off (+), height as it reaches him, and where it pitches. */
@@ -78,12 +78,12 @@ const [x, over] = hips(front), [x0] = hips(back); assert.ok(over > 0.5, `${kind}
 
 test('a foot picked on a phone or a gamepad holds until the ball is played, and the same press takes it back', () => {
   const input = { is: () => false, axis: () => 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, x: 0, y: 0, buttons: 0, keys: new Set<string>(), mouseAt: -1e9, last: 'touch', padHeld: () => false } as unknown as Input;
-  const c = new Controls(input, new THREE.PerspectiveCamera()), m = { humanBats: true, humanBowls: false, phase: 'runup', committed: false, live: false, play: null, hand: 'right', end: 0, foot: 'auto', aim: 0, guard: () => undefined, striker: { rig: { x: 1, y: 0 } } } as unknown as MatchController, lit = (): string => c.feet(m).filter(([, , look]) => look === 'lit').map(([, label]) => label).join();
+  const c = new Controls(input, new THREE.PerspectiveCamera()), m = { humanBats: true, batsNow: true, humanBowls: false, phase: 'runup', committed: false, live: false, play: null, hand: 'right', end: 0, foot: 'auto', aim: 0, guard: () => undefined, striker: { rig: { x: 1, y: 0 } } } as unknown as MatchController, lit = (): string => c.feet(m).filter(([, , look]) => look === 'lit').map(([, label]) => label).join();
   c.key('FrontFoot', m); c.update(1 / 60, m); assert.equal(m.foot, 'front'); assert.equal(lit(), 'Front foot');
   c.key('BackFoot', m); c.update(1 / 60, m); assert.equal(m.foot, 'back'); assert.equal(lit(), 'Back foot');
   c.key('BackFoot', m); c.update(1 / 60, m); assert.equal(m.foot, 'auto'); assert.equal(lit(), '');
   assert.ok(c.pickFoot('front', m)); c.newBall(); c.update(1 / 60, m); assert.equal(m.foot, 'auto', 'the next ball is a new choice');
-  const bowling = { ...m, humanBats: false } as unknown as MatchController; assert.equal(c.pickFoot('front', bowling), false); assert.equal(c.feet(bowling).length, 0);
+  const bowling = { ...m, humanBats: false, batsNow: false } as unknown as MatchController; assert.equal(c.pickFoot('front', bowling), false); assert.equal(c.feet(bowling).length, 0);
 });
 
 test('front foot and back foot are his to choose, and he can point any stroke inside its own arc', () => {
@@ -96,4 +96,16 @@ test('front foot and back foot are his to choose, and he can point any stroke in
     const k = STROKES[s.kind]; assert.ok(s.aim >= k.aimMin - 1e-9 && s.aim <= k.aimMax + 1e-9, `${keys} aimed at ${aim}: ${s.kind} went to ${s.aim}`);
     assert.ok(nameOf(s).length > 2);
   }
+});
+
+test('with a person on both sides the keys bowl until the ball is let go, and then they bat', () => {
+  const input = { keys: new Set<string>(), is: () => false, axis: () => 0, padHeld: () => false, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, x: 0, y: 0, mouseAt: -1e9, buttons: 0, last: 'keys' } as unknown as Input;
+  const m = new MatchController({ format: 'superover', humans: [true, true], seed: 5 }), c = new Controls(input, new THREE.PerspectiveCamera()); m.start(); m.step(0.5);
+  assert.ok(m.humanBats && m.humanBowls && !m.batsNow);
+  assert.ok(c.key('Space', m)); assert.equal(m.phase, 'runup', 'he does not run in');
+  for (let i = 0; i < 900 && m.phase === 'runup'; i++) { const b = m.beatTimes(), t = (m as unknown as { runT: number }).runT; if ([b.gather, b.release].some((x) => t >= x && t < x + 1 / 60)) c.key('Space', m); m.step(1 / 60); }
+  assert.equal(m.phase, 'flight'); assert.ok(m.batsNow);
+  for (let i = 0; i < 200 && m.arrival > 0.18; i++) m.step(1 / 120);
+  c.key('KeyL', m); for (let i = 0; i < 600 && m.phase !== 'setup'; i++) m.step(1 / 60);
+  assert.ok(m.last && m.last.shot !== null, 'and he has not played at it');
 });

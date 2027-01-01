@@ -1,6 +1,6 @@
 // The scorecard and what the analysts make of it: shown between innings, at the end, and whenever it is asked for.
 import { h, toggle } from '../core/dom.ts';
-import { dismissalText, innings, oversText, runRate, totalExtras } from '../physics/cricket-rules.ts';
+import { dismissalText, innings, oversText, oversWords, runRate, totalExtras } from '../physics/cricket-rules.ts';
 import type { BowlerLine, Hand, Innings } from '../physics/cricket-rules.ts';
 import type { MatchController } from './match-controller.ts';
 import type { Award } from './awards.ts';
@@ -72,7 +72,7 @@ export class Scorecard {
     const lead = this.which === m.match.current && this.awards.length ? [h('div.awards', {}, ...this.awards.map((a) => h('div', {}, h('span', {}, a.label), h('b', {}, a.name), h('span', {}, a.note))))] : [];
     return [...lead, h('div.columns', {},
       h('div', {}, table([m.teams[i.side].name, '', 'R', 'B', '4s', '6s', 'SR'], rows, 'bat'),
-        h('p.total', {}, h('span', {}, `Extras ${totalExtras(i)}${extras ? ` (${extras})` : ''}`), h('b', {}, `${i.runs}/${i.wickets}${i.declared ? ' dec' : ''}`), h('span', {}, `${oversText(i.balls)} overs, ${runRate(i).toFixed(2)} an over`)),
+        h('p.total', {}, h('span', {}, `Extras ${totalExtras(i)}${extras ? ` (${extras})` : ''}`), h('b', {}, `${i.runs}/${i.wickets}${i.declared ? ' dec' : ''}`), h('span', {}, `${oversWords(i.balls)}, ${runRate(i).toFixed(2)} an over`)),
         waiting.length ? h('p.note', {}, `${i.closed ? 'Did not bat' : 'Still to bat'}: ${waiting.join(', ')}`) : null),
       h('div', {}, table(['Bowling', 'O', 'M', 'R', 'W', 'Econ', 'Dots'], i.bowlers.map((b) => h('tr', {}, h('th', { scope: 'row' }, bowl[b.id].name), h('td', {}, oversText(b.balls)), h('td', {}, b.maidens), h('td', {}, b.runs), h('td.big', {}, b.wickets), h('td', {}, economy(b)), h('td', {}, b.dots))), 'attack'),
         i.fow.length ? h('div.fow', {}, h('h3', {}, 'Fall of wickets'), h('p', {}, i.fow.map((f, n) => `${n + 1}-${f.runs} (${bat[f.batter]?.short ?? ''}, ${oversText(f.balls)})`).join(', '))) : null))];

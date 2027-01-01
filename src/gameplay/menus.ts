@@ -27,6 +27,10 @@ import type { GuideFor } from './guide.ts';
 export type Screen = 'home' | 'setup' | 'challenge' | 'elevens' | 'settings' | 'controls' | 'career' | 'pause' | 'simulate';
 /** What the person does: everything for their side, one discipline, both sides on one keyboard, or nothing but watch. */
 export type Part = 'both' | 'bat' | 'bowl' | 'two' | 'watch';
+const PART_NOTE: Record<Part, string> = {
+  both: 'You bat and bowl for your side.', bat: 'You bat for your side; the computer does the bowling.', bowl: 'You bowl for your side; the computer does the batting.',
+  two: 'You play both teams. The keys bowl until the ball is let go, and then they bat: alone, or two of you at one keyboard.', watch: 'The computer plays both sides.',
+};
 export interface Plan { settings: Partial<MatchSettings>; part: Part; /** the tied match this Super Over decides */ decides?: Plan }
 export interface MenuActions {
   start(p: Plan): void; roam(): void; film(): void; masterclass(): void; resume(): void; quit(): void; scorecard(): void; webcam(): void; simulate(balls: number | 'innings' | 'wicket'): void; declare(): void; again(): void; carryOn(): void; restart(): void;
@@ -59,7 +63,7 @@ const CONTROLS: readonly (readonly [string, readonly (readonly [string, string])
   ['At any time', [['C', 'Webcam batting on or off'], ['1 to 9', 'Cameras, at any moment; 8 the ball, 9 side on. Shift and a number while bowling'], ['R', 'Ask for a review'], ['B', 'Scorecard and charts'], ['Enter', 'Skip what is on the screen'], ['H', 'Show or hide the hints'], ['V', 'Walk about'], ['M', 'Back to the match'], ['F11', 'Fullscreen'], ['P or Esc', 'Pause, with the controls beside it']]],
   ['Masterclass', [['Left and right', 'Another batter'], ['Up and down', 'Another stroke'], ['1 to 4', 'Side on, front, behind, hands'], ['S', 'Full, half or quarter speed'], ['Space', 'Stop and go on'], [', and .', 'Wind the tape back and forward'], ['H', 'Show or hide the desk'], ['Esc', 'Menu']]],
   ['On foot', [['W A S D', 'Walk'], ['Shift', 'Jog'], ['Mouse', 'Look; click to hold the pointer'], ['E', 'Read what is in front of you'], ['T', 'Change the time of day'], ['M', 'Play a match']]],
-  ['Gamepad', [['Left stick', 'Aim, or move the target'], ['A B X Y', 'Ground, loft, defend, run'], ['Right stick', 'Flick for a stroke; with the right trigger over the top, with the left one softly'], ['Bumpers', 'Leave and advance; change the delivery'], ['Right stick, bowling', 'Seam; triggers for effort'], ['Back', 'Review'], ['Start', 'Pause']]],
+  ['Gamepad', [['Left stick', 'Aim, or move the target'], ['A B X Y', 'Ground, loft, defend, run'], ['Right stick', 'Flick for a stroke; with the right trigger over the top, with the left one softly'], ['Bumpers', 'Leave and advance; change the delivery'], ['Right stick, bowling', 'Seam; triggers for effort'], ['D-pad left', 'The last ball in slow motion'], ['Back', 'Review'], ['Start', 'Pause']]],
 ];
 
 export class Menus {
@@ -105,8 +109,10 @@ export class Menus {
     this.screen = screen;
     this.root.dataset.screen = screen;
     this.root.replaceChildren(this.draw(screen));
-    this.root.querySelector<HTMLElement>('.primary, .nav button')?.focus({ preventScroll: true });
+    this.take();
   }
+  /** The keys go to the button most wanted. */
+  take(): void { this.root.querySelector<HTMLElement>('.primary, .nav button')?.focus({ preventScroll: true }); }
   /** Draws the page again after a choice, with the same scroll and the same button under the keys. */
   private redraw(): void {
     if (!this.screen) return;
@@ -180,7 +186,7 @@ export class Menus {
         this.formats(p, set),
         h('div', {},
           h('div.sides-pick', {}, h('div', {}, h('h3', {}, 'Your side'), team(0)), h('div', {}, h('h3', {}, 'Opponents'), team(1))),
-          h('h3', {}, 'You play'), this.choice<Part>([['both', 'Everything'], ['bat', 'Batting'], ['bowl', 'Bowling'], ['two', 'Both sides'], ['watch', 'Just watch']], this.plan.part, (v) => { this.act.sound('select'); this.plan.part = v; redraw(); }),
+          h('h3', {}, 'You play'), this.choice<Part>([['both', 'Everything'], ['bat', 'Batting'], ['bowl', 'Bowling'], ['two', 'Both sides'], ['watch', 'Just watch']], this.plan.part, (v) => { this.act.sound('select'); this.plan.part = v; redraw(); }), h('p.note', {}, PART_NOTE[this.plan.part]),
           single ? null : h('div', {}, h('h3', {}, 'First innings'), this.choice<string>([['0', 'Your side bats'], ['1', 'They bat']], String(p.first), (v) => set({ first: Number(v) as 0 | 1 })))),
         h('div', {},
           h('h3', {}, 'Time and weather'), this.choice<TimeOfDay>((Object.keys(TIME_LABEL) as TimeOfDay[]).map((t) => [t, TIME_LABEL[t]]), p.tod, (v) => { this.act.time(v, p.sky ?? 'fair'); set({ tod: v }); }), h('div.gap'), this.choice<Sky>((Object.keys(SKIES) as Sky[]).map((k) => [k, SKIES[k].label]), p.sky ?? 'fair', (v) => { this.act.time(p.tod, v); set({ sky: v }); }), h('p.note', {}, SKIES[p.sky ?? 'fair'].note || CONDITIONS[p.tod].note),

@@ -172,7 +172,7 @@ On foot: **W A S D** to walk, **Shift** to jog, the mouse to look, **E** to read
 
 **Touch.** On a phone or tablet the buttons are on the screen. Slide a finger over the picture to aim or to move the target, and press **Hit**, **Loft**, **Defend**, **Pull**, **Cover**, **Cut**, **Sweep**, **Run in**. **Front foot** and **Back foot**, under the left thumb, choose the foot for the next stroke: one press lights the button until the ball has been played, another press leaves it to him. On foot there is a stick on the left, and a finger on the picture looks around.
 
-**Gamepad** (Xbox names): left stick aims, **up** and **down** on the D-pad choose front foot or back foot for this ball, **A B X Y** are ground, loft, defend and run; a flick of the right stick is the stroke in that direction, with the right trigger over the top and with the left one softly; bumpers leave or advance and change the delivery, **Back** asks for a review, **Start** pauses, and pressing the right stick in changes the camera.
+**Gamepad** (Xbox names): left stick aims, **up** and **down** on the D-pad choose front foot or back foot for this ball, **A B X Y** are ground, loft, defend and run; a flick of the right stick is the stroke in that direction, with the right trigger over the top and with the left one softly; bumpers leave or advance and change the delivery, **Back** asks for a review, **Start** pauses, and pressing the right stick in changes the camera. **Left** on the D-pad is the last ball in slow motion: **X** changes the angle, the left stick winds the tape, **A** stops it and **B** goes back.
 
 ## The film
 
@@ -256,7 +256,7 @@ Four readings show how well the camera sees you: distance, light, frames per sec
 
 ## What is in it
 
-- **Formats:** Nets, Super Over, T5, T10, T20, One-Day, Target Chase, Tests of one or two innings in whites, the [Test challenge](#test-cricket), and a free walk through the valley. Play one role, both sides, or just watch.
+- **Formats:** Nets, Super Over, T5, T10, T20, One-Day, Target Chase, Tests of one or two innings in whites, the [Test challenge](#test-cricket), and a free walk through the valley. Play one role, both sides (alone or two of you at one keyboard: the keys bowl until the ball is let go, and then they bat), or just watch.
 - **Physics:** the ball is stepped 960 times a second with drag, Magnus lift, conventional and reverse swing, seam, wear and dew. The bat is swept through space, so a 160 km/h ball cannot pass through it.
 - **Decisions:** run-outs, stumpings, no-balls and leg-before with a review system: an edge detector, ball tracking with umpire's call, and a limited number of reviews.
 - **Pictures:** nine cameras, changed at any moment of a ball, television close-ups between balls, replays, wagon wheel, pitch map, beehive, run-rate charts and a full scorecard.

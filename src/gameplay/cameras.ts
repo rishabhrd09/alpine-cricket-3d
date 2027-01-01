@@ -235,14 +235,16 @@ export class CameraRig {
         break;
       }
       case 'spider': {
-        if (!live) { const a = this.t * 0.05 + 2.5; set(8 + Math.cos(a) * 21, Math.sin(a) * 15, 10.5, 8.5, 0, 0.5, 40); w.body = 0.6; w.head = 0.4; break; }
-        const l = Math.max(0.5, Math.hypot(this.way[0], this.way[1])), k = 11 / l;
-        set(b[0] - this.way[0] * k, b[1] - this.way[1] * k, Math.max(4.6, b[2] + 4.4), b[0], b[1], Math.max(0.4, b[2] - 0.3), 46);
-        w.body = 0.55; w.head = 0.12;
+        if (!m.play) { const a = this.t * 0.05 + 2.5; set(8 + Math.cos(a) * 21, Math.sin(a) * 15, 10.5, 8.5, 0, 0.5, 40); w.body = 0.6; w.head = 0.4; break; }
+        // high behind it and looking past it, to the men it is going to and the rope; once it is in a hand he stays there and watches
+        const c = Math.cos(this.going), n = Math.sin(this.going), out = smooth(2, 26, Math.hypot(b[0], b[1])), on = this.ended ? 0 : lerp(1.5, 6.5, out);
+        if (this.ended) set(this.rest[0] - c * 5, this.rest[1] - n * 5, 6.2, b[0], b[1], Math.max(0.6, b[2]), 46);
+        else set(b[0] - c * 12.5, b[1] - n * 12.5, Math.max(lerp(5.2, 6.8, out), b[2] + 4), b[0] + c * on, b[1] + n * on, Math.max(0.4, b[2] - 0.3), 46);
+        w.body = 0.4; w.head = 0.12;
         break;
       }
       // ---- replays
-      case 'side': { const y = -os * 7.6; set(1.7, y * 1.08, 1.35, clamp(lerp(1.5, b[0], 0.3), 1.1, 3), 0, 0.95, 28); if (live) { const u = smooth(0.25, 1, hit); w.at[0] = lerp(w.at[0], b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.95, Math.max(0.8, b[2]), u); w.fov = lerp(28, 34, u) * portrait; } w.focus = 8.2; w.head = 0.18; break; }
+      case 'side': { const y = os * 7.6; set(1.7, y * 1.08, 1.35, clamp(lerp(1.5, b[0], 0.3), 1.1, 3), 0, 0.95, 28); if (live) { const u = smooth(0.25, 1, hit); w.at[0] = lerp(w.at[0], b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.95, Math.max(0.8, b[2]), u); w.fov = lerp(28, 34, u) * portrait; } w.focus = 8.2; w.head = 0.18; break; }
       case 'front': { set(5.6, os * 1.5, 1.1, 0.6, 0.05, 0.85, 25); if (live) { const u = smooth(0.3, 1, hit); w.at[0] = lerp(0.6, b[0], u); w.at[1] = lerp(0.05, b[1], u); w.at[2] = lerp(0.85, Math.max(0.8, b[2]), u); } w.focus = 5; w.head = 0.2; break; }
       case 'keeper': { set(-7.6, os * 1.7, 1.05, 2, 0, 0.9, 30); if (live) { const u = smooth(0.2, 1, hit); w.at[0] = lerp(2, b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.9, Math.max(0.8, b[2]), u); } w.focus = 9; w.head = 0.2; break; }
       case 'replay': case 'arm': { set(L + 13, 0.35, 3.1, 3.4, 0, 0.75, 13); if (live) { const u = smooth(0.2, 0.9, hit), d = Math.max(6, Math.hypot(b[0] - w.eye[0], b[1] - w.eye[1])); w.at[0] = lerp(3.4, b[0], u); w.at[1] = lerp(0, b[1], u); w.at[2] = lerp(0.75, Math.max(0.8, b[2]), u); w.fov = lerp(13, clamp(700 / d, 13, 50), u) * portrait; } w.head = 0.18; break; }

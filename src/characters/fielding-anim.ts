@@ -302,7 +302,9 @@ function take(): void {
   shape(); { const T = M.want; T.low = Math.max(0, 0.95 - O.pz) * w0; T.hipLean = O.hipLean * w0; T.chestLean = O.chestLean * w0; T.hipYaw = O.hipYaw * w0; T.chestYaw = side * 0.3 * up * (1 - done); T.hipBend = -side * 0.24 * up * (1 - done); T.chestBend = -side * 0.32 * up * (1 - done); T.side = side * 0.26 * up * (1 - done); T.back = (poise(T.hipLean, T.chestLean, T.low) - poise(0, 0, 0)) * 0.9; }
   // on the move, and until he has come up from it, nobody can fold right up with a foot left behind: the hips stay above the knees and he bends further from them
   const run = (M.memo = Math.max(M.memo, smooth(0.7, 1.9, m.v)));
-  { const T = M.want, over = Math.max(0, T.low - 0.31) * run; T.low -= over; T.hipLean += (1.5 * over + 0.3 * smooth(0.75, 0.2, gz) * up * (1 - done)) * (over > 0 ? 1 : 0); T.chestLean += 1.1 * over; }
+  { const T = M.want, over = Math.max(0, T.low - 0.31) * run; T.low -= over; T.hipLean += (1.5 * over + 0.3 * smooth(0.75, 0.2, gz) * up * (1 - done)) * (over > 0 ? 1 : 0); T.chestLean += 1.1 * over;
+    // (to one at the thigh or higher his arms are long enough: he stays over his feet)
+    const easy = 1 - 0.5 * run * smooth(0.3, 0.8, gz) * (1 - over * 0.5); T.hipLean *= easy; T.chestLean *= easy; }
   M.stride(m, stand(lerp(lerp(0.27, 0.16, run), 0.15, done), 0, 0.42, 0.45 * (1 - smooth(-0.5, -0.2, t)) + (0.15 + 0.5 * tall) * (1 - done))); M.body(P, m, 17, 0.84); M.swingArms(P, m);
   const J = M.joint, w = smooth(-0.42, -0.05, t);
   // before the ball the gloves wait in front of the body and rise with it; after it they come back beside the hip, then to the chest

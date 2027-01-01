@@ -5,7 +5,7 @@
 // Every situation is invented. Side 0 is always the player ("us"), side 1 the opposition ("them").
 import { clamp01, hashString } from '../core/math.ts';
 import type { TimeOfDay } from '../physics/conditions.ts';
-import { createMatch, freshInnings, innings, lead, oversText, strikerLine, nonStrikerLine } from '../physics/cricket-rules.ts';
+import { createMatch, freshInnings, innings, lead, oversWords, strikerLine, nonStrikerLine } from '../physics/cricket-rules.ts';
 import type { Innings, Match } from '../physics/cricket-rules.ts';
 import type { PitchType } from '../physics/pitch-surface.ts';
 import type { Sky } from '../physics/weather-play.ts';
@@ -194,7 +194,7 @@ export function stateOfPlay(s: Scenario, us: Team, them: Team): string[] {
   if (s.goal.kind === 'match') return s.limit ? [`${s.limit} overs a side`, 'One innings each', 'New ball'] : ['Two innings each', '450 overs', 'New ball every 80 overs'];
   const m = createMatch('test'), c = new Challenge(m, s, [us, them], 1), i = innings(m), sides = [us, them], name = (l: { id: number; runs: number } | undefined): string => (l ? `${sides[i.side].players[l.id].short} ${l.runs}` : ''), ahead = lead(m, i.side);
   return [
-    i.balls ? `${sides[i.side].name} ${i.runs}/${i.wickets} in ${oversText(i.balls)} overs` : `${sides[i.side].name} to bat`, ...(i.balls ? [`${name(strikerLine(i))}, ${name(nonStrikerLine(i))}`] : []),
+    i.balls ? `${sides[i.side].name} ${i.runs}/${i.wickets} in ${oversWords(i.balls)}` : `${sides[i.side].name} to bat`, ...(i.balls ? [`${name(strikerLine(i))}, ${name(nonStrikerLine(i))}`] : []),
     i.target !== null ? `${i.target - i.runs} to win` : m.current === 0 ? '' : ahead > 0 ? `${ahead} ahead` : ahead < 0 ? `${-ahead} behind` : 'Level',
     c.from.balls ? `Ball ${Math.floor(c.from.balls / 6) % 80} overs old` : 'New ball',
   ].filter(Boolean);

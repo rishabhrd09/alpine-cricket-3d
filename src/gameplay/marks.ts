@@ -25,17 +25,20 @@ function decal(w: number, h: number, frag: string, uniforms: Record<string, THRE
 }
 const u = (extra: Record<string, unknown> = {}): Record<string, THREE.IUniform> => Object.fromEntries(Object.entries({ alpha: 1, tint: new THREE.Color('#ffffff'), t: 0, ...extra }).map(([k, value]) => [k, { value }]));
 
+// the lines are never thinner than the screen can show, and the gold stands on a dark edge: to be seen from the far end
 const TARGET = /* glsl */`
 uniform float spread; uniform float beat;
 void main(){
-  float r = length( p ), a = atan( p.y, p.x );
-  float ring = line( r - spread, 0.007 );
-  float ticks = line( r - spread * 1.22, 0.02 ) * step( 0.93, cos( a * 4.0 ) );
-  float dot_ = 1.0 - smoothstep( 0.018, 0.026, r );
-  float halo = ( 1.0 - smoothstep( 0.0, spread, r ) ) * 0.17;
-  float sweep = line( r - spread * ( 1.0 - fract( t * 0.7 ) * 0.75 ), 0.004 ) * 0.45;
-  float A = max( max( ring, ticks ), max( dot_, max( halo, sweep ) ) );
-  gl_FragColor = vec4( mix( tint, vec3( 1.0 ), dot_ * 0.8 + beat ), A * alpha );
+  float r = length( p ), a = atan( p.y, p.x ), px = fwidth( r ), w = max( 0.014, px * 0.8 );
+  float ring = line( r - spread, w ), edge = line( r - spread, w + max( 0.016, px * 0.8 ) );
+  float ticks = line( r - spread * 1.22 - w, 0.03 + w * 0.5 ) * step( 0.9, cos( a * 4.0 ) );
+  float core = max( 0.034, px * 1.1 ), dot_ = 1.0 - smoothstep( core, core + px, r ), rim = 1.0 - smoothstep( core * 1.6, core * 1.6 + px, r );
+  float halo = ( 1.0 - smoothstep( spread - px, spread, r ) ) * 0.3;
+  float sweep = line( r - spread * ( 1.0 - fract( t * 0.7 ) * 0.75 ), max( 0.006, px * 0.4 ) ) * 0.5;
+  float bright = max( max( ring, ticks ), max( dot_, sweep ) ), dark = max( edge, rim ) * 0.55;
+  vec3 lit = mix( tint * 1.5, vec3( 1.9 ), max( dot_, beat ) );
+  float A = max( bright, max( halo, dark ) );
+  gl_FragColor = vec4( mix( mix( tint * 1.1, vec3( 0.03, 0.02, 0.0 ), clamp( dark * ( 1.0 - bright ), 0.0, 1.0 ) ), lit, bright ), A * alpha );
 }`;
 const AIM = /* glsl */`
 uniform float aim; uniform float width; uniform float reach;
@@ -74,16 +77,16 @@ export class Marks {
   }
 
   /** The bowler's target: where he is aiming, how wide his error may be, and the lengths he can choose from. */
-  setTarget(o: { x: number; y: number; spread: number; style: BowlingStyle; beat: number; time: number; alpha: number } | null): void {
+  setTarget(o: { x: number; y: number; spread: number; style: BowlingStyle; beat: number; time: number; alpha: number; /** seen from the batter's end */ turned?: boolean } | null): void {
     this.target.visible = this.lengths.visible = o !== null && o.alpha > 0.01;
     if (!o || !this.target.visible) return;
     this.target.position.set(o.x, 0.012, -o.y);
-    const un = this.target.material.uniforms; un.spread.value = Math.max(0.09, o.spread); un.beat.value = o.beat; un.t.value = o.time; un.alpha.value = 0.95 * o.alpha;
+    const un = this.target.material.uniforms; un.spread.value = Math.max(0.15, o.spread); un.beat.value = o.beat; un.t.value = o.time; un.alpha.value = 0.95 * o.alpha;
     this.lengths.material.opacity = 0.75 * o.alpha;
-    const zone = lengthZone(o.x, o.style), key = `${o.style}/${zone}`;
-    if (key !== this.drawn) { this.drawn = key; this.paintLengths(o.style, zone); }
+    const zone = lengthZone(o.x, o.style), key = `${o.style}/${zone}/${o.turned ?? false}`;
+    if (key !== this.drawn) { this.drawn = key; this.paintLengths(o.style, zone, o.turned ?? false); }
   }
-  private paintLengths(style: BowlingStyle, zone: string): void {
+  private paintLengths(style: BowlingStyle, zone: string, turned: boolean): void {
     const c = this.paper.getContext('2d') as CanvasRenderingContext2D, W = 512, H = 2048, y = (x: number): number => H * (1 - x / 12);
     c.clearRect(0, 0, W, H);
     let from = 0;
@@ -93,10 +96,11 @@ export class Marks {
       if (b - a < 0.05 || id === 'full-toss') continue;
       if (on) { const g = c.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(255,207,107,.02)'); g.addColorStop(0.5, 'rgba(255,207,107,.24)'); g.addColorStop(1, 'rgba(255,207,107,.02)'); c.fillStyle = g; c.fillRect(0, y(b), W, y(a) - y(b)); }
       c.fillStyle = on ? 'rgba(255,214,130,.85)' : 'rgba(255,255,255,.3)'; c.fillRect(24, y(b) - 2, W - 48, 4);
-      c.font = `600 ${on ? 58 : 46}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = on ? 'rgba(255,226,160,.95)' : 'rgba(255,255,255,.42)';
+      c.font = `600 ${on ? 58 : 46}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = on ? 'rgba(255,226,160,.95)' : 'rgba(255,255,255,.5)';
       const text = LENGTH_LABEL[id].toUpperCase();
-      // set along the edge of the strip, clear of the ball's line, to be read from the bowler's end
-      c.save(); c.translate(W - 30, (y(a) + y(b)) / 2); c.rotate(Math.PI); if (y(a) - y(b) < 190) c.scale(1, 0.8); c.textAlign = 'left'; c.fillText(text, 0, 0); c.restore();
+      // set along the edge of the strip, clear of the ball's line, to be read from the end the picture is taken from
+      // and drawn out along the pitch, as the letters on a road are, because they are read from low down
+      c.save(); c.translate(turned ? 30 : W - 30, (y(a) + y(b)) / 2); if (!turned) c.rotate(Math.PI); c.scale(Math.min(1, (W * 0.37) / c.measureText(text).width), Math.min(2.1, (y(a) - y(b)) / (on ? 74 : 60))); c.textAlign = 'left'; c.fillText(text, 0, 0); c.restore();
     }
     (this.lengths.material.map as THREE.CanvasTexture).needsUpdate = true;
   }

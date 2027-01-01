@@ -288,6 +288,8 @@ export function createMatch(id: FormatId = 'nets', o: MatchOptions = {}): Match 
 
 export const innings = (m: Match): Innings => m.innings[m.current];
 export const oversText = (balls: number): string => `${Math.floor(balls / 6)}.${balls % 6}`;
+/** The same in a sentence: "one over", "20 overs", "3 balls", "4.2 overs". */
+export const oversWords = (balls: number): string => (balls === 6 ? 'one over' : balls < 6 ? `${balls} ball${balls === 1 ? '' : 's'}` : `${balls % 6 ? oversText(balls) : balls / 6} overs`);
 export const strikerLine = (i: Innings): BatterLine => i.batters[i.striker];
 export const nonStrikerLine = (i: Innings): BatterLine => i.batters[i.nonStriker];
 export const totalExtras = (i: Innings): number => i.extras.wides + i.extras.noballs + i.extras.byes + i.extras.legbyes;

@@ -1,5 +1,5 @@
 // Who stood out: the best bat, the best bowler and the best stand of an innings, and the player of the match.
-import { oversText } from '../physics/cricket-rules.ts';
+import { oversWords } from '../physics/cricket-rules.ts';
 import type { Innings, Match } from '../physics/cricket-rules.ts';
 import type { MatchController } from './match-controller.ts';
 
@@ -13,11 +13,11 @@ export function headlines(m: MatchController, i: Innings): Award[] {
   const bat = m.teams[i.side].players, bowl = m.teams[1 - i.side].players, out: Award[] = [];
   const top = [...i.batters].sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0], best = i.bowlers.filter((b) => b.balls).reduce<Innings['bowlers'][number] | null>((x, b) => (!x || beats(b, x) ? b : x), null);
   if (top && top.runs) out.push({ label: 'Top score', name: bat[top.id].name, note: `${top.runs}${top.out ? '' : '*'} from ${top.balls}` });
-  if (best) out.push({ label: 'Best bowling', name: bowl[best.id].name, note: `${best.wickets} for ${best.runs} in ${oversText(best.balls)} overs` });
+  if (best) out.push({ label: 'Best bowling', name: bowl[best.id].name, note: `${best.wickets} for ${best.runs} in ${oversWords(best.balls)}` });
   const stands = [...i.fow.map((f, n) => ({ runs: f.partnership, n: n + 1 })), ...(i.partnership.runs && i.wickets < 10 ? [{ runs: i.partnership.runs, n: i.wickets + 1 }] : [])].sort((a, b) => b.runs - a.runs)[0];
   if (stands && stands.runs > 1) out.push({ label: 'Best stand', name: `${stands.runs} runs`, note: `for the ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][stands.n] ?? 'last'} wicket` });
   const fours = i.batters.reduce((n, b) => n + b.fours, 0), sixes = i.batters.reduce((n, b) => n + b.sixes, 0), dots = i.bowlers.reduce((n, b) => n + b.dots, 0);
-  out.push({ label: 'Boundaries', name: `${fours} fours, ${sixes} six${sixes === 1 ? '' : 'es'}`, note: i.balls ? `${Math.round((dots / i.balls) * 100)}% dot balls` : '' });
+  out.push({ label: 'Boundaries', name: `${fours} four${fours === 1 ? '' : 's'}, ${sixes} six${sixes === 1 ? '' : 'es'}`, note: i.balls ? `${Math.round((dots / i.balls) * 100)}% dot balls` : '' });
   return out;
 }
 

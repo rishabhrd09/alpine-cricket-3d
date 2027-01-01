@@ -131,6 +131,7 @@ export class Director {
     if (!s) return false;
     const n = /^Digit([1-6])$/.exec(code);
     if (n) { s.angle = ANGLES[Number(n[1]) - 1]; this.rig.show(s.angle); return true; }
+    if (code === 'NextAngle') { s.angle = ANGLES[(ANGLES.indexOf(s.angle) + 1) % ANGLES.length]; this.rig.show(s.angle); return true; }
     if (code === 'Space') { s.playing = !s.playing; return true; }
     if (code === 'Digit7' || code === 'Enter' || code === 'Escape') { this.closeStudio(); return true; }
     return code.startsWith('Arrow');

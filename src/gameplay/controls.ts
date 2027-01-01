@@ -47,14 +47,14 @@ export class Controls {
   /** Another camera: what he had in mind stays, until he points at something again. */
   recut(): void { this.parked = performance.now(); }
   newBall(): void { if (this.source !== 'mouse') this.aim = 0; this.waiting = false; this.struck = null; this.picked = 'auto'; }
-  bowled(m: MatchController): void { if (m.humanBats) this.seen.bat++; else if (m.humanBowls) this.seen.bowl++; }
+  bowled(m: MatchController): void { if (m.humanBats) this.seen.bat++; if (m.humanBowls) this.seen.bowl++; }
 
   // ---- held down -----------------------------------------------------------------------------------------------------
 
   update(dt: number, m: MatchController): void {
     const i = this.input, ready = m.phase === 'setup' || m.phase === 'runup';
     this.time += dt;
-    if (m.humanBats && (ready || m.phase === 'flight')) {
+    if (m.batsNow && (ready || m.phase === 'flight')) {
       const f = this.facing(m), turn = i.axis(LEFT, RIGHT), os = offSign(m.hand);
       // a direction on the picture: up is away from the camera, whichever way that is
       const from = (dx: number, dy: number): void => { const x = dy * f, y = -dx * f; this.aim = Math.atan2(os * y, x) * DEG; };
@@ -99,7 +99,7 @@ export class Controls {
   // ---- pressed -------------------------------------------------------------------------------------------------------
 
   /** Whether there is a ball to choose a foot for. */
-  private choosing(m: MatchController): boolean { return m.humanBats && !this.camera1to1 && (m.phase === 'setup' || m.phase === 'runup' || (m.phase === 'flight' && !m.committed)); }
+  private choosing(m: MatchController): boolean { return m.batsNow && !this.camera1to1 && (m.phase === 'setup' || m.phase === 'runup' || (m.phase === 'flight' && !m.committed)); }
   /** Front foot or back foot, picked with one press until the ball has been played; the same press again leaves it to him. */
   pickFoot(f: 'front' | 'back', m: MatchController): boolean { if (!this.choosing(m)) return false; this.picked = this.picked === f ? 'auto' : f; m.foot = this.picked; return true; }
   /** The foot picked, in words, or nothing. */
@@ -155,7 +155,7 @@ export class Controls {
   }
   /** The stroke he has in mind this moment, for the screen: held or played for certain, or else what the drive key would bring. */
   calling(m: MatchController): { keys: ReadonlySet<StrokeKey>; called: Called | null; sure: boolean } {
-    if (this.camera1to1 || !m.humanBats) return { keys: NONE, called: null, sure: false };
+    if (this.camera1to1 || !m.batsNow) return { keys: NONE, called: null, sure: false };
     if (m.committed) return { keys: this.chord, called: this.struck, sure: true };
     if (m.phase !== 'flight') return { keys: this.down, called: null, sure: false };
     return { keys: this.down, called: this.call(this.down.size ? this.down : PLAIN, m), sure: this.down.size > 0 };
@@ -168,8 +168,8 @@ export class Controls {
       case 'KeyE': m.dive(); return true;
       default: return false;
     }
-    if (m.humanBats && STROKE_KEYS[code]) { this.press(STROKE_KEYS[code], m); return true; }
-    if (m.humanBats) switch (code) {
+    if (m.batsNow && STROKE_KEYS[code]) { this.press(STROKE_KEYS[code], m); return true; }
+    if (m.batsNow) switch (code) {
       case 'FrontFoot': this.pickFoot('front', m); return true;
       case 'BackFoot': this.pickFoot('back', m); return true;
       case 'KeyQ': m.leaveIt(); return true;
@@ -193,7 +193,7 @@ export class Controls {
 
   mouse(button: number, m: MatchController): boolean {
     // a finger on the picture only aims: the buttons play the stroke
-    if (this.input.last === 'touch' && (m.humanBats || m.humanBowls)) return m.humanBats ? m.phase === 'flight' || (m.live && !!m.play) : m.phase === 'setup' || m.phase === 'runup';
+    if (this.input.last === 'touch' && (m.humanBats || m.humanBowls)) return m.batsNow ? m.phase === 'flight' || (m.live && !!m.play) : m.phase === 'setup' || m.phase === 'runup';
     if (m.humanBats && m.live && m.play) { if (button === 0) m.run(); else if (button === 2) m.wait(); return true; }
     if (m.humanBats && m.phase === 'flight') { this.press(button === 0 ? 'ground' : button === 2 ? 'loft' : 'soft', m); return true; }
     if (m.humanBowls && (m.phase === 'setup' || m.phase === 'runup') && button === 0) { m.beat(); return true; }
@@ -203,7 +203,7 @@ export class Controls {
 
   pad(b: PadButton, m: MatchController): boolean {
     const i = this.input;
-    if (m.humanBats) {
+    if (m.batsNow) {
       if (m.live && m.play) { if (b === 'Y' || b === 'A') m.run(); else if (b === 'B' || b === 'X') m.wait(); else if (b === 'RB') m.dive(); else return false; return true; }
       switch (b) {
         case 'A': if (m.phase === 'setup') m.skip(); else this.press(i.lt > 0.5 ? 'push' : 'ground', m); return true;
@@ -228,7 +228,7 @@ export class Controls {
   paint(m: MatchController, k: Marks, on: boolean): void {
     const raw = m.settings.assist === 'raw', ready = m.phase === 'setup' || m.phase === 'runup';
     if (!on) { k.hide(); return; }
-    if (m.humanBats && !raw && !this.camera1to1 && (ready || (m.phase === 'flight' && !m.last?.grade))) {
+    if (m.batsNow && !raw && !this.camera1to1 && (ready || (m.phase === 'flight' && !m.last?.grade))) {
       const r = m.striker.rig;
       k.setAim({ x: r.x, y: r.y, angle: this.aim, hand: m.hand, lofted: this.down.has('loft'), alpha: ready ? 0.7 : 1 });
     } else k.setAim(null);
@@ -242,17 +242,17 @@ export class Controls {
     if (m.humanBowls && ready && !m.choosing) {
       const f = m.fatigue.get(m.bowler.player?.id ?? -1), b = m.profile, loose = (1.35 - b.accuracy) * DELIVERIES[m.plan.kind].risk * (1 + 0.7 * (f ? tiredness(f) : 0)) * (1 + 3 * Math.max(0, m.plan.effort - 1));
       const beat = m.meter(), late = beat && Number.isFinite(beat.release) ? 0.3 : 1;
-      k.setTarget({ x: m.plan.x, y: m.plan.y, spread: clamp(0.08 + 0.24 * loose, 0.12, 0.5), style: b.style, beat: 0, time: this.time, alpha: late });
+      k.setTarget({ x: m.plan.x, y: m.plan.y, spread: clamp(0.08 + 0.24 * loose, 0.12, 0.5), style: b.style, beat: 0, time: this.time, alpha: late, turned: this.facing(m) > 0 });
     } else k.setTarget(null);
   }
 
   /** Direction of the stroke for the radar, or null when nobody is aiming. */
-  aiming(m: MatchController): number | null { return m.humanBats && m.settings.assist !== 'raw' && !this.camera1to1 && !m.play && m.phase !== 'dead' ? this.aim : null; }
+  aiming(m: MatchController): number | null { return m.batsNow && m.settings.assist !== 'raw' && !this.camera1to1 && !m.play && m.phase !== 'dead' ? this.aim : null; }
   flipped(m: MatchController): boolean { return this.facing(m) < 0; }
 
   /** The buttons a touch screen needs right now. */
   touch(m: MatchController): readonly TouchButton[] {
-    if (m.humanBats) {
+    if (m.batsNow) {
       if (m.live && m.play) return [['KeyE', 'Dive'], ['KeyS', 'Wait'], ['Space', 'Run', 'main']];
       if (m.phase === 'dead' || m.phase === 'over' || this.camera1to1) return [];
       return [...(m.mayAttack ? [['KeyG', m.attacking ? 'By the book' : 'Attack'] as TouchButton] : []), ['ShiftLeft', 'Advance'], ['KeyQ', 'Leave'], ['KeyN', 'Sweep'], ['KeyU', 'Pull'], ['KeyO', 'Cover'], ['Comma', 'Cut'], ['KeyI', 'Push'], ['KeyL', 'Defend'], ['KeyK', 'Loft'], ['KeyJ', 'Hit', 'main']];
@@ -268,8 +268,8 @@ export class Controls {
   help(m: MatchController): readonly Hint[] {
     if (this.input.last === 'touch') return [];
     const pad = this.input.last === 'pad', t = (keys: string, p: string, what: string): Hint => [pad ? p : keys, what];
-    if (!this.hints || (!this.always && (m.humanBats ? this.seen.bat : this.seen.bowl) > 7)) return [];
-    if (m.humanBats) {
+    if (!this.hints || (!this.always && (m.batsNow ? this.seen.bat : this.seen.bowl) > 7)) return [];
+    if (m.batsNow) {
       if (m.live && m.play) return [t('Space', 'Y', 'Run'), t('S', 'B', 'Wait'), t('E', 'RB', 'Dive')];
       if (m.phase === 'dead' || m.phase === 'over') return [];
       return this.camera1to1 ? [t('Space', 'A', 'Next ball'), t('C', 'C', 'Webcam off')]

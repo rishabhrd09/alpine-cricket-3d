@@ -9,7 +9,7 @@ import { clamp } from '../core/math.ts';
 import { betterFigures, onDesktop, saveProfile, toggleFullscreen } from '../core/profile.ts';
 import type { Profile, Settings } from '../core/profile.ts';
 import type { FigureFactory } from '../characters/figure.ts';
-import { chaseState, innings, oversText, strikerLine } from '../physics/cricket-rules.ts';
+import { chaseState, innings, oversText, oversWords, strikerLine } from '../physics/cricket-rules.ts';
 import type { TimeOfDay } from '../physics/conditions.ts';
 import { SKIES } from '../physics/weather-play.ts';
 import type { Sky } from '../physics/weather-play.ts';
@@ -158,6 +158,7 @@ export class Game {
     this.world.setTime(m.settings.tod, m.settings.sky);
     // a side that only bowls bowls first; anything else is up to the toss
     if (from) m.resume(from.state);
+    this.simulating = false;
     this.ready(m, plan.part, false, true, from !== null);
     if (from) { this.narrator.story.push(...from.story); this.mode = 'match'; }
     this.mode = 'match'; this.controls.newBall();
@@ -186,7 +187,7 @@ export class Game {
   }
   private inWords(s: SavedMatch): string {
     const x = s.state.match, i = x.innings[x.current], t = s.state.settings.teams.map(teamById);
-    return `${t[i.side].name} ${i.runs}/${i.wickets}, ${oversText(i.balls)} overs, against ${t[1 - i.side].name}`;
+    return `${t[i.side].name} ${i.runs}/${i.wickets}, ${oversWords(i.balls)}, against ${t[1 - i.side].name}`;
   }
   /** What the last visit left behind. */
   async recall(): Promise<void> {
@@ -259,6 +260,7 @@ export class Game {
     toggle(this.ui, 'fingers', this.input.last === 'touch');
     if (on && this.mode === 'roam') { this.fingers.show(true, [['KeyT', 'Time'], ['KeyY', 'Weather'], ['KeyE', 'Read', 'main']], [['KeyM', this.wasMode === 'match' ? 'Back to the match' : 'Menu']], true); return; }
     if (!on || !playing) { this.fingers.show(false); return; }
+    const tape = this.director.onAir; if (tape.studio) { this.fingers.show(true, [['ArrowLeft', 'Wind back'], ['ArrowRight', 'Wind on'], ['NextAngle', 'Angle'], ['Space', tape.paused ? 'Play' : 'Stop', 'main']], [['Enter', 'Back to the match']]); return; }
     const air = this.director.busy || rest, tools: TouchButton[] = [['Escape', 'Menu'], ['KeyB', 'Scores']];
     if (!air) tools.push(['Camera', 'Camera']);
     if (air || m.phase === 'dead') tools.push(['Enter', 'Skip']);
@@ -274,7 +276,7 @@ export class Game {
   pause(): void {
     if (this.mode !== 'match' || this.paused) return;
     this.paused = true; this.counting = 0; this.audio.ui('back');
-    const m = this.m, c = m.challenge, doing = this.webcam?.batting && m.humanBats ? 'webcam' : this.input.last === 'pad' ? 'pad' : m.humanBowls || (!m.humanBats && this.part === 'bowl') ? 'bowl' : 'bat';
+    const m = this.m, c = m.challenge, doing = this.webcam?.batting && m.humanBats ? 'webcam' : this.input.last === 'pad' ? 'pad' : (m.humanBowls && !m.batsNow) || (!m.humanBats && this.part === 'bowl') ? 'bowl' : 'bat';
     this.menus.open('pause', { guide: { doing, balls: m.humanBowls ? m.profile.repertoire : undefined, bowler: m.humanBowls ? m.bowler.player?.short : undefined }, inMatch: true, canDeclare: this.m.canDeclare && this.m.humanBats, again: !!c, simulate: !c || c.scenario.goal.kind === 'match' });
   }
   /** seconds left of the count before a ball in the air, or a bowler on his way in, goes on */ private counting = 0;
@@ -390,7 +392,7 @@ export class Game {
     if (m.phase === 'innings') {
       const side = m.match.order[m.match.current + 1], next = t[side], limited = Number.isFinite(m.match.format.overs), chase = m.match.current === m.match.order.length - 2, need = 1 + m.match.innings.reduce((n, x) => n + (x.side === side ? -x.runs : x.runs), 0);
       const ahead = (this.part === 'bat' || this.part === 'bowl') && (this.part === 'bat') !== (side === 0), go = (): void => { this.card.close(); m.continue(); this.assign(); this.view.tidy(m); this.view.dress(m, 9); this.director.reset(); this.point(); this.tellBoards(); this.askBowler(); };
-      this.card.open(m, { title: `${t[i.side].name} ${i.runs}/${i.wickets}${i.declared ? ' declared' : ''}`, headline: chase ? `${next.name} need ${need} to win${limited ? ` from ${oversText(m.match.format.overs * 6)} overs` : ''}` : `${next.name} to bat`, awards: headlines(m, i), actions: [...(ahead ? [{ label: 'Simulate it', run: () => { go(); void this.simulate('innings'); } }] : []), { label: `${next.name} innings`, primary: true, run: go }] });
+      this.card.open(m, { title: `${t[i.side].name} ${i.runs}/${i.wickets}${i.declared ? ' declared' : ''}`, headline: chase ? `${next.name} need ${need} to win${limited ? ` from ${oversWords(m.match.format.overs * 6)}` : ''}` : `${next.name} to bat`, awards: headlines(m, i), actions: [...(ahead ? [{ label: 'Simulate it', run: () => { go(); void this.simulate('innings'); } }] : []), { label: `${next.name} innings`, primary: true, run: go }] });
     } else {
       this.keep();
       // level after the last ball of a one-day or T20 match: a Super Over settles it, and another if that is level too. Who batted last bats first
@@ -435,11 +437,11 @@ export class Game {
   async simulate(until: number | 'innings' | 'wicket'): Promise<void> {
     const m = this.m, i = innings(m.match), from = { balls: i.balls, wickets: i.wickets, current: m.match.current };
     if (this.simulating || m.phase === 'innings' || m.phase === 'result') { this.resume(); return; }
-    this.simulating = true; this.menus.open('simulate'); this.paused = true; this.director.skip();
+    this.simulating = true; m.hold = false; this.menus.open('simulate'); this.paused = true; this.director.skip();
     m.autopilot = m.quick = true; if (m.choosing) m.pickBowler(m.suggest().id);
     const there = (): boolean => { const now = innings(m.match); return m.match.done || m.match.current !== from.current || now.closed || (typeof until === 'number' ? now.balls >= from.balls + until : until === 'wicket' ? now.wickets > from.wickets : false); };
     let last = performance.now();
-    while (!there()) { m.step(1 / 30); m.events.length = 0; if (performance.now() - last > 24) { this.menus.report(`${m.teams[m.batting].name} ${m.scoreText()}`); await nextFrame(); last = performance.now(); } }
+    while (!there()) { m.step(1 / 30); m.events.length = 0; if (performance.now() - last > 24) { this.menus.report(`${m.teams[m.batting].name} ${m.scoreText()}`); await nextFrame(); last = performance.now(); if (this.m !== m) return; } }
     // let the ball in hand finish, so that play starts again between two balls
     const between = (): boolean => m.phase === 'setup' || m.phase === 'innings' || m.phase === 'result' || m.phase === 'over';
     while (!between()) m.step(1 / 30);
@@ -546,6 +548,7 @@ export class Game {
     if (this.mode === 'masterclass') { if (this.desk.listed) this.desk.list(false); else if (button === 0) this.lesson.paused = !this.lesson.paused; return true; }
     if (this.mode === 'roam') { if (button === 0 && !this.input.locked && this.input.last !== 'touch') this.input.lock(); return true; }
     if (this.mode !== 'match' || this.paused || this.card.shown || this.editor.shown || this.menus.screen) return false;
+    if (this.director.onAir.studio) { this.director.studioKey('Space'); return true; }
     if (this.director.busy || this.m.phase === 'dead' || this.m.phase === 'over') { this.skip(); return true; }
     return this.controls.mouse(button, this.m);
   }
@@ -553,6 +556,8 @@ export class Game {
     const m = this.m, sheet = this.card.shown || this.editor.shown;
     if (this.mode === 'film') { this.endFilm(); return; }
     if (this.mode === 'masterclass') { const c = LESSON_PAD[b]; if (c) this.lessonKey(c); return; }
+    if (this.menus.screen === 'simulate') return;
+    if (this.webcam?.full) { if (b === 'B' || b === 'Start' || b === 'Back') this.webcam.close(); else if (b === 'A') this.press(); else if (b === 'Down' || b === 'Right') this.tab(1); else if (b === 'Up' || b === 'Left') this.tab(-1); return; }
     if (this.menus.screen || sheet) {
       if (b === 'B' || (b === 'Start' && this.menus.screen === 'pause')) { if (this.editor.shown) this.editor.close(); else if (this.card.shown) { if (m.phase !== 'innings' && m.phase !== 'result') this.resume(); } else if (!this.menus.up() && this.mode === 'match') this.resume(); }
       else if (b === 'A') { if (sheet) this.press(); else this.menus.press(); } else if (b === 'Down') { if (sheet) this.tab(1); else this.menus.step(1); } else if (b === 'Up') { if (sheet) this.tab(-1); else this.menus.step(-1); }
@@ -560,8 +565,9 @@ export class Game {
       return;
     }
     if (this.mode === 'roam') { if (b === 'B' || b === 'Start') void this.toMatch(); else if (b === 'X' || b === 'A') this.read = !this.read; else if (b === 'Y') this.key('KeyT', new KeyboardEvent('keydown')); return; }
-    if (this.hud.picking) { if (b === 'A') this.press(); else if (b === 'Right' || b === 'Down') this.tab(1); else if (b === 'Left' || b === 'Up') this.tab(-1); return; }
+    if (this.hud.picking) { if (b === 'A') { if (this.hud.root.contains(document.activeElement)) this.press(); else this.hud.pickBest(); } else if (b === 'Right' || b === 'Down') this.tab(1); else if (b === 'Left' || b === 'Up') this.tab(-1); return; }
     if (b === 'Start') { this.pause(); return; }
+    if (this.director.onAir.studio) { this.director.studioKey(b === 'A' ? 'Space' : b === 'B' || b === 'Left' || b === 'Back' ? 'Enter' : 'NextAngle'); return; }
     if (b === 'Back') { if (!m.requestReview()) this.openCard(); return; }
     if ((b === 'Up' || b === 'Down') && !this.director.busy && this.controls.pickFoot(b === 'Up' ? 'front' : 'back', m)) return;
     if (b === 'Up' || b === 'Down' || b === 'RS') { this.camera(VIEWS[(VIEWS.indexOf(this.director.showing) + (b === 'Down' ? VIEWS.length - 1 : 1)) % VIEWS.length]); return; }
@@ -571,7 +577,7 @@ export class Game {
     this.controls.pad(b, m);
   }
   private press(): void { (document.activeElement as HTMLElement | null)?.click(); }
-  private tab(by: number): void { const root = this.hud.picking ? this.hud.root : this.card.shown ? this.card.root : this.editor.root, all = [...root.querySelectorAll<HTMLElement>('button')].filter((e) => e.offsetParent), i = all.indexOf(document.activeElement as HTMLElement); all[(i + by + all.length) % all.length]?.focus(); }
+  private tab(by: number): void { const root = this.webcam?.full ? this.webcam.panel.root : this.hud.picking ? this.hud.root : this.card.shown ? this.card.root : this.editor.root, all = [...root.querySelectorAll<HTMLElement>('button')].filter((e) => e.offsetParent), i = all.indexOf(document.activeElement as HTMLElement); all[(i + by + all.length) % all.length]?.focus(); }
 
   /** Hands above the head, or nobody in front of the camera: the match waits, and goes on again. */
   private signalled(s: 'pause' | 'resume' | null): void {
@@ -632,7 +638,7 @@ export class Game {
     this.time += dt;
     this.input.poll();
     const frozen = this.simulating || this.mode === 'film' || this.mode === 'masterclass' || (playing && (this.paused || this.counting > 0 || this.director.holding));
-    if (playing && !this.paused && !(this.counting > 0) && !this.card.shown) { this.controls.update(dt, m); if (this.director.onAir.studio) this.director.scrub(this.input.axis(['ArrowLeft'], ['ArrowRight']) * 0.35 * dt); }
+    if (playing && !this.paused && !(this.counting > 0) && !this.card.shown) { this.controls.update(dt, m); if (this.director.onAir.studio) this.director.scrub(clamp(this.input.axis(['ArrowLeft'], ['ArrowRight']) + this.input.lx, -1, 1) * 0.35 * dt); }
     if (this.counting > 0 && playing && !this.paused) { const was = Math.ceil(this.counting); this.counting -= dt / 0.7; if (this.counting > 0 && Math.ceil(this.counting) < was) this.audio.ui('move'); }
     this.hud.counting(playing && !this.paused ? this.counting : 0);
     if (!frozen) {
@@ -685,14 +691,14 @@ export class Game {
       this.hud.quiet(quiet); this.cams.show(this.director.showing, this.director.canReplay(m));
       this.hud.update(m, this.live, this.paused ? 0 : dt, { flip: this.controls.flipped(m), aim: this.controls.aiming(m), time: this.time, radar: !quiet && (m.humanBats || m.humanBowls || m.live) });
       this.hud.hint(this.paused || quiet ? [] : this.controls.help(m), m.humanBowls);
-      const still = this.paused || quiet || !m.humanBats || (m.phase !== 'setup' && m.phase !== 'runup' && m.phase !== 'flight') || this.director.busy, cam1 = this.webcam?.batting ?? false, mind = this.controls.calling(m), guess = cam1 ? this.webcam?.guess ?? '' : '', foot = this.controls.footing, named = mind.called?.name ?? '';
+      const still = this.paused || quiet || !m.batsNow || (m.phase !== 'setup' && m.phase !== 'runup' && m.phase !== 'flight') || this.director.busy, cam1 = this.webcam?.batting ?? false, mind = this.controls.calling(m), guess = cam1 ? this.webcam?.guess ?? '' : '', foot = this.controls.footing, named = mind.called?.name ?? '';
       this.hud.strokesFor(!still && this.input.last !== 'touch', !cam1 && this.profile.settings.hints && this.input.last === 'keys', mind.keys, cam1 ? guess : !foot || /foot/i.test(named) ? named : named ? `${foot}: ${named.charAt(0).toLowerCase()}${named.slice(1)}` : foot, cam1 ? guess !== '' : mind.sure, mind.called?.instead);
       if (m.choosing && !this.paused && m.phase !== 'innings') this.askBowler();
       if (this.unwritten && (m.phase === 'setup' || m.phase === 'innings')) { this.unwritten = false; this.writeDown(); }
       this.breaks();
     }
     toggle(this.caption, 'on', playing && air.replay && !m.review);
-    if (air.replay) { const [b, s, i, sm] = this.caption.children as unknown as HTMLElement[]; b.textContent = air.studio ? 'Slow motion' : 'Replay'; s.textContent = air.label; i.style.setProperty('--k', String(clamp(air.k, 0, 1))); sm.textContent = air.studio ? '1 to 6 change the angle, arrows wind the tape, Space stops it, Enter goes back' : ''; }
+    if (air.replay) { const [b, s, i, sm] = this.caption.children as unknown as HTMLElement[]; b.textContent = air.studio ? 'Slow motion' : 'Replay'; s.textContent = air.label; i.style.setProperty('--k', String(clamp(air.k, 0, 1))); sm.textContent = air.studio && this.input.last !== 'touch' ? (this.input.last === 'pad' ? 'X changes the angle, the left stick winds the tape, A stops it, B goes back' : '1 to 6 change the angle, arrows wind the tape, Space stops it, Enter goes back') : ''; }
     if (this.mode === 'roam') this.tellPlace(dt);
     this.touch(playing, rest);
     e.steady = playing && !rest && (m.phase === 'runup' || m.phase === 'flight' || m.phase === 'play');

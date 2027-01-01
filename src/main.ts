@@ -53,7 +53,8 @@ async function open(): Promise<void> {
     if (q.get('go') === 'roam') void game.enterRoam(); else if (q.get('go') === 'masterclass') void game.openMasterclass({ batter: say('batter'), stroke: say('stroke'), view: say('view'), speed: q.has('speed') ? Number(q.get('speed')) : undefined, at: q.has('at') ? Number(q.get('at')) : undefined }); else game.menus.open('home', { inMatch: false });
     if (!q.has('still')) loop.start();
     page.done();
-    canvas.focus({ preventScroll: true });
+    // with a menu up the keys belong to its first button
+    if (game.menus.screen) game.menus.take(); else canvas.focus({ preventScroll: true });
   } catch (e) {
     console.error(e);
     problem('The ground could not be opened', (e as Error)?.message ?? String(e));

@@ -51,6 +51,9 @@ export class Webcam {
 
   get batting(): boolean { return this.session.running; }
   open(): void { this.panel.open(); }
+  /** The big panel is up, and everything else waits for it. */
+  get full(): boolean { return this.wasFull; }
+  close(): void { this.panel.hide(); }
   async toggle(hand: Hand): Promise<boolean> {
     if (!this.session.running) this.panel.setHand(this.panel.settings.hand ?? hand);
     const on = await this.panel.toggleCamera();
